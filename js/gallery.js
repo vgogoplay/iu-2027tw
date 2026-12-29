@@ -11,6 +11,8 @@
   const { compressImage } = _mods.state;
 
 let unsubWorkComments = null;
+const GALLERY_PAGE_SIZE = 9;
+let galleryCurrentPage = 1;
 
 // =========================================================================
 // 第 8 節（補回缺失）：分類膠囊、篩選排序、重設篩選、捲動至應援牆
@@ -33,10 +35,11 @@ function renderCategoryPills() {
 window.setCategory = (cat) => {
   state.activeCategory = cat;
   renderCategoryPills();
-  applyFilters();
+  applyFilters(true);
 };
 
-function applyFilters() {
+function applyFilters(resetPage = false) {
+  if (resetPage === true) galleryCurrentPage = 1;
   const q = (document.getElementById('search-input')?.value || '').trim().toLowerCase();
   const sessionFilter = document.getElementById('session-filter')?.value || '全部';
   const sortMode = document.getElementById('sort-select')?.value || 'newest';
@@ -107,17 +110,88 @@ function applyFilters() {
   if (!grid || !empty) return;
 
   if (list.length === 0) {
+    galleryCurrentPage = 1;
     grid.innerHTML = '';
     grid.classList.add('hidden');
     empty.classList.remove('hidden');
+    renderGalleryPagination(0, 1, 0, 0);
   } else {
+    const totalPages = Math.max(1, Math.ceil(list.length / GALLERY_PAGE_SIZE));
+    if (galleryCurrentPage > totalPages) galleryCurrentPage = totalPages;
+    if (galleryCurrentPage < 1) galleryCurrentPage = 1;
+    const startIdx = (galleryCurrentPage - 1) * GALLERY_PAGE_SIZE;
+    const pageItems = list.slice(startIdx, startIdx + GALLERY_PAGE_SIZE);
+
     grid.classList.remove('hidden');
     empty.classList.add('hidden');
     grid.innerHTML = state.galleryViewMode === 'compact'
-      ? list.map((item) => buildCompactCardHTML(item)).join('')
-      : list.map((item) => buildCardHTML(item, false)).join('');
+      ? pageItems.map((item) => buildCompactCardHTML(item)).join('')
+      : pageItems.map((item) => buildCardHTML(item, false)).join('');
+    renderGalleryPagination(list.length, totalPages, startIdx + 1, startIdx + pageItems.length);
   }
   refreshIcons();
+}
+
+function buildGalleryPageNumbers(current, total) {
+  if (total <= 7) {
+    const arr = [];
+    for (let i = 1; i <= total; i += 1) arr.push(i);
+    return arr;
+  }
+  if (current <= 3) return [1, 2, 3, 4, '...', total];
+  if (current >= total - 2) return [1, '...', total - 3, total - 2, total - 1, total];
+  return [1, '...', current - 1, current, current + 1, '...', total];
+}
+
+function renderGalleryPagination(totalItems, totalPages, rangeStart, rangeEnd) {
+  const nav = document.getElementById('gallery-pagination');
+  if (!nav) return;
+  if (totalItems <= GALLERY_PAGE_SIZE || totalPages <= 1) {
+    nav.innerHTML = '';
+    nav.classList.add('hidden');
+    return;
+  }
+
+  const prevDisabled = galleryCurrentPage <= 1;
+  const nextDisabled = galleryCurrentPage >= totalPages;
+  const pages = buildGalleryPageNumbers(galleryCurrentPage, totalPages);
+
+  const pageBtns = pages.map((p) => {
+    if (p === '...') {
+      return `<span class="px-1.5 py-1 text-xs font-bold select-none" style="color: var(--text-muted);">…</span>`;
+    }
+    const active = p === galleryCurrentPage;
+    return `<button type="button" onclick="goToGalleryPage(${p})" ${active ? 'aria-current="page"' : ''} class="min-w-[36px] h-9 px-2.5 rounded-xl text-xs font-bold border transition ${active ? 'pill-active shadow-sm' : 'bg-white hover:opacity-85'}" style="${active ? '' : 'border-color: var(--border-subtle); color: var(--secondary);'}">${p}</button>`;
+  }).join('');
+
+  const rangeText = rangeStart === rangeEnd
+    ? `顯示第 ${rangeStart} 件`
+    : `顯示第 ${rangeStart}–${rangeEnd} 件`;
+
+  nav.innerHTML = `
+    <div class="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+      <button type="button" onclick="goToGalleryPage(${galleryCurrentPage - 1})" ${prevDisabled ? 'disabled' : ''} class="h-9 px-3 rounded-xl text-xs font-bold border bg-white inline-flex items-center gap-1 transition hover:opacity-85 disabled:opacity-40 disabled:cursor-not-allowed" style="border-color: var(--border-subtle); color: var(--secondary);">
+        <i data-lucide="chevron-left" class="w-4 h-4"></i><span>上一頁</span>
+      </button>
+      ${pageBtns}
+      <button type="button" onclick="goToGalleryPage(${galleryCurrentPage + 1})" ${nextDisabled ? 'disabled' : ''} class="h-9 px-3 rounded-xl text-xs font-bold border bg-white inline-flex items-center gap-1 transition hover:opacity-85 disabled:opacity-40 disabled:cursor-not-allowed" style="border-color: var(--border-subtle); color: var(--secondary);">
+        <span>下一頁</span><i data-lucide="chevron-right" class="w-4 h-4"></i>
+      </button>
+    </div>
+    <p class="text-[11px]" style="color: var(--text-muted);">第 ${galleryCurrentPage} / ${totalPages} 頁・${rangeText}，共 ${totalItems} 件</p>
+  `;
+  nav.classList.remove('hidden');
+}
+
+function goToGalleryPage(page) {
+  const next = Number(page);
+  if (!Number.isFinite(next)) return;
+  const target = Math.max(1, Math.floor(next));
+  if (target === galleryCurrentPage) return;
+  galleryCurrentPage = target;
+  applyFilters(false);
+  const el = document.getElementById('wall-anchor');
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function syncGalleryViewModeUI() {
@@ -176,7 +250,7 @@ function resetFilters() {
   if (sf) sf.value = '全部';
   if (ss) ss.value = 'newest';
   renderCategoryPills();
-  applyFilters();
+  applyFilters(true);
 }
 
 function scrollToWall() {
@@ -195,7 +269,7 @@ function jumpToSession(sessionVal) {
   if (sf && [...sf.options].some((o) => o.value === sessionVal)) {
     sf.value = sessionVal;
   }
-  applyFilters();
+  applyFilters(true);
   const el = document.getElementById('wall-anchor');
   if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -224,7 +298,7 @@ function buildCardHTML(item, isPreview = false) {
       ? (item.expiryMode === 'unlimited'
           ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold text-white shadow-sm" style="background-color: var(--ibon-green);">ibon 無期限</span>`
           : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-600 text-white shadow-sm">期限至 ${escapeHtml(item.expiryDate || '限時')}</span>`)
-      : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-800/80 text-white shadow-sm">原圖下載</span>`;
+      : '';
 
   const isTicketCard = (item.category || '票夾') === '票夾';
   const codeBlock = item.shareMode === 'ibon' && item.ibonCode
@@ -238,7 +312,7 @@ function buildCardHTML(item, isPreview = false) {
          </button>
        </div>`
     : `<div class="rounded-xl p-2.5 flex items-center justify-between gap-2 theme-soft">
-         <span class="text-xs font-semibold" style="color: var(--text-muted);">${isTicketCard ? (item.shareMode === 'ibon' ? '未填寫取件編號' : '原圖下載自印') : (item.imageUrl ? '原圖下載' : escapeHtml(item.category || '應援作品'))}</span>
+         <span class="text-xs font-semibold" style="color: var(--text-muted);">${isTicketCard ? (item.shareMode === 'ibon' ? '未填寫取件編號' : '原圖下載自印') : escapeHtml(item.category || '應援作品')}</span>
          <span class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white border" style="border-color: var(--border-subtle); color: var(--secondary);">查看詳情</span>
        </div>`;
 
@@ -483,6 +557,7 @@ function openDetailModal(id) {
   const loggedIn = isMemberLoggedIn();
   const canEdit = !item.isSeed && loggedIn && isOwnerOfRecord(item);
   const canDelete = !item.isSeed && loggedIn && isOwnerOfRecord(item) && String(id).startsWith('local-');
+  const isTicketWork = (item.category || '票夾') === '票夾';
   const rawImgSrc = safeUrl(item.imageUrl, '');
   const imgSrc = rawImgSrc || EMPTY_IMAGE_PLACEHOLDER;
   const qrSrc = safeUrl(item.qrUrl, '');
@@ -513,7 +588,7 @@ function openDetailModal(id) {
               </button>
             </div>` : ''}
         </div>
-        ${rawImgSrc ? `
+        ${(isTicketWork && rawImgSrc) ? `
           <div id="modal-main-download-wrap" class="flex flex-wrap gap-2">
             <button type="button" onclick="downloadUploadedImage('${safeId}', 'main')" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold btn-secondary inline-flex items-center justify-center gap-1.5">
               <i data-lucide="download" class="w-4 h-4"></i>下載圖片
@@ -698,6 +773,10 @@ async function downloadUploadedImage(id, kind = 'main') {
   if (!requireMemberLogin('下載圖片')) return;
   const item = state.allItems.find((i) => i.id === id);
   if (!item) return;
+  if (kind === 'main' && (item.category || '票夾') !== '票夾') {
+    showToast('僅「票夾」分類提供下載圖片功能');
+    return;
+  }
   const rawUrl = kind === 'qr' ? safeUrl(item.qrUrl, '') : safeUrl(item.imageUrl, '');
   if (!rawUrl) {
     showToast(kind === 'qr' ? '此作品未上傳 QR Code 圖片' : '此作品未上傳圖片');
@@ -877,6 +956,7 @@ function confirmDeleteWork(id) {
 // 綁定至 window（支援 HTML inline event）
 window.renderCategoryPills = renderCategoryPills;
 window.applyFilters = applyFilters;
+window.goToGalleryPage = goToGalleryPage;
 window.setGalleryViewMode = setGalleryViewMode;
 window.syncGalleryViewModeUI = syncGalleryViewModeUI;
 window.resetFilters = resetFilters;
@@ -1171,5 +1251,5 @@ window.handleUserEditImage = handleUserEditImage;
 window.clearUserEditImage = clearUserEditImage;
 window.submitUserEditWork = submitUserEditWork;
 
-  _mods.gallery = { renderCategoryPills, applyFilters, setGalleryViewMode, syncGalleryViewModeUI, resetFilters, scrollToWall, jumpToSession, mergeAndRender, buildCardHTML, buildCompactCardHTML, copyIbonCode, toggleLike, toggleQueue, toggleQueueDone, clearCompletedQueue, updateQueueUI, openQueueDrawer, closeQueueDrawer, openDetailModal, closeDetailModal, switchModalMedia, openQrLightbox, closeQrLightbox, downloadUploadedImage, submitComment, confirmDeleteWork, openUserEditWorkModal, closeUserEditWorkModal };
+  _mods.gallery = { renderCategoryPills, applyFilters, goToGalleryPage, setGalleryViewMode, syncGalleryViewModeUI, resetFilters, scrollToWall, jumpToSession, mergeAndRender, buildCardHTML, buildCompactCardHTML, copyIbonCode, toggleLike, toggleQueue, toggleQueueDone, clearCompletedQueue, updateQueueUI, openQueueDrawer, closeQueueDrawer, openDetailModal, closeDetailModal, switchModalMedia, openQrLightbox, closeQrLightbox, downloadUploadedImage, submitComment, confirmDeleteWork, openUserEditWorkModal, closeUserEditWorkModal };
 })();

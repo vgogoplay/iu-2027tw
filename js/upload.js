@@ -142,7 +142,7 @@ function updateLivePreview() {
     expiryMode,
     expiryDate: (isTicket && shareMode === 'ibon' && expiryMode === 'date') ? (document.getElementById('f-expiry-date')?.value || '') : '',
     settings: isTicket ? getCheckedSettings() : [],
-    notes: document.getElementById('f-notes')?.value || '尚未填寫備註說明',
+    notes: document.getElementById('f-notes')?.value || '尚未填寫文案說明',
     promoUrl: safeHttpUrl(document.getElementById('f-promo-url')?.value || ''),
     imageUrl: uploadMainBase64 || EMPTY_IMAGE_PLACEHOLDER,
     likes: 0,
@@ -167,6 +167,13 @@ async function handleUploadSubmit(e) {
     showToast(creatorCheck.message, 'error');
     checkNicknameInput('f-creator', 'f-creator-hint');
     document.getElementById('f-creator')?.focus();
+    return;
+  }
+
+  const notesVal = (document.getElementById('f-notes')?.value || '').trim();
+  if (!notesVal) {
+    showToast('請填寫如何領取／發放等文案說明（必填）', 'error');
+    document.getElementById('f-notes')?.focus();
     return;
   }
 
@@ -210,7 +217,7 @@ async function handleUploadSubmit(e) {
       expiryMode,
       expiryDate,
       settings: isTicket ? getCheckedSettings() : [],
-      notes: (document.getElementById('f-notes')?.value || '').trim(),
+      notes: notesVal,
       promoUrl: safeHttpUrl(document.getElementById('f-promo-url')?.value || ''),
       memberId: state.memberProfile?.id || '',
       allowDownload: true,

@@ -147,10 +147,10 @@
         <div class="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
           <div class="relative flex-1 max-w-xl">
             <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
-            <input id="search-input" type="text" placeholder="搜尋作品名稱、創作者、ibon 取件編號或標籤..." class="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm outline-none transition border" style="background-color: var(--bg-paper); border-color: var(--border-subtle); color: var(--text-main);" oninput="applyFilters()" />
+            <input id="search-input" type="text" placeholder="搜尋作品名稱、創作者、ibon 取件編號或標籤..." class="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm outline-none transition border" style="background-color: var(--bg-paper); border-color: var(--border-subtle); color: var(--text-main);" oninput="applyFilters(true)" />
           </div>
           <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
-            <select id="session-filter" onchange="applyFilters()" class="flex-1 sm:flex-none px-3.5 py-2.5 rounded-xl text-sm border outline-none cursor-pointer" style="background-color: var(--bg-paper); border-color: var(--border-subtle); color: var(--text-main);">
+            <select id="session-filter" onchange="applyFilters(true)" class="flex-1 sm:flex-none px-3.5 py-2.5 rounded-xl text-sm border outline-none cursor-pointer" style="background-color: var(--bg-paper); border-color: var(--border-subtle); color: var(--text-main);">
               <option value="全部">場次／期限：全部</option>
               <option value="高雄場">高雄場（全部）</option>
               <option value="高雄場 2/13">高雄場 2/13 (六)</option>
@@ -163,7 +163,7 @@
               <option value="限時列印">限時列印</option>
               <option value="僅顯示有效">僅顯示有效編號</option>
             </select>
-            <select id="sort-select" onchange="applyFilters()" class="flex-1 sm:flex-none px-3.5 py-2.5 rounded-xl text-sm border outline-none cursor-pointer" style="background-color: var(--bg-paper); border-color: var(--border-subtle); color: var(--text-main);">
+            <select id="sort-select" onchange="applyFilters(true)" class="flex-1 sm:flex-none px-3.5 py-2.5 rounded-xl text-sm border outline-none cursor-pointer" style="background-color: var(--bg-paper); border-color: var(--border-subtle); color: var(--text-main);">
               <option value="newest">排序：最新上傳</option>
               <option value="likes">排序：最多愛心</option>
               <option value="copies">排序：最多複製列印</option>
@@ -189,6 +189,8 @@
       </div>
 
       <div id="gallery-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+
+      <nav id="gallery-pagination" aria-label="應援作品分頁" class="hidden mt-8 flex flex-col items-center gap-2.5"></nav>
 
       <div id="gallery-empty" class="hidden theme-surface rounded-3xl p-12 text-center my-8">
         <div class="w-14 h-14 rounded-2xl mx-auto mb-4 flex items-center justify-center" style="background-color: var(--primary-soft); color: var(--primary);">
@@ -283,7 +285,7 @@
     <section id="tab-upload" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
       <div class="mb-6">
         <h2 class="font-serif-tc text-2xl sm:text-3xl font-bold" style="color: var(--secondary);">上傳我的應援作品</h2>
-        <p class="text-sm mt-1" style="color: var(--text-muted);">請先選擇應援分類；只有「票夾」需選填分享方式與建議列印設定，其他分類免填。右側可即時預覽卡片。</p>
+        <p class="text-sm mt-1" style="color: var(--text-muted);">請先選擇應援分類；文案說明為必填，只有「票夾」需選填分享方式與建議列印設定，其他分類免填。右側可即時預覽卡片。</p>
       </div>
 
       <div id="upload-paused-notice" class="hidden mb-6 rounded-2xl bg-red-50 border border-red-200 p-4 text-sm text-red-800 flex items-center gap-2.5">
@@ -450,8 +452,8 @@
           </div>
 
           <div>
-            <label class="block text-sm font-bold mb-1.5">設計師重要提醒 / 文案說明</label>
-            <textarea id="f-notes" rows="3" maxlength="800" placeholder="例如：票夾尺寸是需要折存根聯的版型，之後蒐藏才放得進卡冊喔～請勿勾選自動縮放！" oninput="updateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);"></textarea>
+            <label for="f-notes" class="block text-sm font-bold mb-1.5">告訴大家如何領取/發放...等等文案說明 <span class="text-red-500">*</span> <span class="font-semibold text-xs text-red-500">（必填）</span></label>
+            <textarea id="f-notes" rows="3" required aria-required="true" maxlength="800" placeholder="例如：領取時間與地點、發放條件，或票夾列印注意事項（如請勿勾選自動縮放）..." oninput="updateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);"></textarea>
           </div>
 
           <div class="space-y-3 pt-1">
