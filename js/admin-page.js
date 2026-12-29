@@ -133,6 +133,15 @@ function hashBackupCode(raw) {
 }
 
 function bindFrontendLinks() {
+  if (IS_LOCAL_MODE) {
+    document.querySelectorAll('[data-frontend-link]').forEach((a) => {
+      const kind = a.dataset.frontendLink;
+      if (kind === 'upload') a.href = './index.html#upload';
+      else if (kind === 'forum') a.href = './index.html#forum';
+      else a.href = './index.html';
+    });
+    return;
+  }
   const base = safeHttpUrl(SITE_OPTIONS.FRONTEND_URL || 'https://vgogoplay.github.io/iu-2027-kh/');
   if (!base) return;
   const cleanBase = base.split('#')[0];
@@ -288,6 +297,7 @@ function loadLocalPreviewData() {
         id: c.id || `wc-local-${workId}-${idx}`,
         workId,
         author: c.author || 'UAENA',
+        memberId: c.memberId || '',
         text: c.text || '',
         likes: Number(c.likes || 0),
         createdAtMs: Number(c.createdAtMs || Date.now())
@@ -307,6 +317,7 @@ function loadLocalPreviewData() {
         authorName: c.authorName || '匿名 UAENA',
         isOp: Boolean(c.isOp),
         session: c.session || '',
+        memberId: c.memberId || '',
         text: c.text || '',
         likes: Number(c.likes || 0),
         createdAtMs: Number(c.createdAtMs || Date.now())
@@ -528,7 +539,7 @@ function renderOverviewPanel() {
       level: isPreviewMode ? 'ok' : (!membersLoadError ? 'ok' : 'err'),
       label: '會員列表權限 (members)',
       detail: isPreviewMode
-        ? `本地測試模式目前有 ${allMembers.length} 位會員（注意：若與前台位於不同資料夾，file:// 可能不共用 localStorage）`
+        ? `本地測試模式目前有 ${allMembers.length} 位會員（與同資料夾前台共用 localStorage 測試資料）`
         : (!membersLoadError ? `已正常讀取 ${allMembers.length} 位註冊會員` : membersLoadError)
     },
     {
@@ -1934,6 +1945,7 @@ if (IS_LOCAL_MODE) {
 }
 
 initFirebase({
+  isAdminPage: true,
   onSiteConfig: () => {},
   onWorks: () => {},
   onPosts: () => {},

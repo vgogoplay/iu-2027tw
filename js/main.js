@@ -187,6 +187,7 @@ handleInitialHash();
 refreshIcons();
 
 initFirebase({
+  isAdminPage: false,
   onSiteConfig: (cfg) => {
     state.siteConfig = { ...DEFAULT_SITE_CONFIG, ...cfg };
     applySiteConfigUI();

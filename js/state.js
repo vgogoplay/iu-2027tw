@@ -8,6 +8,7 @@
 
 const LS_KEYS = {
   theme: 'iu_ibon_theme_v1',
+  galleryViewMode: 'iu_gallery_view_mode_v1',
   queue: 'iu_ibon_queue_v1',
   likes: 'iu_ibon_likes_v1',
   fallbackItems: 'iu_ibon_local_items_v1',
@@ -129,6 +130,7 @@ const SITE_OPTIONS = {
 const state = {
   currentTab: 'gallery',
   activeCategory: '全部',
+  galleryViewMode: getLS(LS_KEYS.galleryViewMode, 'normal') === 'compact' ? 'compact' : 'normal',
   isLocalMode: IS_LOCAL_MODE,
   firebaseReady: false,
   firebaseInitError: '',

@@ -1,6 +1,6 @@
 // =========================================================================
-// Firebase 11.6.1 初始化、登入驗證、頂層 6 集合封裝與選用 Storage 上傳
-// 完全對齊 firestore.rules：works, work_comments, posts, post_comments, reports, site_config
+// Firebase 11.6.1 初始化、登入驗證、頂層 8 集合封裝與選用 Storage 上傳（同 repo 前後台共用版）
+// 完全對齊 firestore.rules：works, work_comments, posts, post_comments, reports, site_config, members, member_codes
 // 本地測試模式（IS_LOCAL_MODE）下：完全不載入 Firebase SDK、不發送任何雲端請求
 // =========================================================================
 (function () {
@@ -67,7 +67,7 @@ async function verifyAdminPermission() {
   }
 }
 
-async function initFirebase({ onWorks, onPosts, onSiteConfig, onWorkComments, onPostComments, onAuthUpdate, onFallback }) {
+async function initFirebase({ onWorks, onPosts, onSiteConfig, onWorkComments, onPostComments, onAuthUpdate, onFallback, isAdminPage = false }) {
   // 本地測試模式：完全跳過 Firebase SDK 載入與所有網路連線，100% 隔離正式環境
   if (IS_LOCAL_MODE) {
     state.isLocalMode = true;
@@ -122,7 +122,8 @@ async function initFirebase({ onWorks, onPosts, onSiteConfig, onWorkComments, on
 
     state.firebaseReady = true;
 
-    if (state.currentUser && !state.currentUser.isAnonymous) {
+    // 僅在後台頁面（isAdminPage: true）啟用站長權限判定；前台頁面不啟用站長身分，也不會踢掉同網域已登入的後台工作階段
+    if (isAdminPage && state.currentUser && !state.currentUser.isAnonymous) {
       const ok = await verifyAdminPermission();
       state.isAdmin = ok;
       state.adminEmail = ok ? (state.currentUser.email || '') : '';
@@ -476,11 +477,12 @@ async function createWorkDoc(payload) {
   return ref.id;
 }
 
-async function createWorkCommentDoc({ workId, author, text }) {
+async function createWorkCommentDoc({ workId, author, memberId = '', text }) {
   ensureCloudReady();
   const ref = await sdkFs.addDoc(sdkFs.collection(db, 'work_comments'), {
     workId,
     author,
+    memberId: String(memberId || ''),
     authorUid: state.currentUser?.uid || 'anon',
     text,
     likes: 0,
@@ -519,14 +521,16 @@ async function createPostCommentDoc(payload) {
   return ref.id;
 }
 
-async function createReportDoc({ targetType, targetId, targetTitle, reason, detail }) {
+async function createReportDoc({ targetType, targetId, targetTitle, reason, detail, reporterName = '', reporterMemberId = '' }) {
   ensureCloudReady();
   const ref = await sdkFs.addDoc(sdkFs.collection(db, 'reports'), {
     targetType,
     targetId,
     targetTitle: String(targetTitle || '').slice(0, 100),
     reason: String(reason || '').slice(0, 80),
-    detail: String(detail || '').slice(0, 300),
+    detail: String(detail || '').slice(0, 500),
+    reporterName: String(reporterName || '').slice(0, 60),
+    reporterMemberId: String(reporterMemberId || '').slice(0, 80),
     reporterUid: state.currentUser?.uid || 'anon',
     status: 'open',
     createdAt: sdkFs.serverTimestamp(),
@@ -621,7 +625,13 @@ async function adminLogoutToAnon() {
   state.adminEmail = '';
 }
 
-// 會員註冊／固定單組備用碼登入／更新／重新產生備用碼（雲端 Firestore：members + member_codes）
+// 會員註冊／5 碼備用碼查重／登入／更新／重新產生備用碼（雲端 Firestore：members + member_codes）
+async function checkMemberCodeExistsCloud(codeHash) {
+  if (IS_LOCAL_MODE || !db || !sdkFs || !codeHash) return false;
+  const snap = await sdkFs.getDoc(sdkFs.doc(db, 'member_codes', codeHash));
+  return snap.exists();
+}
+
 async function createMemberCloud({ memberId, name, backupCode = '', codeHash }) {
   ensureCloudReady();
   const nowMs = Date.now();
@@ -645,10 +655,10 @@ async function createMemberCloud({ memberId, name, backupCode = '', codeHash }) 
     createdAtMs: nowMs
   });
   await batch.commit();
-  return { id: memberId, name, totalCodes: 1, codeGen: 1, createdAtMs: nowMs };
+  return { id: memberId, name, backupCode: String(backupCode || ''), totalCodes: 1, codeGen: 1, createdAtMs: nowMs };
 }
 
-async function loginMemberWithCodeCloud(codeHash) {
+async function loginMemberWithCodeCloud(codeHash, fallbackPlainCode = '') {
   ensureCloudReady();
   const codeRef = sdkFs.doc(db, 'member_codes', codeHash);
   const codeSnap = await sdkFs.getDoc(codeRef);
@@ -678,6 +688,7 @@ async function loginMemberWithCodeCloud(codeHash) {
   return {
     id: memberId,
     name: mem.name,
+    backupCode: String(mem.backupCode || fallbackPlainCode || ''),
     totalCodes: 1,
     codeGen: Number(mem.codeGen || 1),
     createdAtMs: Number(mem.createdAtMs || Date.now())
@@ -693,6 +704,7 @@ async function getMemberCloud(memberId) {
     return {
       id: memberId,
       name: d.name,
+      backupCode: String(d.backupCode || ''),
       totalCodes: 1,
       codeGen: Number(d.codeGen ?? 1),
       createdAtMs: Number(d.createdAtMs || Date.now())
@@ -750,5 +762,5 @@ async function fetchAllForBackup() {
   return result;
 }
 
-  _mods.firebase = { isValidFirebaseConfig, getDb, getAuthInstance, verifyAdminPermission, initFirebase, listenSiteConfig, checkSiteConfigExists, listenAllWorkComments, listenAllPostComments, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, listenWorks, listenPosts, listenWorkComments, listenPostComments, listenMembers, listenReports, adminResetMemberCodeCloud, adminDeleteMember, adjustDocCounter, uploadImageIfEnabled, createWorkDoc, createWorkCommentDoc, createPostDoc, createPostCommentDoc, createReportDoc, adminUpdateDoc, ownerUpdateDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteDoc, adminSaveSiteConfig, adminLoginWithEmail, adminLogoutToAnon, fetchAllForBackup, createMemberCloud, loginMemberWithCodeCloud, getMemberCloud, updateMemberNameCloud, regenerateMemberCodesCloud };
+  _mods.firebase = { isValidFirebaseConfig, getDb, getAuthInstance, verifyAdminPermission, initFirebase, listenSiteConfig, checkSiteConfigExists, listenAllWorkComments, listenAllPostComments, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, listenWorks, listenPosts, listenWorkComments, listenPostComments, listenMembers, listenReports, adminResetMemberCodeCloud, adminDeleteMember, adjustDocCounter, uploadImageIfEnabled, createWorkDoc, createWorkCommentDoc, createPostDoc, createPostCommentDoc, createReportDoc, adminUpdateDoc, ownerUpdateDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteDoc, adminSaveSiteConfig, adminLoginWithEmail, adminLogoutToAnon, fetchAllForBackup, checkMemberCodeExistsCloud, createMemberCloud, loginMemberWithCodeCloud, getMemberCloud, updateMemberNameCloud, regenerateMemberCodesCloud };
 })();
