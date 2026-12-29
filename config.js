@@ -9,9 +9,9 @@
  */
 window.IU_FIREBASE_CONFIG = {
   apiKey: "AIzaSyA_aJ5RC8YTjdp19POK30y8qIzNpknY1oI",
-  authDomain: "iu-2027tw-ibon.firebaseapp.com",
-  projectId: "iu-2027tw-ibon",
-  storageBucket: "iu-2027tw-ibon.firebasestorage.app",
+  authDomain: "iu-2027-kh-ibon.firebaseapp.com",
+  projectId: "iu-2027-hk-ibon",
+  storageBucket: "iu-2027-hk-ibon.firebasestorage.app",
   messagingSenderId: "929523793067",
   appId: "1:929523793067:web:2a2aaa110621ef032d0bee",
   measurementId: "G-Y4CCGG7CR7"
