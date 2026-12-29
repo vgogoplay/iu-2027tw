@@ -4,9 +4,7 @@
 // =========================================================================
 import {
   FORUM_BOARDS,
-  HOT_TAGS,
-  SEED_FORUM_POSTS,
-  SEED_FORUM_COMMENTS
+  HOT_TAGS
 } from './seed-data.js';
 import {
   state,
@@ -43,8 +41,7 @@ let unsubPostComments = null;
 const viewedPostIds = new Set();
 
 export function refreshForumAll() {
-  const showSeeds = state.siteConfig?.showSeedPosts !== false;
-  state.forumAllPosts = showSeeds ? [...state.forumRemotePosts, ...SEED_FORUM_POSTS] : [...state.forumRemotePosts];
+  state.forumAllPosts = [...state.forumRemotePosts];
   if (state.currentTab === 'forum') {
     renderForumBoards();
     renderForumFeed();
@@ -435,15 +432,14 @@ function loadForumComments(postId) {
     unsubPostComments();
     unsubPostComments = null;
   }
-  const seed = SEED_FORUM_COMMENTS[postId] || [];
-  if (state.firebaseReady && !String(postId).startsWith('fp-seed-') && !String(postId).startsWith('fp-local-')) {
+  if (state.firebaseReady && !String(postId).startsWith('fp-local-')) {
     unsubPostComments = listenPostComments(postId, (items) => {
       state.currentPostComments = items;
       renderForumComments();
     });
   } else {
     const allLocal = getLS(LS_KEYS.forumFallbackComments, {});
-    state.currentPostComments = [...seed, ...(allLocal[postId] || [])];
+    state.currentPostComments = [...(allLocal[postId] || [])];
     renderForumComments();
   }
 }

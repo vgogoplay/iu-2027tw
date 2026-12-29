@@ -14,7 +14,7 @@
 <body class="min-h-screen flex flex-col">
 
   <!-- Top Header -->
-  <header id="top-header" class="sticky top-0 z-40 backdrop-blur-md border-b" style="border-color: var(--border-subtle);">
+  <header id="top-header" class="hidden sticky top-0 z-40 backdrop-blur-md border-b" style="border-color: var(--border-subtle);">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
       <a href="./index.html" class="flex items-center gap-2.5 min-w-0">
         <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white font-serif-tc font-bold text-sm shadow-sm" style="background-color: var(--secondary);">
@@ -46,13 +46,13 @@
   <div id="preview-mode-banner" class="hidden bg-amber-500 text-amber-950 px-4 py-2 text-xs sm:text-sm font-semibold text-center">
     <span class="inline-flex items-center gap-1.5">
       <i data-lucide="eye" class="w-4 h-4 shrink-0"></i>
-      目前為「本機預覽模式」：你看到的內容來自瀏覽器本機資料與示範資料，任何修改<strong>不會</strong>影響正式雲端資料庫。
+      目前為「本機預覽模式」：任何修改<strong>不會</strong>影響正式雲端資料庫。
     </span>
   </div>
 
-  <!-- VIEW 1: Admin Login Gate -->
-  <section id="admin-gate-view" class="flex-1 flex items-center justify-center px-4 py-10 sm:py-16">
-    <div class="w-full max-w-md space-y-5">
+  <!-- VIEW 1: Admin Login Gate (Minimal Centered Card) -->
+  <section id="admin-gate-view" class="flex-1 flex items-center justify-center px-4 py-10">
+    <div class="w-full max-w-md">
       <div class="theme-surface rounded-3xl p-6 sm:p-8 space-y-6">
         <div class="text-center space-y-2">
           <div class="w-14 h-14 rounded-2xl mx-auto flex items-center justify-center text-white shadow-sm" style="background-color: var(--primary);">
@@ -89,36 +89,7 @@
             安全登入雲端後台
           </button>
         </form>
-
-        <div class="relative flex items-center">
-          <div class="flex-1 border-t" style="border-color: var(--border-subtle);"></div>
-          <span class="px-3 text-[11px]" style="color: var(--text-muted);">想先看看後台介面長什麼樣子？</span>
-          <div class="flex-1 border-t" style="border-color: var(--border-subtle);"></div>
-        </div>
-
-        <button type="button" onclick="enterLocalPreview()" class="w-full py-2.5 rounded-2xl text-xs font-bold theme-soft hover:opacity-90 transition inline-flex items-center justify-center gap-1.5" style="color: var(--secondary);">
-          <i data-lucide="eye" class="w-4 h-4"></i>先預覽本機展示後台（不影響雲端）
-        </button>
-
-        <p class="text-[11px] leading-relaxed text-center" style="color: var(--text-muted);">
-          密碼直接交給 Firebase Authentication 驗證，網站程式碼與 GitHub <strong>不會</strong>儲存任何密碼或私鑰。
-        </p>
       </div>
-
-      <!-- Beginner foldable guide -->
-      <details class="theme-surface rounded-2xl px-5 py-3.5 text-xs">
-        <summary class="font-bold cursor-pointer flex items-center justify-between list-none" style="color: var(--secondary);">
-          <span>新手必看：忘記站長帳號或還沒設好 Firebase？</span>
-          <i data-lucide="chevron-down" class="w-4 h-4 opacity-60"></i>
-        </summary>
-        <ol class="mt-3 space-y-1.5 list-decimal list-inside leading-relaxed" style="color: var(--text-muted);">
-          <li>打開 Firebase Console，選擇專案 <code class="font-mono-code font-bold">iu-2027-kh-ibon</code>。</li>
-          <li>左側點 <strong>Authentication → Sign-in method</strong>，確認已啟用 <strong>Anonymous</strong> 與 <strong>Email/Password</strong>。</li>
-          <li>點上方 <strong>Users</strong> 分頁，確認你的站長 Email 帳號存在；複製它的 <strong>User UID</strong>。</li>
-          <li>點左側 <strong>Firestore Database → Rules</strong>，確認第 16 行名單已填入你的 UID 並按下 <strong>Publish</strong>。</li>
-          <li>回 <strong>Authentication → Settings → Authorized domains</strong>，確認包含 <code class="font-mono-code font-bold">vgogoplay.github.io</code>（不含 https:// 或斜線）。</li>
-        </ol>
-      </details>
     </div>
   </section>
 
@@ -340,30 +311,6 @@
                 <input id="cfg-venue" type="text" maxlength="80" class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
               </div>
 
-              <div class="pt-1 space-y-2.5">
-                <div class="text-xs font-bold" style="color: var(--secondary);">前端示範資料顯示開關</div>
-                <div class="flex items-center justify-between gap-3 p-3 rounded-2xl theme-soft">
-                  <div>
-                    <div class="text-xs font-bold">顯示 4 件示範應援作品</div>
-                    <div class="text-[11px]" style="color: var(--text-muted);">等真實投稿累積足夠後可關閉</div>
-                  </div>
-                  <label class="inline-flex items-center cursor-pointer">
-                    <input id="cfg-show-seed-works" type="checkbox" checked class="sr-only" />
-                    <span class="toggle-switch"></span>
-                  </label>
-                </div>
-                <div class="flex items-center justify-between gap-3 p-3 rounded-2xl theme-soft">
-                  <div>
-                    <div class="text-xs font-bold">顯示 7 篇示範討論文章</div>
-                    <div class="text-[11px]" style="color: var(--text-muted);">關閉後討論區僅顯示真實文章</div>
-                  </div>
-                  <label class="inline-flex items-center cursor-pointer">
-                    <input id="cfg-show-seed-posts" type="checkbox" checked class="sr-only" />
-                    <span class="toggle-switch"></span>
-                  </label>
-                </div>
-              </div>
-
               <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-red-50 border border-red-200">
                 <div>
                   <div class="text-sm font-bold text-red-800">緊急暫停新增作品與留言</div>
@@ -414,12 +361,12 @@
         <input id="ew-id" type="hidden" />
         <div class="grid sm:grid-cols-2 gap-3">
           <div class="sm:col-span-2">
-            <label class="block text-xs font-bold mb-1">作品名稱 *</label>
-            <input id="ew-title" type="text" required maxlength="80" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+            <label class="block text-xs font-bold mb-1">作品名稱（選填）</label>
+            <input id="ew-title" type="text" maxlength="80" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
           </div>
           <div>
-            <label class="block text-xs font-bold mb-1">創作者暱稱 *</label>
-            <input id="ew-creator" type="text" required maxlength="40" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+            <label class="block text-xs font-bold mb-1">創作者暱稱（選填）</label>
+            <input id="ew-creator" type="text" maxlength="40" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
           </div>
           <div>
             <label class="block text-xs font-bold mb-1">Threads / IG 帳號</label>
@@ -492,7 +439,6 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-4 text-xs font-semibold">
-          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="ew-allow-download" type="checkbox" class="w-4 h-4 accent-[#128050]" />開放原圖下載</label>
           <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="ew-pinned" type="checkbox" class="w-4 h-4 accent-[#C35E2C]" />置頂作品</label>
           <label class="inline-flex items-center gap-1.5 cursor-pointer text-amber-800"><input id="ew-expired" type="checkbox" class="w-4 h-4 accent-amber-700" />標記為失效／已過期</label>
         </div>

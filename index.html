@@ -80,66 +80,39 @@
 
     <!-- Hero Section -->
     <section id="hero-section" class="hero-bg border-b" style="border-color: var(--border-subtle);">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 lg:py-14">
-        <div class="grid lg:grid-cols-12 gap-8 items-center">
-          <div class="lg:col-span-7 space-y-5">
-            <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold tracking-wide" style="background-color: var(--primary-soft); color: var(--primary);">
-              <span class="w-2 h-2 rounded-full animate-pulse" style="background-color: var(--primary);"></span>
-              UAENA 非營利應援共享平台
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 lg:py-16">
+        <div class="max-w-3xl mx-auto text-center space-y-5">
+          <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold tracking-wide" style="background-color: var(--primary-soft); color: var(--primary);">
+            <span class="w-2 h-2 rounded-full animate-pulse" style="background-color: var(--primary);"></span>
+            UAENA 非營利應援共享平台
+          </div>
+          <div class="space-y-2">
+            <p class="font-serif-tc text-sm sm:text-base font-semibold tracking-[0.14em] uppercase" style="color: var(--text-muted);">2027 IU WORLD TOUR CONCERT</p>
+            <h1 class="font-serif-tc text-3xl sm:text-4xl lg:text-5xl font-black leading-tight tracking-tight" style="color: var(--secondary);">
+              〈A Known Person〉<br class="sm:hidden" />IN KAOHSIUNG
+            </h1>
+          </div>
+          <div class="inline-flex flex-wrap items-center justify-center gap-x-4 gap-y-2 px-4 py-3 rounded-2xl theme-surface text-sm">
+            <div class="flex items-center gap-2 font-medium">
+              <i data-lucide="calendar-heart" class="w-4 h-4 shrink-0" style="color: var(--primary);"></i>
+              <span>2027.02.13 (六) – 02.14 (日) 18:30</span>
             </div>
-            <div class="space-y-2">
-              <p class="font-serif-tc text-sm sm:text-base font-semibold tracking-[0.14em] uppercase" style="color: var(--text-muted);">2027 IU WORLD TOUR CONCERT</p>
-              <h1 class="font-serif-tc text-3xl sm:text-4xl lg:text-5xl font-black leading-tight tracking-tight" style="color: var(--secondary);">
-                〈A Known Person〉<br class="sm:hidden" />IN KAOHSIUNG
-              </h1>
-            </div>
-            <div class="inline-flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 rounded-2xl theme-surface text-sm">
-              <div class="flex items-center gap-2 font-medium">
-                <i data-lucide="calendar-heart" class="w-4 h-4 shrink-0" style="color: var(--primary);"></i>
-                <span>2027.02.13 (六) – 02.14 (日) 18:30</span>
-              </div>
-              <span class="hidden sm:inline opacity-30">|</span>
-              <div class="flex items-center gap-2 font-medium">
-                <i data-lucide="map-pin" class="w-4 h-4 shrink-0" style="color: var(--primary);"></i>
-                <span id="hero-venue-text">高雄國家體育場（世運主場館）</span>
-              </div>
-            </div>
-            <div class="flex flex-wrap items-center gap-3 pt-1">
-              <button type="button" onclick="switchTab('upload')" class="btn-primary px-5 py-3 rounded-2xl text-sm font-semibold inline-flex items-center gap-2 shadow-sm">
-                <i data-lucide="upload-cloud" class="w-4 h-4"></i>+ 上傳我的應援作品
-              </button>
-              <button type="button" onclick="scrollToWall()" class="theme-surface px-5 py-3 rounded-2xl text-sm font-semibold inline-flex items-center gap-2 hover:opacity-90 transition">
-                <i data-lucide="sparkles" class="w-4 h-4" style="color: var(--primary);"></i>瀏覽應援牆
-              </button>
-              <button type="button" onclick="switchTab('guide')" class="px-4 py-3 rounded-2xl text-sm font-medium inline-flex items-center gap-1.5 underline underline-offset-4 hover:opacity-80 transition" style="color: var(--secondary);">
-                <i data-lucide="book-open" class="w-4 h-4"></i>7-11 列印教學
-              </button>
+            <span class="hidden sm:inline opacity-30">|</span>
+            <div class="flex items-center gap-2 font-medium">
+              <i data-lucide="map-pin" class="w-4 h-4 shrink-0" style="color: var(--primary);"></i>
+              <span id="hero-venue-text">高雄國家體育場（世運主場館）</span>
             </div>
           </div>
-
-          <div class="lg:col-span-5">
-            <div class="theme-surface rounded-3xl p-6 sm:p-7 relative overflow-hidden">
-              <div class="absolute -right-8 -top-8 w-28 h-28 rounded-full opacity-10" style="background-color: var(--primary);"></div>
-              <div class="flex items-center justify-between mb-4">
-                <div>
-                  <div class="text-xs font-semibold tracking-wider uppercase" style="color: var(--primary);">Countdown to Day 1</div>
-                  <h2 class="font-serif-tc text-lg font-bold mt-0.5" style="color: var(--secondary);">距離首場開演還有</h2>
-                </div>
-                <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold" style="background-color: var(--ibon-soft); color: var(--ibon-green);">UTC+8 台灣時間</span>
-              </div>
-              <div class="grid grid-cols-4 gap-2.5 sm:gap-3 text-center">
-                <div class="theme-soft rounded-2xl py-3 px-1"><div id="cd-days" class="font-mono-code text-2xl sm:text-3xl font-extrabold" style="color: var(--secondary);">--</div><div class="text-[11px] mt-1 font-medium" style="color: var(--text-muted);">天</div></div>
-                <div class="theme-soft rounded-2xl py-3 px-1"><div id="cd-hours" class="font-mono-code text-2xl sm:text-3xl font-extrabold" style="color: var(--secondary);">--</div><div class="text-[11px] mt-1 font-medium" style="color: var(--text-muted);">時</div></div>
-                <div class="theme-soft rounded-2xl py-3 px-1"><div id="cd-mins" class="font-mono-code text-2xl sm:text-3xl font-extrabold" style="color: var(--secondary);">--</div><div class="text-[11px] mt-1 font-medium" style="color: var(--text-muted);">分</div></div>
-                <div class="theme-soft rounded-2xl py-3 px-1"><div id="cd-secs" class="font-mono-code text-2xl sm:text-3xl font-extrabold" style="color: var(--primary);">--</div><div class="text-[11px] mt-1 font-medium" style="color: var(--text-muted);">秒</div></div>
-              </div>
-              <div class="mt-4 pt-4 border-t flex items-center justify-between text-xs" style="border-color: var(--border-subtle); color: var(--text-muted);">
-                <span>2027-02-13 18:30 準時見面 💛</span>
-                <span id="db-status-indicator" class="inline-flex items-center gap-1.5 font-medium">
-                  <span class="w-2 h-2 rounded-full bg-amber-400"></span>連線中...
-                </span>
-              </div>
-            </div>
+          <div class="flex flex-wrap items-center justify-center gap-3 pt-1">
+            <button type="button" onclick="switchTab('upload')" class="btn-primary px-5 py-3 rounded-2xl text-sm font-semibold inline-flex items-center gap-2 shadow-sm">
+              <i data-lucide="upload-cloud" class="w-4 h-4"></i>+ 上傳我的應援作品
+            </button>
+            <button type="button" onclick="scrollToWall()" class="theme-surface px-5 py-3 rounded-2xl text-sm font-semibold inline-flex items-center gap-2 hover:opacity-90 transition">
+              <i data-lucide="sparkles" class="w-4 h-4" style="color: var(--primary);"></i>瀏覽應援牆
+            </button>
+            <button type="button" onclick="switchTab('guide')" class="px-4 py-3 rounded-2xl text-sm font-medium inline-flex items-center gap-1.5 underline underline-offset-4 hover:opacity-80 transition" style="color: var(--secondary);">
+              <i data-lucide="book-open" class="w-4 h-4"></i>7-11 列印教學
+            </button>
           </div>
         </div>
       </div>
@@ -290,7 +263,7 @@
     <section id="tab-upload" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
       <div class="mb-6">
         <h2 class="font-serif-tc text-2xl sm:text-3xl font-bold" style="color: var(--secondary);">上傳我的應援作品</h2>
-        <p class="text-sm mt-1" style="color: var(--text-muted);">填寫應援圖片與 ibon 列印資訊，右側可即時預覽作品卡片在應援牆上的樣子。</p>
+        <p class="text-sm mt-1" style="color: var(--text-muted);">所有欄位皆為選填，可自由填寫應援圖片與 ibon 列印資訊，右側可即時預覽作品卡片在應援牆上的樣子。</p>
       </div>
 
       <div id="upload-paused-notice" class="hidden mb-6 rounded-2xl bg-red-50 border border-red-200 p-4 text-sm text-red-800 flex items-center gap-2.5">
@@ -301,7 +274,7 @@
       <div class="grid lg:grid-cols-12 gap-8 items-start">
         <form id="upload-form" onsubmit="handleUploadSubmit(event)" class="lg:col-span-7 theme-surface rounded-3xl p-5 sm:p-7 space-y-6">
           <div>
-            <label class="block text-sm font-bold mb-2">作品主視覺圖片 <span class="text-red-500">*</span></label>
+            <label class="block text-sm font-bold mb-2">作品主視覺圖片 <span class="font-normal text-xs" style="color: var(--text-muted);">（選填）</span></label>
             <div id="dropzone-main" onclick="document.getElementById('main-image-input').click()" class="relative border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition hover:opacity-90" style="border-color: var(--primary); background-color: var(--primary-soft);">
               <input id="main-image-input" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" onchange="handleImageFile(event, 'main')" />
               <div id="main-upload-placeholder" class="space-y-2">
@@ -320,12 +293,12 @@
 
           <div class="grid sm:grid-cols-2 gap-4">
             <div class="sm:col-span-2">
-              <label class="block text-sm font-bold mb-1.5">作品名稱 <span class="text-red-500">*</span></label>
-              <input id="f-title" type="text" required maxlength="80" placeholder="例如：〈A Known Person〉高雄場票夾 — Ver.1 Green" oninput="updateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+              <label class="block text-sm font-bold mb-1.5">作品名稱 <span class="font-normal text-xs" style="color: var(--text-muted);">（選填）</span></label>
+              <input id="f-title" type="text" maxlength="80" placeholder="例如：〈A Known Person〉高雄場票夾 — Ver.1 Green" oninput="updateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
             </div>
             <div>
-              <label class="block text-sm font-bold mb-1.5">創作者暱稱 <span class="text-red-500">*</span></label>
-              <input id="f-creator" type="text" required maxlength="40" placeholder="例如：知恩的小星星" oninput="updateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+              <label class="block text-sm font-bold mb-1.5">創作者暱稱 <span class="font-normal text-xs" style="color: var(--text-muted);">（選填）</span></label>
+              <input id="f-creator" type="text" maxlength="40" placeholder="例如：知恩的小星星" oninput="updateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
             </div>
             <div>
               <label class="block text-sm font-bold mb-1.5">Threads / IG 帳號 <span class="font-normal text-xs" style="color: var(--text-muted);">（選填）</span></label>
@@ -377,8 +350,8 @@
             <div id="ibon-fields-wrap" class="space-y-4 pt-1">
               <div class="grid sm:grid-cols-2 gap-4">
                 <div>
-                  <label class="block text-xs font-bold mb-1">ibon 取件編號 <span class="text-red-500">*</span></label>
-                  <input id="f-ibon-code" type="text" maxlength="20" placeholder="例如：ASUSJAY7A99QH" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g,''); updateLivePreview();" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono-code font-bold border outline-none bg-white" style="border-color: var(--border-subtle);" />
+                  <label class="block text-xs font-bold mb-1">ibon 取件編號 <span class="font-normal" style="color: var(--text-muted);">（選填）</span></label>
+                  <input id="f-ibon-code" type="text" maxlength="20" placeholder="請輸入英數取件編號" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g,''); updateLivePreview();" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono-code font-bold border outline-none bg-white" style="border-color: var(--border-subtle);" />
                 </div>
                 <div>
                   <label class="block text-xs font-bold mb-1">檔案名稱資訊 <span class="font-normal" style="color: var(--text-muted);">（選填）</span></label>
@@ -440,13 +413,9 @@
           </div>
 
           <div class="space-y-3 pt-1">
-            <label class="flex items-center gap-2.5 text-sm cursor-pointer">
-              <input id="f-allow-download" type="checkbox" class="w-4 h-4 rounded accent-[#128050]" />
-              <span>開放粉絲下載此作品原圖</span>
-            </label>
             <label class="flex items-start gap-2.5 text-sm cursor-pointer">
-              <input id="f-agree" type="checkbox" required class="w-4 h-4 mt-0.5 rounded accent-[#C35E2C]" />
-              <span style="color: var(--text-muted);">我確認此作品為個人原創或獲授權之<strong>非營利應援二創</strong>，免費分享給 UAENA 交流列印，禁止商業轉售。<span class="text-red-500">*</span></span>
+              <input id="f-agree" type="checkbox" class="w-4 h-4 mt-0.5 rounded accent-[#C35E2C]" />
+              <span style="color: var(--text-muted);">我確認此作品為個人原創或獲授權之<strong>非營利應援二創</strong>，免費分享給 UAENA 交流列印，禁止商業轉售。<span class="text-xs">（選填）</span></span>
             </label>
           </div>
 
@@ -664,16 +633,6 @@
             <div>
               <label class="block text-xs font-bold mb-1.5">活動場館顯示文字</label>
               <input id="ac-venue" type="text" maxlength="80" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <label class="flex items-center justify-between gap-2 p-3 rounded-xl theme-soft cursor-pointer text-xs font-semibold">
-                <span>顯示示範作品 (4件)</span>
-                <input id="ac-show-seed-works" type="checkbox" checked class="w-4 h-4 accent-[#128050]" />
-              </label>
-              <label class="flex items-center justify-between gap-2 p-3 rounded-xl theme-soft cursor-pointer text-xs font-semibold">
-                <span>顯示示範文章 (7篇)</span>
-                <input id="ac-show-seed-posts" type="checkbox" checked class="w-4 h-4 accent-[#128050]" />
-              </label>
             </div>
             <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-red-50 border border-red-200">
               <div>

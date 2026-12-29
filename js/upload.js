@@ -1,7 +1,7 @@
 // =========================================================================
 // 上傳作品表單、圖片拖曳與壓縮最佳化、即時卡片預覽與防洗版冷卻
 // =========================================================================
-import { SVG_VER1_GREEN } from './seed-data.js';
+import { EMPTY_IMAGE_PLACEHOLDER } from './seed-data.js';
 import {
   state,
   LS_KEYS,
@@ -113,19 +113,19 @@ export function updateLivePreview() {
   const expiryMode = document.querySelector('input[name="expiryMode"]:checked')?.value || 'unlimited';
   const mockItem = {
     id: 'preview',
-    title: document.getElementById('f-title')?.value || '〈A Known Person〉高雄場應援票夾',
-    creator: document.getElementById('f-creator')?.value || 'UAENA 創作者',
+    title: document.getElementById('f-title')?.value || '未命名應援作品',
+    creator: document.getElementById('f-creator')?.value || '匿名 UAENA',
     handle: document.getElementById('f-handle')?.value || '',
     category: document.getElementById('f-category')?.value || '票夾',
     session: document.getElementById('f-session')?.value || '高雄雙日通用',
     version: document.getElementById('f-version')?.value || '',
     shareMode,
-    ibonCode: document.getElementById('f-ibon-code')?.value || (shareMode === 'ibon' ? 'XXXXXXXXXXXX' : ''),
+    ibonCode: document.getElementById('f-ibon-code')?.value || '',
     expiryMode,
     expiryDate: document.getElementById('f-expiry-date')?.value || '',
     settings: getCheckedSettings(),
-    notes: document.getElementById('f-notes')?.value || '填寫列印提醒與設計理念，會顯示在這裡喔！',
-    imageUrl: uploadMainBase64 || SVG_VER1_GREEN,
+    notes: document.getElementById('f-notes')?.value || '尚未填寫備註說明',
+    imageUrl: uploadMainBase64 || EMPTY_IMAGE_PLACEHOLDER,
     likes: 0,
     copies: 0
   };
@@ -147,24 +147,10 @@ export async function handleUploadSubmit(e) {
     return;
   }
 
-  if (!uploadMainBase64) {
-    showToast('請先上傳作品主視覺圖片！', 'error');
-    return;
-  }
-
   const shareMode = document.querySelector('input[name="shareMode"]:checked')?.value || 'ibon';
   const ibonCode = (document.getElementById('f-ibon-code')?.value || '').trim().toUpperCase();
   const expiryMode = document.querySelector('input[name="expiryMode"]:checked')?.value || 'unlimited';
   const expiryDate = document.getElementById('f-expiry-date')?.value || '';
-
-  if (shareMode === 'ibon' && !ibonCode) {
-    showToast('請填寫 ibon 取件編號，或切換為「僅提供原圖下載自印」', 'error');
-    return;
-  }
-  if (shareMode === 'ibon' && expiryMode === 'date' && !expiryDate) {
-    showToast('已選擇「指定到期日」，請選取到期日期', 'error');
-    return;
-  }
 
   const btn = document.getElementById('submit-upload-btn');
   if (btn) {
@@ -173,7 +159,9 @@ export async function handleUploadSubmit(e) {
   }
 
   try {
-    const finalImageUrl = await uploadImageIfEnabled(uploadMainBase64, 'works', 'work');
+    const finalImageUrl = uploadMainBase64
+      ? await uploadImageIfEnabled(uploadMainBase64, 'works', 'work')
+      : '';
     const finalQrUrl = shareMode === 'ibon' && uploadQrBase64
       ? await uploadImageIfEnabled(uploadQrBase64, 'qrcodes', 'qr')
       : '';
@@ -192,7 +180,7 @@ export async function handleUploadSubmit(e) {
       expiryDate: shareMode === 'ibon' && expiryMode === 'date' ? expiryDate : '',
       settings: getCheckedSettings(),
       notes: (document.getElementById('f-notes')?.value || '').trim(),
-      allowDownload: Boolean(document.getElementById('f-allow-download')?.checked),
+      allowDownload: true,
       imageUrl: finalImageUrl,
       qrUrl: finalQrUrl
     };

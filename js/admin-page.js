@@ -5,10 +5,7 @@
 // =========================================================================
 import {
   DEFAULT_SITE_CONFIG,
-  SEED_ITEMS,
-  SEED_FORUM_POSTS,
-  SEED_FORUM_COMMENTS,
-  SVG_VER1_GREEN
+  EMPTY_IMAGE_PLACEHOLDER
 } from './seed-data.js';
 import {
   state,
@@ -57,7 +54,7 @@ const PANEL_META = {
   posts: { title: '討論文章管理', subtitle: '管理 Dcard 風格討論區文章、置頂與內容編輯' },
   comments: { title: '留言審核管理', subtitle: '統一檢視與刪除返圖留言及 B1/B2 樓層留言' },
   reports: { title: '檢舉與失效回報佇列', subtitle: '審核粉絲回報，可一鍵標記失效或刪除違規內容' },
-  settings: { title: '全站公告與設定', subtitle: '控制頂部公告、示範資料顯示與緊急暫停上傳開關' }
+  settings: { title: '全站公告與設定', subtitle: '控制頂部公告與緊急暫停上傳開關' }
 };
 
 const PRESET_SETTINGS = [
@@ -120,6 +117,7 @@ function updateModeBadge(mode, text) {
 
 // 2. 登入與視圖切換
 function showGateView() {
+  document.getElementById('top-header')?.classList.add('hidden');
   document.getElementById('admin-gate-view')?.classList.remove('hidden');
   document.getElementById('admin-dashboard-view')?.classList.add('hidden');
   document.getElementById('preview-mode-banner')?.classList.add('hidden');
@@ -127,6 +125,7 @@ function showGateView() {
 }
 
 function showDashboardView() {
+  document.getElementById('top-header')?.classList.remove('hidden');
   document.getElementById('admin-gate-view')?.classList.add('hidden');
   document.getElementById('admin-dashboard-view')?.classList.remove('hidden');
   document.getElementById('preview-mode-banner')?.classList.toggle('hidden', !isPreviewMode);
@@ -178,7 +177,7 @@ export async function handleGateLogin(e) {
 
   try {
     if (!state.firebaseReady) {
-      throw new Error('目前尚未連上 Firebase（可能是離線或 config.js 設定無效）。你也可以先點下方「預覽本機展示後台」。');
+      throw new Error('目前尚未連上 Firebase（可能是離線或 config.js 設定無效），請確認網路與設定後再試。');
     }
     await adminLoginWithEmail(email, password);
     isPreviewMode = false;
@@ -216,13 +215,10 @@ export async function copyWrongUid() {
   showToast('已複製 UID，請貼到 firestore.rules 第 16 行並 Publish', 'success');
 }
 
-// 本機預覽模式：載入 localStorage 資料（若空則加上示範資料供檢視，不寫入雲端）
+// 本機預覽模式：載入瀏覽器 localStorage 資料（不載入範例資料、不寫入雲端）
 function loadLocalPreviewData() {
-  const localWorks = getLS(LS_KEYS.fallbackItems, []);
-  state.remoteItems = localWorks.length ? localWorks : SEED_ITEMS.map((x) => ({ ...x, isSeed: false }));
-
-  const localPosts = getLS(LS_KEYS.forumFallbackPosts, []);
-  state.forumRemotePosts = localPosts.length ? localPosts : SEED_FORUM_POSTS.map((x) => ({ ...x, isSeed: false }));
+  state.remoteItems = getLS(LS_KEYS.fallbackItems, []);
+  state.forumRemotePosts = getLS(LS_KEYS.forumFallbackPosts, []);
 
   const wcMap = getLS(LS_KEYS.fallbackComments, {});
   allWorkComments = [];
@@ -241,7 +237,7 @@ function loadLocalPreviewData() {
 
   const pcMap = getLS(LS_KEYS.forumFallbackComments, {});
   allPostComments = [];
-  const mergedPc = { ...SEED_FORUM_COMMENTS, ...pcMap };
+  const mergedPc = { ...pcMap };
   Object.entries(mergedPc).forEach(([postId, arr]) => {
     (arr || []).forEach((c, idx) => {
       allPostComments.push({
@@ -444,7 +440,7 @@ function renderOverviewPanel() {
       <div class="admin-stat-card rounded-2xl p-5 space-y-1">
         <div class="text-xs font-semibold" style="color: var(--text-muted);">應援作品總數</div>
         <div class="font-mono-code text-3xl font-extrabold" style="color: var(--secondary);">${works.length}</div>
-        <div class="text-[11px]" style="color: var(--text-muted);">失效 ${expiredCount} 件 · 示範${state.siteConfig?.showSeedWorks !== false ? '顯示中' : '已隱藏'}</div>
+        <div class="text-[11px]" style="color: var(--text-muted);">已失效／逾期 ${expiredCount} 件</div>
       </div>
       <div class="admin-stat-card rounded-2xl p-5 space-y-1">
         <div class="text-xs font-semibold" style="color: var(--text-muted);">ibon 累計複製次數</div>
@@ -569,7 +565,7 @@ export function renderWorksPanel() {
 
   wrap.innerHTML = list.map((w) => {
     const safeId = escapeAttrJs(w.id);
-    const thumb = safeUrl(w.imageUrl, SVG_VER1_GREEN);
+    const thumb = safeUrl(w.imageUrl, EMPTY_IMAGE_PLACEHOLDER);
     const exp = Boolean(w.expired || w.isExpired);
     const autoExp = isExpiredItem(w);
     return `
@@ -581,7 +577,7 @@ export function renderWorksPanel() {
               ${w.pinned ? `<span class="pin-badge px-2 py-0.5 rounded-full text-[10px] font-bold">置頂</span>` : ''}
               ${autoExp ? `<span class="expired-badge px-2 py-0.5 rounded-full text-[10px] font-bold">${exp ? '站長標記失效' : '已逾到期日'}</span>` : ''}
               <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold theme-soft">${escapeHtml(w.category || '應援')}</span>
-              <strong class="text-sm truncate max-w-[340px]" style="color: var(--secondary);">${escapeHtml(w.title)}</strong>
+              <strong class="text-sm truncate max-w-[340px]" style="color: var(--secondary);">${escapeHtml(w.title || '未命名應援作品')}</strong>
             </div>
             <div class="text-[11px] flex flex-wrap items-center gap-x-3 gap-y-0.5" style="color: var(--text-muted);">
               <span>作者：${escapeHtml(w.creator || '匿名')}</span>
@@ -619,7 +615,6 @@ export function openEditWorkModal(id) {
   document.getElementById('ew-expiry-mode').value = w.expiryMode || 'unlimited';
   document.getElementById('ew-expiry-date').value = w.expiryDate || '';
   document.getElementById('ew-notes').value = w.notes || '';
-  document.getElementById('ew-allow-download').checked = Boolean(w.allowDownload);
   document.getElementById('ew-pinned').checked = Boolean(w.pinned);
   document.getElementById('ew-expired').checked = Boolean(w.expired || w.isExpired);
 
@@ -672,7 +667,7 @@ export async function submitEditWork(e) {
     expiryDate: shareMode === 'ibon' && expiryMode === 'date' ? document.getElementById('ew-expiry-date').value : '',
     settings,
     notes: document.getElementById('ew-notes').value.trim(),
-    allowDownload: Boolean(document.getElementById('ew-allow-download').checked),
+    allowDownload: true,
     pinned: Boolean(document.getElementById('ew-pinned').checked),
     expired: Boolean(document.getElementById('ew-expired').checked)
   };
@@ -930,8 +925,7 @@ export function renderCommentsPanel() {
   const q = (document.getElementById('comments-search')?.value || '').trim().toLowerCase();
 
   if (commentsSource === 'work') {
-    const workMap = new Map(state.remoteItems.map((w) => [w.id, w.title]));
-    SEED_ITEMS.forEach((w) => { if (!workMap.has(w.id)) workMap.set(w.id, w.title); });
+    const workMap = new Map(state.remoteItems.map((w) => [w.id, w.title || '未命名應援作品']));
 
     const list = allWorkComments.filter((c) => {
       if (!q) return true;
@@ -965,7 +959,6 @@ export function renderCommentsPanel() {
     }).join('');
   } else {
     const postMap = new Map(state.forumRemotePosts.map((p) => [p.id, p.title]));
-    SEED_FORUM_POSTS.forEach((p) => { if (!postMap.has(p.id)) postMap.set(p.id, p.title); });
 
     const list = allPostComments.filter((c) => {
       if (!q) return true;
@@ -1175,15 +1168,11 @@ function fillSettingsForm() {
   const en = document.getElementById('cfg-ann-enabled');
   const txt = document.getElementById('cfg-ann-text');
   const venue = document.getElementById('cfg-venue');
-  const sw = document.getElementById('cfg-show-seed-works');
-  const sp = document.getElementById('cfg-show-seed-posts');
   const paused = document.getElementById('cfg-uploads-paused');
 
   if (en) en.checked = Boolean(cfg.announcementEnabled);
   if (txt && document.activeElement !== txt) txt.value = String(cfg.announcement || '');
   if (venue && document.activeElement !== venue) venue.value = String(cfg.venue || '高雄國家體育場（世運主場館）');
-  if (sw) sw.checked = cfg.showSeedWorks !== false;
-  if (sp) sp.checked = cfg.showSeedPosts !== false;
   if (paused) paused.checked = Boolean(cfg.uploadsPaused);
   updateSettingsPreview();
 }
@@ -1204,8 +1193,8 @@ export async function saveSettingsForm(e) {
     announcementEnabled: Boolean(document.getElementById('cfg-ann-enabled')?.checked),
     announcement: (document.getElementById('cfg-ann-text')?.value || '').trim(),
     venue: (document.getElementById('cfg-venue')?.value || '').trim() || '高雄國家體育場（世運主場館）',
-    showSeedWorks: Boolean(document.getElementById('cfg-show-seed-works')?.checked),
-    showSeedPosts: Boolean(document.getElementById('cfg-show-seed-posts')?.checked),
+    showSeedWorks: false,
+    showSeedPosts: false,
     uploadsPaused: Boolean(document.getElementById('cfg-uploads-paused')?.checked)
   };
 
@@ -1233,10 +1222,10 @@ export async function saveSettingsForm(e) {
 
 // 10. 快速預覽彈窗（免跳離後台）
 export function previewWork(id) {
-  const w = state.remoteItems.find((x) => x.id === id) || SEED_ITEMS.find((x) => x.id === id);
+  const w = state.remoteItems.find((x) => x.id === id);
   if (!w) { showToast('找不到該作品，可能已被刪除'); return; }
   document.getElementById('preview-modal-title').textContent = '預覽應援作品';
-  const img = safeUrl(w.imageUrl, SVG_VER1_GREEN);
+  const img = safeUrl(w.imageUrl, EMPTY_IMAGE_PLACEHOLDER);
   const qr = safeUrl(w.qrUrl, '');
   document.getElementById('preview-modal-body').innerHTML = `
     <img src="${img}" alt="" class="w-full max-h-72 object-contain rounded-2xl bg-gray-100 border" style="border-color: var(--border-subtle);" />
@@ -1258,7 +1247,7 @@ export function previewWork(id) {
 }
 
 export function previewPost(id) {
-  const p = state.forumRemotePosts.find((x) => x.id === id) || SEED_FORUM_POSTS.find((x) => x.id === id);
+  const p = state.forumRemotePosts.find((x) => x.id === id);
   if (!p) { showToast('找不到該文章，可能已被刪除'); return; }
   document.getElementById('preview-modal-title').textContent = '預覽討論文章';
   const img = safeUrl(p.imageUrl, '');

@@ -1,7 +1,7 @@
 // =========================================================================
 // 檢舉／失效回報（reports）、站長登入驗證、管理後台 4 子分頁與一鍵 JSON 備份
 // =========================================================================
-import { SEED_ITEMS, SEED_FORUM_POSTS, DEFAULT_SITE_CONFIG } from './seed-data.js';
+import { DEFAULT_SITE_CONFIG } from './seed-data.js';
 import {
   state,
   LS_KEYS,
@@ -338,7 +338,7 @@ function renderAdminOverview() {
       <div class="theme-surface rounded-2xl p-5 space-y-1">
         <div class="text-xs font-semibold" style="color: var(--text-muted);">真實投稿作品</div>
         <div class="font-mono-code text-3xl font-extrabold" style="color: var(--secondary);">${works.length}</div>
-        <div class="text-[11px]" style="color: var(--text-muted);">另含 ${SEED_ITEMS.length} 件前端示範 · 失效 ${expiredCount} 件</div>
+        <div class="text-[11px]" style="color: var(--text-muted);">已失效／逾期 ${expiredCount} 件</div>
       </div>
       <div class="theme-surface rounded-2xl p-5 space-y-1">
         <div class="text-xs font-semibold" style="color: var(--text-muted);">累計複製／按讚</div>
@@ -348,7 +348,7 @@ function renderAdminOverview() {
       <div class="theme-surface rounded-2xl p-5 space-y-1">
         <div class="text-xs font-semibold" style="color: var(--text-muted);">討論區文章數</div>
         <div class="font-mono-code text-3xl font-extrabold" style="color: var(--secondary);">${posts.length}</div>
-        <div class="text-[11px]" style="color: var(--text-muted);">另含 ${SEED_FORUM_POSTS.length} 篇示範貼文</div>
+        <div class="text-[11px]" style="color: var(--text-muted);">僅統計實際文章</div>
       </div>
       <div class="theme-surface rounded-2xl p-5 space-y-1">
         <div class="text-xs font-semibold" style="color: var(--text-muted);">待審核檢舉／回報</div>
@@ -511,14 +511,10 @@ function fillAdminConfigForm() {
   const txt = document.getElementById('ac-announcement-text');
   const venue = document.getElementById('ac-venue');
   const paused = document.getElementById('ac-uploads-paused');
-  const sw = document.getElementById('ac-show-seed-works');
-  const sp = document.getElementById('ac-show-seed-posts');
   if (en) en.checked = Boolean(cfg.announcementEnabled);
   if (txt && document.activeElement !== txt) txt.value = String(cfg.announcement || '');
   if (venue && document.activeElement !== venue) venue.value = String(cfg.venue || '高雄國家體育場（世運主場館）');
   if (paused) paused.checked = Boolean(cfg.uploadsPaused);
-  if (sw) sw.checked = cfg.showSeedWorks !== false;
-  if (sp) sp.checked = cfg.showSeedPosts !== false;
 }
 
 // =========================================================================
@@ -596,8 +592,8 @@ export async function saveAdminSiteConfig(e) {
     announcement: (document.getElementById('ac-announcement-text')?.value || '').trim(),
     venue: (document.getElementById('ac-venue')?.value || '').trim() || '高雄國家體育場（世運主場館）',
     uploadsPaused: Boolean(document.getElementById('ac-uploads-paused')?.checked),
-    showSeedWorks: document.getElementById('ac-show-seed-works') ? Boolean(document.getElementById('ac-show-seed-works').checked) : (state.siteConfig?.showSeedWorks !== false),
-    showSeedPosts: document.getElementById('ac-show-seed-posts') ? Boolean(document.getElementById('ac-show-seed-posts').checked) : (state.siteConfig?.showSeedPosts !== false)
+    showSeedWorks: false,
+    showSeedPosts: false
   };
   const btn = document.getElementById('ac-save-btn');
   if (btn) {

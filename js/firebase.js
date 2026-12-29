@@ -501,8 +501,8 @@ export async function adminSaveSiteConfig(cfg) {
     eventTitle: cfg.eventTitle || '2027 IU WORLD TOUR CONCERT〈A Known Person〉IN KAOHSIUNG',
     eventDates: Array.isArray(cfg.eventDates) ? cfg.eventDates : ['2027-02-13T18:30:00+08:00', '2027-02-14T18:30:00+08:00'],
     venue: String(cfg.venue || '高雄國家體育場（世運主場館）'),
-    showSeedWorks: cfg.showSeedWorks !== false,
-    showSeedPosts: cfg.showSeedPosts !== false,
+    showSeedWorks: false,
+    showSeedPosts: false,
     updatedAt: serverTimestamp(),
     updatedBy: state.currentUser?.email || state.currentUser?.uid || 'admin'
   }, { merge: true });

@@ -1,7 +1,7 @@
 // =========================================================================
-// 應援共享牆（補回缺失的第 8 節函式）、卡片、複製編號、按讚、列印清單、詳情彈窗、PNG 備忘卡與返圖留言
+// 應援共享牆、卡片、複製編號、按讚、列印清單、詳情彈窗、純原圖直接下載與返圖留言
 // =========================================================================
-import { CATEGORIES, SEED_ITEMS, SVG_VER1_GREEN } from './seed-data.js';
+import { CATEGORIES, EMPTY_IMAGE_PLACEHOLDER } from './seed-data.js';
 import {
   state,
   LS_KEYS,
@@ -139,8 +139,7 @@ export function scrollToWall() {
 }
 
 export function mergeAndRender() {
-  const showSeeds = state.siteConfig?.showSeedWorks !== false;
-  state.allItems = showSeeds ? [...state.remoteItems, ...SEED_ITEMS] : [...state.remoteItems];
+  state.allItems = [...state.remoteItems];
   applyFilters();
   updateQueueUI();
 }
@@ -152,7 +151,7 @@ export function buildCardHTML(item, isPreview = false) {
   const liked = state.likedIds.has(item.id);
   const inQueue = state.printQueue.some((q) => q.id === item.id);
   const expired = isExpiredItem(item);
-  const imgSrc = safeUrl(item.imageUrl, SVG_VER1_GREEN);
+  const imgSrc = safeUrl(item.imageUrl, EMPTY_IMAGE_PLACEHOLDER);
   const safeId = escapeAttrJs(item.id);
   const safeCode = escapeAttrJs(item.ibonCode || '');
 
@@ -175,7 +174,7 @@ export function buildCardHTML(item, isPreview = false) {
          </button>
        </div>`
     : `<div class="rounded-xl p-2.5 flex items-center justify-between gap-2 theme-soft">
-         <span class="text-xs font-semibold" style="color: var(--text-muted);">開放原圖下載自印</span>
+         <span class="text-xs font-semibold" style="color: var(--text-muted);">${item.shareMode === 'ibon' ? '未填寫取件編號' : '原圖下載自印'}</span>
          <span class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white border" style="border-color: var(--border-subtle); color: var(--secondary);">查看詳情</span>
        </div>`;
 
@@ -288,7 +287,7 @@ export function toggleQueue(id) {
       id: item.id,
       title: item.title,
       ibonCode: item.ibonCode || '',
-      imageUrl: safeUrl(item.imageUrl, SVG_VER1_GREEN),
+      imageUrl: safeUrl(item.imageUrl, EMPTY_IMAGE_PLACEHOLDER),
       settings: item.settings || [],
       done: false
     });
@@ -343,7 +342,7 @@ export function updateQueueUI() {
     container.innerHTML = state.printQueue.map((q) => {
       const qId = escapeAttrJs(q.id);
       const qCode = escapeAttrJs(q.ibonCode || '');
-      const qImg = safeUrl(q.imageUrl, SVG_VER1_GREEN);
+      const qImg = safeUrl(q.imageUrl, EMPTY_IMAGE_PLACEHOLDER);
       return `
         <div class="bg-white rounded-2xl p-3 border flex gap-3 items-start ${q.done ? 'opacity-65' : ''}" style="border-color: var(--border-subtle);">
           <input type="checkbox" ${q.done ? 'checked' : ''} onchange="toggleQueueDone('${qId}')" class="w-4 h-4 mt-1 rounded accent-[#128050] cursor-pointer" />
@@ -381,7 +380,7 @@ export function closeQueueDrawer() {
 }
 
 // =========================================================================
-// 詳情彈窗 + QR 燈箱 + PNG 備忘卡 + 返圖留言（work_comments）
+// 詳情彈窗 + QR 燈箱 + 純原圖直接下載 + 返圖留言（work_comments）
 // =========================================================================
 export function openDetailModal(id) {
   const item = state.allItems.find((i) => i.id === id);
@@ -389,12 +388,12 @@ export function openDetailModal(id) {
   state.currentDetailItemId = id;
   const expired = isExpiredItem(item);
   const canDelete = !item.isSeed && (state.isAdmin || String(id).startsWith('local-'));
-  const imgSrc = safeUrl(item.imageUrl, SVG_VER1_GREEN);
+  const rawImgSrc = safeUrl(item.imageUrl, '');
+  const imgSrc = rawImgSrc || EMPTY_IMAGE_PLACEHOLDER;
   const qrSrc = safeUrl(item.qrUrl, '');
   const safeId = escapeAttrJs(item.id);
   const safeCode = escapeAttrJs(item.ibonCode || '');
   const safeQrAttr = escapeAttrJs(qrSrc);
-  const safeDownloadName = escapeHtml(String(item.fileName || item.title || 'iu-fanart').replace(/[\\/:*?"<>|]/g, '_'));
 
   const body = document.getElementById('detail-modal-body');
   if (!body) return;
@@ -413,17 +412,17 @@ export function openDetailModal(id) {
             <div id="modal-media-qr" class="hidden p-6 bg-white text-center space-y-3">
               <img src="${qrSrc}" alt="官方 ibon QR Code" onclick="openQrLightbox('${safeQrAttr}', '${safeCode}')" class="max-h-64 mx-auto cursor-zoom-in border rounded-xl p-2" />
               <p class="text-xs font-semibold text-[#128050]">點擊官方 QR Code 截圖可全螢幕放大掃描</p>
+              <button type="button" onclick="downloadUploadedImage('${safeId}', 'qr')" class="px-4 py-2 rounded-xl text-xs font-bold btn-secondary inline-flex items-center gap-1.5">
+                <i data-lucide="download" class="w-4 h-4"></i>下載 QR Code 圖片
+              </button>
             </div>` : ''}
         </div>
-        <div class="flex flex-wrap gap-2">
-          <button type="button" onclick="downloadMemoCard('${safeId}')" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-bold border inline-flex items-center justify-center gap-1.5 bg-white hover:bg-gray-50" style="border-color: var(--border-subtle); color: var(--secondary);">
-            <i data-lucide="smartphone" class="w-4 h-4" style="color: var(--primary);"></i>下載 7-11 存圖備忘卡 (PNG)
-          </button>
-          ${item.allowDownload ? `
-            <a href="${imgSrc}" download="${safeDownloadName}.png" class="py-2.5 px-4 rounded-xl text-xs font-bold btn-secondary inline-flex items-center gap-1.5">
-              <i data-lucide="download" class="w-4 h-4"></i>下載原圖
-            </a>` : ''}
-        </div>
+        ${rawImgSrc ? `
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="downloadUploadedImage('${safeId}', 'main')" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold btn-secondary inline-flex items-center justify-center gap-1.5">
+              <i data-lucide="download" class="w-4 h-4"></i>下載圖片
+            </button>
+          </div>` : ''}
       </div>
 
       <div class="md:col-span-6 space-y-4">
@@ -437,8 +436,8 @@ export function openDetailModal(id) {
         </div>
 
         <div>
-          <h2 class="font-serif-tc text-xl sm:text-2xl font-bold leading-snug" style="color: var(--secondary);">${escapeHtml(item.title)}</h2>
-          <p class="text-xs mt-1" style="color: var(--text-muted);">創作者：<strong>${escapeHtml(item.creator)}</strong> ${item.handle ? `(${escapeHtml(item.handle)})` : ''}</p>
+          <h2 class="font-serif-tc text-xl sm:text-2xl font-bold leading-snug" style="color: var(--secondary);">${escapeHtml(item.title || '未命名應援作品')}</h2>
+          <p class="text-xs mt-1" style="color: var(--text-muted);">創作者：<strong>${escapeHtml(item.creator || '匿名 UAENA')}</strong> ${item.handle ? `(${escapeHtml(item.handle)})` : ''}</p>
         </div>
 
         ${item.shareMode === 'ibon' && item.ibonCode ? `
@@ -532,93 +531,81 @@ export function closeQrLightbox() {
   document.getElementById('qr-lightbox')?.classList.add('hidden');
 }
 
-// Canvas 生成 7-11 存圖備忘卡 PNG（不含任何偽造條碼）
-export function downloadMemoCard(id) {
+// 直接下載上傳的原始圖片（不重繪 Canvas、不添加任何邊框或文字資訊）
+function getImageExt(url, mime = '') {
+  const m = String(mime || '').toLowerCase();
+  if (m.includes('png')) return '.png';
+  if (m.includes('webp')) return '.webp';
+  if (m.includes('gif')) return '.gif';
+  if (m.includes('jpeg') || m.includes('jpg')) return '.jpg';
+
+  const s = String(url || '');
+  const dataMatch = s.match(/^data:image\/([a-z0-9+]+);/i);
+  if (dataMatch) {
+    const sub = dataMatch[1].toLowerCase();
+    if (sub === 'jpeg' || sub === 'jpg') return '.jpg';
+    if (sub === 'svg+xml') return '.svg';
+    return `.${sub}`;
+  }
+  try {
+    const pathname = new URL(s, window.location.origin).pathname;
+    const extMatch = pathname.match(/\.(jpg|jpeg|png|webp|gif)$/i);
+    if (extMatch) return extMatch[0].toLowerCase() === '.jpeg' ? '.jpg' : extMatch[0].toLowerCase();
+  } catch {}
+  return '.jpg';
+}
+
+function buildDownloadFilename(item, url, kind = 'main', mime = '') {
+  const fallbackBase = kind === 'qr' ? 'ibon-qr' : 'iu-image';
+  const rawBase = kind === 'qr'
+    ? (item.ibonCode ? `${item.ibonCode}-qr` : fallbackBase)
+    : (item.fileName || item.title || fallbackBase);
+  const cleaned = String(rawBase)
+    .replace(/\.(pdf|jpe?g|png|webp|gif|svg)$/i, '')
+    .replace(/[\\/:*?"<>|]/g, '_')
+    .trim();
+  const ext = getImageExt(url, mime);
+  return `${cleaned || fallbackBase}${ext}`;
+}
+
+export async function downloadUploadedImage(id, kind = 'main') {
   const item = state.allItems.find((i) => i.id === id);
   if (!item) return;
+  const rawUrl = kind === 'qr' ? safeUrl(item.qrUrl, '') : safeUrl(item.imageUrl, '');
+  if (!rawUrl) {
+    showToast(kind === 'qr' ? '此作品未上傳 QR Code 圖片' : '此作品未上傳圖片');
+    return;
+  }
 
-  const canvas = document.createElement('canvas');
-  canvas.width = 720;
-  canvas.height = 1080;
-  const ctx = canvas.getContext('2d');
+  if (rawUrl.startsWith('data:image/')) {
+    const link = document.createElement('a');
+    link.href = rawUrl;
+    link.download = buildDownloadFilename(item, rawUrl, kind);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    showToast('已開始下載圖片！', 'success');
+    return;
+  }
 
-  ctx.fillStyle = '#FAF6F0';
-  ctx.fillRect(0, 0, 720, 1080);
-
-  ctx.fillStyle = '#FFFFFF';
-  ctx.beginPath();
-  ctx.roundRect(40, 40, 640, 1000, 36);
-  ctx.fill();
-  ctx.strokeStyle = '#E5DDD0';
-  ctx.lineWidth = 3;
-  ctx.stroke();
-
-  ctx.fillStyle = '#C35E2C';
-  ctx.font = 'bold 20px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('2027 IU WORLD TOUR CONCERT', 360, 105);
-
-  ctx.fillStyle = '#1E3526';
-  ctx.font = 'bold 34px serif';
-  ctx.fillText('〈A Known Person〉高雄場', 360, 152);
-
-  ctx.fillStyle = '#2D2620';
-  ctx.font = 'bold 24px sans-serif';
-  ctx.fillText(String(item.title || '').slice(0, 26), 360, 640);
-
-  ctx.fillStyle = '#6C5F54';
-  ctx.font = '18px sans-serif';
-  ctx.fillText(`創作者：${item.creator || 'UAENA'}`, 360, 678);
-
-  ctx.fillStyle = 'rgba(18, 128, 80, 0.1)';
-  ctx.beginPath();
-  ctx.roundRect(85, 718, 550, 130, 24);
-  ctx.fill();
-  ctx.strokeStyle = '#128050';
-  ctx.lineWidth = 3;
-  ctx.stroke();
-
-  ctx.fillStyle = '#128050';
-  ctx.font = 'bold 18px sans-serif';
-  ctx.fillText('7-ELEVEN ibon 取件編號', 360, 758);
-
-  ctx.fillStyle = '#0D5C39';
-  ctx.font = 'bold 44px monospace';
-  ctx.fillText(item.ibonCode || '請下載原圖自印', 360, 818);
-
-  ctx.fillStyle = '#2D2620';
-  ctx.font = 'bold 20px sans-serif';
-  ctx.fillText(`列印設定：${(item.settings || []).join(' / ').slice(0, 32)}`, 360, 910);
-
-  ctx.fillStyle = '#6C5F54';
-  ctx.font = '16px sans-serif';
-  ctx.fillText('2027.02.13 – 02.14 高雄國家體育場 · 應援 ibon 共享站', 360, 990);
-
-  const exportPng = () => {
-    try {
-      const link = document.createElement('a');
-      link.download = `IU2027_ibon備忘卡_${item.ibonCode || 'card'}.png`;
-      link.href = canvas.toDataURL('image/png');
-      link.click();
-      showToast('已下載 7-11 存圖備忘卡 PNG！', 'success');
-    } catch {
-      showToast('圖片因跨網域限制無法匯出預覽，請改用螢幕截圖保存', 'error');
-    }
-  };
-
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  img.onload = () => {
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(90, 185, 540, 405, 24);
-    ctx.clip();
-    ctx.drawImage(img, 90, 185, 540, 405);
-    ctx.restore();
-    exportPng();
-  };
-  img.onerror = () => exportPng();
-  img.src = safeUrl(item.imageUrl, SVG_VER1_GREEN);
+  // 遠端圖片（如 Firebase Storage URL）優先轉 Blob 下載以保留原圖與檔名
+  try {
+    const resp = await fetch(rawUrl);
+    if (!resp.ok) throw new Error('fetch failed');
+    const blob = await resp.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = buildDownloadFilename(item, rawUrl, kind, blob.type);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+    showToast('已開始下載圖片！', 'success');
+  } catch {
+    window.open(rawUrl, '_blank', 'noopener,noreferrer');
+    showToast('已於新分頁開啟圖片，請另存新檔');
+  }
 }
 
 function loadComments(workId) {
@@ -741,6 +728,6 @@ window.closeDetailModal = closeDetailModal;
 window.switchModalMedia = switchModalMedia;
 window.openQrLightbox = openQrLightbox;
 window.closeQrLightbox = closeQrLightbox;
-window.downloadMemoCard = downloadMemoCard;
+window.downloadUploadedImage = downloadUploadedImage;
 window.submitComment = submitComment;
 window.confirmDeleteWork = confirmDeleteWork;
