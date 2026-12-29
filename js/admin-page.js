@@ -8,7 +8,7 @@
   const _mods = (window.IU_MODULES = window.IU_MODULES || {});
   const { DEFAULT_SITE_CONFIG, EMPTY_IMAGE_PLACEHOLDER } = _mods.seedData;
   const { state, LS_KEYS, SITE_OPTIONS, IS_LOCAL_MODE, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, safeHttpUrl, copyText, refreshIcons, formatDateTime, isExpiredItem, getPostCommentCount, validateNickname, checkNicknameInput, showToast, openConfirmModal, closeConfirmModal, runConfirmAction, clearAllLocalTestData, removeLocalWorkComments, removeLocalPostComments } = _mods.state;
-  const { initFirebase, isValidFirebaseConfig, checkSiteConfigExists, listenWorks, listenPosts, listenSiteConfig, listenMembers, listenReports, adminResetMemberCodeCloud, adminDeleteMember, adminLoginWithEmail, adminLogoutToAnon, adminUpdateDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, adminDeleteDoc, adminSaveSiteConfig, fetchAllForBackup } = _mods.firebase;
+  const { initFirebase, isValidFirebaseConfig, checkSiteConfigExists, listenWorks, listenPosts, listenSiteConfig, listenAllWorkComments, listenAllPostComments, listenMembers, listenReports, adminResetMemberCodeCloud, adminDeleteMember, adminLoginWithEmail, adminLogoutToAnon, adminUpdateDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, adminDeleteDoc, adminSaveSiteConfig, fetchAllForBackup } = _mods.firebase;
 
 const PANEL_META = {
   overview: { title: '總覽與系統診斷', subtitle: '掌握全站數據、檢查 Firebase 權限與初始化公告' },
