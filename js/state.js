@@ -492,6 +492,10 @@ function applySiteConfigUI() {
   if (venueEl && cfg.venue) {
     venueEl.textContent = cfg.venue;
   }
+  const venueTaipeiEl = document.getElementById('hero-venue-taipei-text');
+  if (venueTaipeiEl) {
+    venueTaipeiEl.textContent = String(cfg.venueTaipei || '').trim() || '台北場（場館資訊待公告）';
+  }
 
   const paused = cfg.uploadsPaused === true;
   document.getElementById('global-pause-banner')?.classList.toggle('hidden', !paused);

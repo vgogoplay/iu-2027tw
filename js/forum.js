@@ -114,7 +114,7 @@ function renderForumFeed() {
     if (state.forumBoard !== 'all' && state.forumBoard !== 'saved' && p.board !== state.forumBoard) return false;
     if (state.forumTag && !(p.tags || []).includes(state.forumTag)) return false;
     if (q) {
-      const hay = [p.title, p.content, p.authorName, p.board, ...(p.tags || [])].join(' ').toLowerCase();
+      const hay = [p.title, p.content, p.authorName, p.board, p.session, ...(p.tags || [])].join(' ').toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -663,7 +663,17 @@ function openEditOwnPost(postId) {
   if (sb) sb.textContent = '儲存文章修改';
 
   document.getElementById('cp-board').value = p.board || '應援物討論';
-  document.getElementById('cp-session').value = p.session || '兩天全勤';
+  const cpSessEl = document.getElementById('cp-session');
+  if (cpSessEl) {
+    const rawSess = p.session || '高雄＋台北全勤';
+    if (![...cpSessEl.options].some((o) => o.value === rawSess)) {
+      const opt = document.createElement('option');
+      opt.value = rawSess;
+      opt.textContent = rawSess;
+      cpSessEl.appendChild(opt);
+    }
+    cpSessEl.value = rawSess;
+  }
   const cpNick = document.getElementById('cp-nickname');
   if (cpNick) cpNick.value = state.memberProfile?.name || p.authorName || 'UAENA';
   document.getElementById('cp-title').value = p.title || '';

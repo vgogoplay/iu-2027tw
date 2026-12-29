@@ -734,7 +734,7 @@ function openEditWorkModal(id) {
   document.getElementById('ew-creator').value = w.creator || '';
   document.getElementById('ew-handle').value = w.handle || '';
   document.getElementById('ew-category').value = w.category || '票夾';
-  document.getElementById('ew-session').value = w.session || '高雄雙日通用';
+  document.getElementById('ew-session').value = w.session || '全場通用';
   document.getElementById('ew-version').value = w.version || '';
   document.getElementById('ew-share-mode').value = w.shareMode || 'ibon';
   document.getElementById('ew-ibon-code').value = w.ibonCode || '';
@@ -1499,7 +1499,7 @@ async function copyResetMemberCode() {
 
 function downloadResetMemberCodeTxt() {
   if (!lastResetCode) return;
-  const text = `2027 IU〈A Known Person〉高雄場 · 應援 ibon 共享站
+  const text = `2027 IU〈A Known Person〉高雄場・台北場 · 應援 ibon 共享站
 會員名稱：${lastResetName}
 重設時間：${new Date().toLocaleString('zh-TW')}
 
@@ -1712,11 +1712,13 @@ function fillSettingsForm() {
   const en = document.getElementById('cfg-ann-enabled');
   const txt = document.getElementById('cfg-ann-text');
   const venue = document.getElementById('cfg-venue');
+  const venueTaipei = document.getElementById('cfg-venue-taipei');
   const paused = document.getElementById('cfg-uploads-paused');
 
   if (en) en.checked = Boolean(cfg.announcementEnabled);
   if (txt && document.activeElement !== txt) txt.value = String(cfg.announcement || '');
   if (venue && document.activeElement !== venue) venue.value = String(cfg.venue || '高雄國家體育場（世運主場館）');
+  if (venueTaipei && document.activeElement !== venueTaipei) venueTaipei.value = String(cfg.venueTaipei || '台北場（場館資訊待公告）');
   if (paused) paused.checked = Boolean(cfg.uploadsPaused);
   updateSettingsPreview();
 }
@@ -1737,6 +1739,7 @@ async function saveSettingsForm(e) {
     announcementEnabled: Boolean(document.getElementById('cfg-ann-enabled')?.checked),
     announcement: (document.getElementById('cfg-ann-text')?.value || '').trim(),
     venue: (document.getElementById('cfg-venue')?.value || '').trim() || '高雄國家體育場（世運主場館）',
+    venueTaipei: (document.getElementById('cfg-venue-taipei')?.value || '').trim() || '台北場（場館資訊待公告）',
     showSeedWorks: false,
     showSeedPosts: false,
     uploadsPaused: Boolean(document.getElementById('cfg-uploads-paused')?.checked)

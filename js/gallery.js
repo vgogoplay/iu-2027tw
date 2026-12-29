@@ -52,7 +52,23 @@ function applyFilters() {
       if (isExpiredItem(item)) return false;
     } else if (sessionFilter !== '全部') {
       const s = String(item.session || '');
-      if (!s.includes(sessionFilter.replace('場', ''))) return false;
+      if (sessionFilter === '高雄場') {
+        if (!(s.includes('高雄') || s === '全場通用')) return false;
+      } else if (sessionFilter === '高雄場 2/13') {
+        if (!(s.includes('2/13') || s === '高雄雙日通用' || s === '全場通用')) return false;
+      } else if (sessionFilter === '高雄場 2/14') {
+        if (!(s.includes('2/14') || s === '高雄雙日通用' || s === '全場通用')) return false;
+      } else if (sessionFilter === '台北場') {
+        if (!(s.includes('台北') || s.includes('臺北') || s === '全場通用')) return false;
+      } else if (sessionFilter === '台北場 4/17') {
+        if (!(s.includes('4/17') || s === '台北雙日通用' || s === '台北場' || s === '全場通用')) return false;
+      } else if (sessionFilter === '台北場 4/18') {
+        if (!(s.includes('4/18') || s === '台北雙日通用' || s === '台北場' || s === '全場通用')) return false;
+      } else if (sessionFilter === '全場通用') {
+        if (s !== '全場通用') return false;
+      } else if (!s.includes(sessionFilter.replace('場', ''))) {
+        return false;
+      }
     }
 
     if (q) {
@@ -167,6 +183,19 @@ function scrollToWall() {
   if (state.currentTab !== 'gallery' && typeof window.switchTab === 'function') {
     window.switchTab('gallery');
   }
+  const el = document.getElementById('wall-anchor');
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function jumpToSession(sessionVal) {
+  if (state.currentTab !== 'gallery' && typeof window.switchTab === 'function') {
+    window.switchTab('gallery');
+  }
+  const sf = document.getElementById('session-filter');
+  if (sf && [...sf.options].some((o) => o.value === sessionVal)) {
+    sf.value = sessionVal;
+  }
+  applyFilters();
   const el = document.getElementById('wall-anchor');
   if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -495,7 +524,7 @@ function openDetailModal(id) {
           ${item.pinned ? `<span class="pin-badge px-2.5 py-0.5 rounded-full text-xs font-bold">📌 置頂</span>` : ''}
           ${expired ? `<span class="expired-badge px-2.5 py-0.5 rounded-full text-xs font-bold">已標記失效／過期</span>` : ''}
           <span class="px-2.5 py-0.5 rounded-full text-xs font-bold" style="background-color: var(--primary-soft); color: var(--primary);">${escapeHtml(item.category)}</span>
-          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold theme-soft">${escapeHtml(item.session || '高雄場')}</span>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold theme-soft">${escapeHtml(item.session || '全場通用')}</span>
           ${item.version ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-gray-100">${escapeHtml(item.version)}</span>` : ''}
           ${item.badgeNote ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">${escapeHtml(item.badgeNote)}</span>` : ''}
         </div>
@@ -843,6 +872,7 @@ window.setGalleryViewMode = setGalleryViewMode;
 window.syncGalleryViewModeUI = syncGalleryViewModeUI;
 window.resetFilters = resetFilters;
 window.scrollToWall = scrollToWall;
+window.jumpToSession = jumpToSession;
 window.copyIbonCode = copyIbonCode;
 window.toggleLike = toggleLike;
 window.toggleQueue = toggleQueue;
@@ -883,7 +913,17 @@ function openUserEditWorkModal(id) {
   document.getElementById('uew-creator').value = w.creator || '';
   document.getElementById('uew-handle').value = w.handle || '';
   document.getElementById('uew-category').value = w.category || '票夾';
-  document.getElementById('uew-session').value = w.session || '高雄雙日通用';
+  const uewSessionEl = document.getElementById('uew-session');
+  if (uewSessionEl) {
+    const rawSess = w.session === '台北場' ? '台北雙日通用' : (w.session || '全場通用');
+    if (![...uewSessionEl.options].some((o) => o.value === rawSess)) {
+      const opt = document.createElement('option');
+      opt.value = rawSess;
+      opt.textContent = rawSess;
+      uewSessionEl.appendChild(opt);
+    }
+    uewSessionEl.value = rawSess;
+  }
   document.getElementById('uew-version').value = w.version || '';
   document.getElementById('uew-promo-url').value = w.promoUrl || '';
   document.getElementById('uew-share-mode').value = w.shareMode || 'ibon';
@@ -1037,7 +1077,7 @@ async function submitUserEditWork(e) {
       creator: (document.getElementById('uew-creator')?.value || '').trim(),
       handle: (document.getElementById('uew-handle')?.value || '').trim(),
       category: document.getElementById('uew-category')?.value || '票夾',
-      session: document.getElementById('uew-session')?.value || '高雄雙日通用',
+      session: document.getElementById('uew-session')?.value || '全場通用',
       version: (document.getElementById('uew-version')?.value || '').trim(),
       promoUrl: safeHttpUrl(document.getElementById('uew-promo-url')?.value || ''),
       shareMode,
@@ -1103,5 +1143,5 @@ window.handleUserEditImage = handleUserEditImage;
 window.clearUserEditImage = clearUserEditImage;
 window.submitUserEditWork = submitUserEditWork;
 
-  _mods.gallery = { renderCategoryPills, applyFilters, setGalleryViewMode, syncGalleryViewModeUI, resetFilters, scrollToWall, mergeAndRender, buildCardHTML, buildCompactCardHTML, copyIbonCode, toggleLike, toggleQueue, toggleQueueDone, clearCompletedQueue, updateQueueUI, openQueueDrawer, closeQueueDrawer, openDetailModal, closeDetailModal, switchModalMedia, openQrLightbox, closeQrLightbox, downloadUploadedImage, submitComment, confirmDeleteWork, openUserEditWorkModal, closeUserEditWorkModal };
+  _mods.gallery = { renderCategoryPills, applyFilters, setGalleryViewMode, syncGalleryViewModeUI, resetFilters, scrollToWall, jumpToSession, mergeAndRender, buildCardHTML, buildCompactCardHTML, copyIbonCode, toggleLike, toggleQueue, toggleQueueDone, clearCompletedQueue, updateQueueUI, openQueueDrawer, closeQueueDrawer, openDetailModal, closeDetailModal, switchModalMedia, openQrLightbox, closeQrLightbox, downloadUploadedImage, submitComment, confirmDeleteWork, openUserEditWorkModal, closeUserEditWorkModal };
 })();

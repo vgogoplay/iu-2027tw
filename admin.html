@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>站長管理後台 · 2027 IU〈A Known Person〉高雄場</title>
+  <title>站長管理後台 · 2027 IU〈A Known Person〉高雄・台北場</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600;700;900&display=swap" rel="stylesheet" />
@@ -34,7 +34,7 @@
         </div>
         <div class="min-w-0">
           <div class="font-serif-tc font-bold text-sm sm:text-base truncate leading-tight" style="color: var(--secondary);">站長管理後台</div>
-          <div class="text-[11px] truncate" style="color: var(--text-muted);">2027 IU〈A Known Person〉高雄場</div>
+          <div class="text-[11px] truncate" style="color: var(--text-muted);">2027 IU〈A Known Person〉高雄・台北場</div>
         </div>
       </a>
 
@@ -254,6 +254,7 @@
                 <option value="all">全部看板</option>
                 <option value="應援物討論">應援物討論</option>
                 <option value="世運交通住宿">世運交通住宿</option>
+                <option value="台北交通住宿">台北交通住宿</option>
                 <option value="現場認親揪團">現場認親揪團</option>
                 <option value="歌單閒聊">歌單閒聊</option>
                 <option value="新手發問">新手發問</option>
@@ -364,8 +365,13 @@
               </div>
 
               <div>
-                <label class="block text-xs font-bold mb-1.5">活動場館顯示文字</label>
+                <label class="block text-xs font-bold mb-1.5">高雄場場館顯示文字（2/13–2/14）</label>
                 <input id="cfg-venue" type="text" maxlength="80" class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold mb-1.5">台北場場館顯示文字（4/17–4/18）</label>
+                <input id="cfg-venue-taipei" type="text" maxlength="80" placeholder="例如：台北小巨蛋 / 臺北大巨蛋（待官方公告後填入）" class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
               </div>
 
               <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-red-50 border border-red-200">
@@ -438,7 +444,16 @@
           </div>
           <div>
             <label class="block text-xs font-bold mb-1">適用場次</label>
-            <input id="ew-session" type="text" maxlength="30" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+            <input id="ew-session" type="text" list="ew-session-list" maxlength="30" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+            <datalist id="ew-session-list">
+              <option value="全場通用"></option>
+              <option value="高雄雙日通用"></option>
+              <option value="高雄場 2/13"></option>
+              <option value="高雄場 2/14"></option>
+              <option value="台北雙日通用"></option>
+              <option value="台北場 4/17"></option>
+              <option value="台北場 4/18"></option>
+            </datalist>
           </div>
           <div>
             <label class="block text-xs font-bold mb-1">版本標籤</label>
@@ -527,12 +542,24 @@
           <div>
             <label class="block text-xs font-bold mb-1">看板</label>
             <select id="ep-board" class="w-full px-3 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
-              <option value="應援物討論">應援物討論</option><option value="世運交通住宿">世運交通住宿</option><option value="現場認親揪團">現場認親揪團</option><option value="歌單閒聊">歌單閒聊</option><option value="新手發問">新手發問</option><option value="票務交流">票務交流</option>
+              <option value="應援物討論">應援物討論</option><option value="世運交通住宿">世運交通住宿</option><option value="台北交通住宿">台北交通住宿</option><option value="現場認親揪團">現場認親揪團</option><option value="歌單閒聊">歌單閒聊</option><option value="新手發問">新手發問</option><option value="票務交流">票務交流</option>
             </select>
           </div>
           <div>
             <label class="block text-xs font-bold mb-1">場次標籤</label>
-            <input id="ep-session" type="text" maxlength="20" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+            <input id="ep-session" type="text" list="ep-session-list" maxlength="20" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+            <datalist id="ep-session-list">
+              <option value="高雄＋台北全勤"></option>
+              <option value="高雄雙日全勤"></option>
+              <option value="高雄 2/13"></option>
+              <option value="高雄 2/14"></option>
+              <option value="台北雙日全勤"></option>
+              <option value="台北 4/17"></option>
+              <option value="台北 4/18"></option>
+              <option value="路過應援"></option>
+              <option value="高雄市"></option>
+              <option value="台北市"></option>
+            </datalist>
           </div>
         </div>
         <div>
@@ -550,7 +577,7 @@
         </div>
         <div>
           <label class="block text-xs font-bold mb-1">話題標籤（逗號分隔，最多 5 個）</label>
-          <input id="ep-tags" type="text" placeholder="世運主場館, A4特殊用紙" class="w-full px-3.5 py-2 rounded-xl text-xs border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+          <input id="ep-tags" type="text" placeholder="世運主場館, 台北場, A4特殊用紙" class="w-full px-3.5 py-2 rounded-xl text-xs border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
         </div>
         <label class="inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"><input id="ep-pinned" type="checkbox" class="w-4 h-4 accent-[#935B90]" />置頂此文章</label>
         <div class="flex gap-2 pt-2">

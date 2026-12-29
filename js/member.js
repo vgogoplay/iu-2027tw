@@ -476,7 +476,7 @@
 
   function downloadBackupCodesTxt() {
     if (!latestIssuedCode) return;
-    const text = `2027 IU〈A Known Person〉高雄場 · 應援 ibon 共享站\n會員名稱：${latestIssuedName}\n產生時間：${new Date().toLocaleString('zh-TW')}\n\n你的 5 碼備用碼（可重複使用）：\n${latestIssuedCode}\n\n請妥善保存此檔案。之後也可在「會員中心 → 備用碼狀態」查看與複製。\n`;
+    const text = `2027 IU〈A Known Person〉高雄場・台北場 · 應援 ibon 共享站\n會員名稱：${latestIssuedName}\n產生時間：${new Date().toLocaleString('zh-TW')}\n\n你的 5 碼備用碼（可重複使用）：\n${latestIssuedCode}\n\n請妥善保存此檔案。之後也可在「會員中心 → 備用碼狀態」查看與複製。\n`;
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

@@ -1,5 +1,5 @@
 /**
- * 2027 IU〈A Known Person〉高雄場 · 應援 ibon 共享站
+ * 2027 IU〈A Known Person〉高雄場・台北場 · 應援 ibon 共享站
  * Firebase 連線與網站選項設定檔（同儲存庫前後台共用版）
  *
  * 說明：
