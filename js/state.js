@@ -80,6 +80,9 @@ function removeLocalWorkComments(workId) {
     delete all[workId];
     setLS(LS_KEYS.fallbackComments, all);
   }
+  if (state?.workCommentCounts && workId in state.workCommentCounts) {
+    delete state.workCommentCounts[workId];
+  }
 }
 
 function removeLocalPostComments(postId) {
@@ -87,6 +90,9 @@ function removeLocalPostComments(postId) {
   if (postId in all) {
     delete all[postId];
     setLS(LS_KEYS.forumFallbackComments, all);
+  }
+  if (state?.postCommentCounts && postId in state.postCommentCounts) {
+    delete state.postCommentCounts[postId];
   }
 }
 
@@ -116,7 +122,8 @@ const SITE_OPTIONS = {
   COOLDOWN_WORK_SEC: Number.isFinite(rawOpts.COOLDOWN_WORK_SEC) ? rawOpts.COOLDOWN_WORK_SEC : 30,
   COOLDOWN_POST_SEC: Number.isFinite(rawOpts.COOLDOWN_POST_SEC) ? rawOpts.COOLDOWN_POST_SEC : 20,
   COOLDOWN_COMMENT_SEC: Number.isFinite(rawOpts.COOLDOWN_COMMENT_SEC) ? rawOpts.COOLDOWN_COMMENT_SEC : 5,
-  COOLDOWN_REPORT_SEC: Number.isFinite(rawOpts.COOLDOWN_REPORT_SEC) ? rawOpts.COOLDOWN_REPORT_SEC : 10
+  COOLDOWN_REPORT_SEC: Number.isFinite(rawOpts.COOLDOWN_REPORT_SEC) ? rawOpts.COOLDOWN_REPORT_SEC : 10,
+  FRONTEND_URL: String(rawOpts.FRONTEND_URL || 'https://vgogoplay.github.io/iu-2027-kh/')
 };
 
 const state = {
@@ -132,6 +139,7 @@ const state = {
 
   remoteItems: [],
   allItems: [...SEED_ITEMS],
+  workCommentCounts: {},
   likedIds: new Set(getLS(LS_KEYS.likes, [])),
   printQueue: getLS(LS_KEYS.queue, []),
   currentDetailItemId: null,
@@ -142,6 +150,7 @@ const state = {
   forumCommentSort: 'hot',
   forumRemotePosts: [],
   forumAllPosts: [...SEED_FORUM_POSTS],
+  postCommentCounts: {},
   currentPostId: null,
   currentPostComments: [],
   forumLikedPosts: new Set(getLS(LS_KEYS.forumLikedPosts, [])),
@@ -150,7 +159,8 @@ const state = {
 
   siteConfig: { ...DEFAULT_SITE_CONFIG, ...getLS(LS_KEYS.siteConfigLocal, {}) },
   siteConfigExists: null,
-  reportsList: []
+  reportsList: [],
+  membersList: []
 };
 
 function escapeHtml(str) {
@@ -295,16 +305,83 @@ function isExpiredItem(item) {
   return false;
 }
 
+function getWorkCommentCount(item) {
+  if (!item) return 0;
+  if (state.workCommentCounts && Object.prototype.hasOwnProperty.call(state.workCommentCounts, item.id)) {
+    return Number(state.workCommentCounts[item.id] || 0);
+  }
+  return Number(item.commentsCount ?? item.commentCount ?? 0);
+}
+
 function getPostCommentCount(p) {
   if (!p) return 0;
+  if (state.postCommentCounts && Object.prototype.hasOwnProperty.call(state.postCommentCounts, p.id)) {
+    return Number(state.postCommentCounts[p.id] || 0);
+  }
   return Number(p.commentsCount ?? p.commentCount ?? 0);
+}
+
+// 暱稱長度限制：中文最多 6 字、英文最多 10 字（混合依比例：非 ASCII=5、半形 ASCII=3，上限 30）
+const NICK_MAX_SCORE = 30;
+const NICK_HINT_DEFAULT = '中文最多 6 字、英文最多 10 字';
+
+function getNicknameStats(raw) {
+  const str = String(raw ?? '').trim();
+  const chars = Array.from(str);
+  let score = 0;
+  let cjkCount = 0;
+  let asciiCount = 0;
+  for (const ch of chars) {
+    if (/^[\x00-\x7F]$/.test(ch)) {
+      score += 3;
+      asciiCount += 1;
+    } else {
+      score += 5;
+      cjkCount += 1;
+    }
+  }
+  return { str, length: chars.length, cjkCount, asciiCount, score, ok: score <= NICK_MAX_SCORE };
+}
+
+function validateNickname(raw, { required = false, label = '暱稱' } = {}) {
+  const stats = getNicknameStats(raw);
+  if (!stats.str) {
+    if (required) return { ok: false, value: '', message: `請輸入${label}！`, stats };
+    return { ok: true, value: '', message: '', stats };
+  }
+  if (!stats.ok) {
+    return {
+      ok: false,
+      value: stats.str,
+      message: `${label}超過長度上限（中文最多 6 字、英文最多 10 字）`,
+      stats
+    };
+  }
+  return { ok: true, value: stats.str, message: '', stats };
+}
+
+function checkNicknameInput(inputId, hintId, compact = false) {
+  const el = document.getElementById(inputId);
+  const hint = document.getElementById(hintId);
+  if (!el || !hint) return true;
+  const stats = getNicknameStats(el.value);
+  if (!stats.ok) {
+    hint.textContent = compact ? '超出上限' : `超出上限（${NICK_HINT_DEFAULT}）`;
+    hint.style.color = '#DC2626';
+    hint.classList.add('font-semibold');
+    return false;
+  }
+  hint.textContent = compact ? '中6/英10' : NICK_HINT_DEFAULT;
+  hint.style.color = 'var(--text-muted)';
+  hint.classList.remove('font-semibold');
+  return true;
 }
 
 function showToast(message, type = 'info') {
   const container = document.getElementById('toast-container');
   if (!container) return;
   const el = document.createElement('div');
-  const bg = type === 'success' ? '#128050' : type === 'error' ? '#B91C1C' : '#2D2620';
+  const bg = type === 'success' ? '#128050' : type === 'error' ? '#B91C1C' : '#4B3154';
   el.className = 'toast-enter px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold text-white shadow-lg flex items-center gap-2 max-w-[92vw] text-center';
   el.style.backgroundColor = bg;
   el.textContent = message;
@@ -463,9 +540,10 @@ async function runConfirmAction() {
 
 // 暴露共用工具至 window（供 HTML inline event 使用）
 window.showToast = showToast;
+window.checkNicknameInput = checkNicknameInput;
 window.dismissAnnouncement = dismissAnnouncement;
 window.closeConfirmModal = closeConfirmModal;
 window.runConfirmAction = runConfirmAction;
 
-  _mods.state = { LS_KEYS, detectLocalTestMode, IS_LOCAL_MODE, clearAllLocalTestData, removeLocalWorkComments, removeLocalPostComments, getLS, setLS, SITE_OPTIONS, state, escapeHtml, safeUrl, safeHttpUrl, isMemberLoggedIn, isOwnerOfRecord, escapeAttrJs, fallbackCopy, copyText, refreshIcons, formatRelativeTime, formatDateTime, getTaiwanTodayStr, isExpiredItem, getPostCommentCount, showToast, compressImage, dataUrlToBlob, checkCooldown, recordCooldown, isUploadsBlocked, applySiteConfigUI, dismissAnnouncement, openConfirmModal, closeConfirmModal, runConfirmAction };
+  _mods.state = { LS_KEYS, detectLocalTestMode, IS_LOCAL_MODE, clearAllLocalTestData, removeLocalWorkComments, removeLocalPostComments, getLS, setLS, SITE_OPTIONS, state, escapeHtml, safeUrl, safeHttpUrl, isMemberLoggedIn, isOwnerOfRecord, escapeAttrJs, fallbackCopy, copyText, refreshIcons, formatRelativeTime, formatDateTime, getTaiwanTodayStr, isExpiredItem, getWorkCommentCount, getPostCommentCount, getNicknameStats, validateNickname, checkNicknameInput, showToast, compressImage, dataUrlToBlob, checkCooldown, recordCooldown, isUploadsBlocked, applySiteConfigUI, dismissAnnouncement, openConfirmModal, closeConfirmModal, runConfirmAction };
 })();

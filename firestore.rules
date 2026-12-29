@@ -1,0 +1,258 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ========== 共用權限函式 ==========
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.uid in [
+          'qkI7seRgjveZ0yXT3T5mOG3CWXO2'
+        ];
+    }
+
+    function uploadsOpen() {
+      return !exists(/databases/$(database)/documents/site_config/public)
+        || get(/databases/$(database)/documents/site_config/public).data.get('uploadsPaused', false) != true;
+    }
+
+    function validSize(maxKeys) {
+      return request.resource.data.keys().size() <= maxKeys;
+    }
+
+    function validStepDelta(field) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let prev = resource.data.get(field, 0);
+      return !changed.hasAny([field])
+        || (
+          field in request.resource.data
+          && request.resource.data[field] is int
+          && request.resource.data[field] >= 0
+          && (
+            (prev == null && request.resource.data[field] <= 1)
+            || (prev is int && math.abs(request.resource.data[field] - prev) <= 1)
+          )
+        );
+    }
+
+    // 判斷是否為該作品／文章的作者本人（支援以備用碼跨裝置重新登入後之 memberId 綁定）
+    function isContentOwner() {
+      return isSignedIn() && (
+        resource.data.get('authorUid', '') == request.auth.uid
+        || (
+          resource.data.get('memberId', '') != ''
+          && exists(/databases/$(database)/documents/members/$(resource.data.memberId))
+          && get(/databases/$(database)/documents/members/$(resource.data.memberId)).data.authUid == request.auth.uid
+        )
+      );
+    }
+
+    // ========== 1. 應援作品集合 works ==========
+    match /works/{workId} {
+      allow read: if true;
+
+      allow create: if isAdmin() || (
+        isSignedIn()
+        && uploadsOpen()
+        && validSize(32)
+        && request.resource.data.get('pinned', false) == false
+        && request.resource.data.get('isPinned', false) == false
+      );
+
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'likes', 'likeCount', 'likedBy',
+          'copies', 'copyCount',
+          'commentsCount', 'commentCount',
+          'reports', 'reportCount',
+          'updatedAt'
+        ])
+        && validStepDelta('likes')
+        && validStepDelta('likeCount')
+        && validStepDelta('copies')
+        && validStepDelta('copyCount')
+        && validStepDelta('commentsCount')
+        && validStepDelta('commentCount')
+        && validStepDelta('reports')
+        && validStepDelta('reportCount')
+      ) || (
+        isContentOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'title', 'creator', 'handle', 'category', 'session', 'version',
+          'shareMode', 'ibonCode', 'fileName', 'expiryMode', 'expiryDate',
+          'settings', 'notes', 'promoUrl', 'imageUrl', 'qrUrl',
+          'allowDownload', 'updatedAt'
+        ])
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // ========== 2. 應援返圖／感謝留言 work_comments ==========
+    match /work_comments/{commentId} {
+      allow read: if true;
+
+      allow create: if isAdmin() || (
+        isSignedIn()
+        && uploadsOpen()
+        && validSize(20)
+      );
+
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'likes', 'likeCount', 'likedBy', 'updatedAt'
+        ])
+        && validStepDelta('likes')
+        && validStepDelta('likeCount')
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // ========== 3. 討論區文章 posts ==========
+    match /posts/{postId} {
+      allow read: if true;
+
+      allow create: if isAdmin() || (
+        isSignedIn()
+        && uploadsOpen()
+        && validSize(32)
+        && request.resource.data.get('pinned', false) == false
+        && request.resource.data.get('isPinned', false) == false
+      );
+
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'likes', 'likeCount', 'likedBy',
+          'commentsCount', 'commentCount',
+          'views', 'viewCount',
+          'reports', 'reportCount',
+          'updatedAt'
+        ])
+        && validStepDelta('likes')
+        && validStepDelta('likeCount')
+        && validStepDelta('commentsCount')
+        && validStepDelta('commentCount')
+        && validStepDelta('views')
+        && validStepDelta('viewCount')
+        && validStepDelta('reports')
+        && validStepDelta('reportCount')
+      ) || (
+        isContentOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'board', 'session', 'authorName', 'isAnonymous',
+          'title', 'content', 'tags', 'imageUrl', 'updatedAt'
+        ])
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // ========== 4. 討論區 B1/B2 樓層留言 post_comments ==========
+    match /post_comments/{commentId} {
+      allow read: if true;
+
+      allow create: if isAdmin() || (
+        isSignedIn()
+        && uploadsOpen()
+        && validSize(20)
+      );
+
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'likes', 'likeCount', 'likedBy', 'updatedAt'
+        ])
+        && validStepDelta('likes')
+        && validStepDelta('likeCount')
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // ========== 5. 檢舉／失效回報 reports（僅站長可讀） ==========
+    match /reports/{reportId} {
+      allow read: if isAdmin();
+      allow create: if isSignedIn() && validSize(15);
+      allow update, delete: if isAdmin();
+    }
+
+    // ========== 6. 全站公告與緊急開關 site_config ==========
+    match /site_config/{configId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ========== 7. 會員資料 members（含顯示名稱與 5 碼備用碼，僅限本人取得與站長列出管理） ==========
+    match /members/{memberId} {
+      allow get: if isSignedIn();
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() || (
+        isSignedIn()
+        && uploadsOpen()
+        && validSize(12)
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 30
+        && request.resource.data.authUid == request.auth.uid
+      );
+
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && resource.data.authUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'backupCode', 'codeHash', 'totalCodes', 'codeGen', 'updatedAt'
+        ])
+      ) || (
+        isSignedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'authUid', 'lastLoginCodeHash', 'updatedAt'
+        ])
+        && request.resource.data.authUid == request.auth.uid
+        && request.resource.data.lastLoginCodeHash is string
+        && exists(/databases/$(database)/documents/member_codes/$(request.resource.data.lastLoginCodeHash))
+        && get(/databases/$(database)/documents/member_codes/$(request.resource.data.lastLoginCodeHash)).data.memberId == memberId
+        && get(/databases/$(database)/documents/member_codes/$(request.resource.data.lastLoginCodeHash)).data.used == false
+        && get(/databases/$(database)/documents/member_codes/$(request.resource.data.lastLoginCodeHash)).data.codeGen == resource.data.codeGen
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // ========== 8. 備用碼雜湊索引 member_codes（嚴禁 list 枚舉） ==========
+    match /member_codes/{codeHash} {
+      allow get: if isSignedIn();
+      allow list: if false;
+
+      allow create: if isAdmin() || (
+        isSignedIn()
+        && uploadsOpen()
+        && validSize(8)
+        && request.resource.data.used == false
+        && request.resource.data.memberId is string
+      );
+
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && resource.data.used == false
+        && request.resource.data.used == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used', 'usedAt'])
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // ========== 未列出的路徑一律拒絕 ==========
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

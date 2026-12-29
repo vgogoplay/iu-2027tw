@@ -1,11 +1,11 @@
 /**
- * 2027 IU〈A Known Person〉高雄場 · 應援 ibon 共享站
- * Firebase 前端連線與網站選項設定檔
+ * 2027 IU〈A Known Person〉高雄場 · 獨立站長管理後台
+ * Firebase 連線與前台網址設定檔
  *
- * 注意：
- * - Firebase Web 設定值原本就是設計給前端公開讀取的，可安心上傳 GitHub Pages。
- * - 真正保護資料安全與權限的是 firestore.rules 與 storage.rules。
- * - 若未升級 Blaze 方案啟用 Storage，請維持 USE_STORAGE: false（會自動改用 Canvas 壓縮圖存 Firestore）。
+ * 【重要隔離說明】
+ * - 請勿將 admin-backend 資料夾上傳至公開前台 GitHub Pages（vgogoplay/iu-2027-kh）！
+ * - 可僅放在個人電腦使用，或部署到另一個「獨立私人儲存庫／隨機網址」平台（如 Cloudflare Pages / Vercel）。
+ * - 真正權限保護由 Firebase Auth Email/Password 與 firestore.rules 的 isAdmin() UID 名單把關。
  */
 window.IU_FIREBASE_CONFIG = {
   apiKey: "AIzaSyA_aJ5RC8YTjdp19POK30y8qIzNpknY1oI",
@@ -19,16 +19,15 @@ window.IU_FIREBASE_CONFIG = {
 
 window.IU_SITE_OPTIONS = {
   // 環境模式：
-  //   'auto'  → 直接雙擊檔案開啟（file://）或本機網址（localhost / 127.0.0.1 / *.local / 區網 IP / ?env=local）自動進入「本地測試模式」
-  //             正式網域（如 vgogoplay.github.io）自動使用 Firebase 正式雲端環境
-  //   'local' → 強制純本地測試模式（完全不連線 Firebase）
-  //   'cloud' → 強制連線正式 Firebase
+  //   'auto'  → file:// 或 localhost 自動進入本地測試模式（可按畫面按鈕加 ?env=cloud 切換連正式雲端）
+  //   'cloud' → 強制連線正式 Firebase 雲端（若確定本機只用來管理正式站，可改為 'cloud'）
+  //   'local' → 強制純本地測試模式
   ENV_MODE: 'auto',
 
-  // 是否啟用 Firebase Storage 儲存圖片（若已完成 Blaze 升級並發布 storage.rules 再改為 true）
-  USE_STORAGE: false,
+  // 公開前台網站網址（用於後台右上角「開啟前台網站」等外部連結）
+  FRONTEND_URL: 'https://vgogoplay.github.io/iu-2027-kh/',
 
-  // 防洗版冷卻秒數（站長登入後不受限制）
+  USE_STORAGE: false,
   COOLDOWN_WORK_SEC: 30,
   COOLDOWN_POST_SEC: 20,
   COOLDOWN_COMMENT_SEC: 5,

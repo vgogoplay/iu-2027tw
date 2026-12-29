@@ -5,7 +5,7 @@
   'use strict';
   const _mods = (window.IU_MODULES = window.IU_MODULES || {});
   const { EMPTY_IMAGE_PLACEHOLDER } = _mods.seedData;
-  const { state, LS_KEYS, SITE_OPTIONS, getLS, setLS, showToast, compressImage, isUploadsBlocked, checkCooldown, recordCooldown, refreshIcons, safeHttpUrl } = _mods.state;
+  const { state, LS_KEYS, SITE_OPTIONS, getLS, setLS, showToast, compressImage, validateNickname, checkNicknameInput, isUploadsBlocked, checkCooldown, recordCooldown, refreshIcons, safeHttpUrl } = _mods.state;
   const { requireMemberLogin } = _mods.member;
   const { createWorkDoc, uploadImageIfEnabled } = _mods.firebase;
   const { buildCardHTML, mergeAndRender } = _mods.gallery;
@@ -136,6 +136,14 @@ async function handleUploadSubmit(e) {
     return;
   }
 
+  const creatorCheck = validateNickname(document.getElementById('f-creator')?.value || '', { required: false, label: '創作者暱稱' });
+  if (!creatorCheck.ok) {
+    showToast(creatorCheck.message, 'error');
+    checkNicknameInput('f-creator', 'f-creator-hint');
+    document.getElementById('f-creator')?.focus();
+    return;
+  }
+
   const cd = checkCooldown('work_upload', SITE_OPTIONS.COOLDOWN_WORK_SEC);
   if (!cd.allowed) {
     showToast(`操作太頻繁，請等待 ${cd.remaining} 秒後再發布作品`);
@@ -208,6 +216,7 @@ async function handleUploadSubmit(e) {
     recordCooldown('work_upload');
 
     document.getElementById('upload-form')?.reset();
+    checkNicknameInput('f-creator', 'f-creator-hint');
     uploadMainBase64 = '';
     uploadQrBase64 = '';
     document.getElementById('main-upload-placeholder')?.classList.remove('hidden');

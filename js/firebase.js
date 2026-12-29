@@ -67,7 +67,7 @@ async function verifyAdminPermission() {
   }
 }
 
-async function initFirebase({ onWorks, onPosts, onSiteConfig, onAuthUpdate, onFallback }) {
+async function initFirebase({ onWorks, onPosts, onSiteConfig, onWorkComments, onPostComments, onAuthUpdate, onFallback }) {
   // 本地測試模式：完全跳過 Firebase SDK 載入與所有網路連線，100% 隔離正式環境
   if (IS_LOCAL_MODE) {
     state.isLocalMode = true;
@@ -135,10 +135,12 @@ async function initFirebase({ onWorks, onPosts, onSiteConfig, onAuthUpdate, onFa
     setDbIndicator('cloud', SITE_OPTIONS.USE_STORAGE ? '雲端同步（含 Storage）' : '雲端同步中');
     if (onAuthUpdate) onAuthUpdate();
 
-    // 訂閱頂層集合：site_config/public, works, posts（不依賴複合索引）
+    // 訂閱頂層集合：site_config/public, works, posts（及留言即時統計）
     listenSiteConfig(onSiteConfig);
     listenWorks(onWorks);
     listenPosts(onPosts);
+    if (onWorkComments) listenAllWorkComments(onWorkComments);
+    if (onPostComments) listenAllPostComments(onPostComments);
 
     sdkAuth.onAuthStateChanged(auth, (u) => {
       if (u) state.currentUser = u;
@@ -335,6 +337,61 @@ function listenPostComments(postId, cb) {
     console.warn('post_comments listen error:', err);
     cb([]);
   });
+}
+
+function listenMembers(cb, onErr) {
+  if (IS_LOCAL_MODE || !db || !sdkFs) return () => {};
+  return sdkFs.onSnapshot(sdkFs.collection(db, 'members'), (snap) => {
+    const items = [];
+    snap.forEach((d) => {
+      const data = d.data();
+      items.push({
+        id: d.id,
+        ...data,
+        createdAtMs: data.createdAt?.toMillis ? data.createdAt.toMillis() : Number(data.createdAtMs || 0),
+        updatedAtMs: data.updatedAt?.toMillis ? data.updatedAt.toMillis() : Number(data.updatedAtMs || data.createdAtMs || 0)
+      });
+    });
+    items.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+    if (cb) cb(items);
+  }, (err) => {
+    console.warn('members listen error:', err);
+    if (onErr) onErr(err);
+  });
+}
+
+async function adminResetMemberCodeCloud({ memberId, nextCodeGen, oldCodeHash, backupCode, newCodeHash }) {
+  ensureCloudReady();
+  const nowMs = Date.now();
+  const batch = sdkFs.writeBatch(db);
+  batch.update(sdkFs.doc(db, 'members', memberId), {
+    backupCode: String(backupCode || ''),
+    codeHash: newCodeHash,
+    totalCodes: 1,
+    codeGen: nextCodeGen,
+    updatedAt: sdkFs.serverTimestamp()
+  });
+  if (oldCodeHash && oldCodeHash !== newCodeHash) {
+    batch.delete(sdkFs.doc(db, 'member_codes', oldCodeHash));
+  }
+  batch.set(sdkFs.doc(db, 'member_codes', newCodeHash), {
+    memberId,
+    codeGen: nextCodeGen,
+    used: false,
+    createdAt: sdkFs.serverTimestamp(),
+    createdAtMs: nowMs
+  });
+  await batch.commit();
+}
+
+async function adminDeleteMember(memberId, oldCodeHash) {
+  ensureCloudReady();
+  const batch = sdkFs.writeBatch(db);
+  batch.delete(sdkFs.doc(db, 'members', memberId));
+  if (oldCodeHash) {
+    batch.delete(sdkFs.doc(db, 'member_codes', oldCodeHash));
+  }
+  await batch.commit();
 }
 
 function listenReports(cb, onErr) {
@@ -564,32 +621,31 @@ async function adminLogoutToAnon() {
   state.adminEmail = '';
 }
 
-// 會員註冊／備用碼登入／更新／重新產生備用碼（雲端 Firestore：members + member_codes）
-async function createMemberCloud({ memberId, name, codeHashes }) {
+// 會員註冊／固定單組備用碼登入／更新／重新產生備用碼（雲端 Firestore：members + member_codes）
+async function createMemberCloud({ memberId, name, backupCode = '', codeHash }) {
   ensureCloudReady();
   const nowMs = Date.now();
   const batch = sdkFs.writeBatch(db);
   batch.set(sdkFs.doc(db, 'members', memberId), {
     name,
-    remainingCodes: codeHashes.length,
-    totalCodes: codeHashes.length,
+    backupCode: String(backupCode || ''),
+    codeHash,
+    totalCodes: 1,
     codeGen: 1,
     authUid: state.currentUser?.uid || 'anon',
     createdAt: sdkFs.serverTimestamp(),
     createdAtMs: nowMs,
     updatedAt: sdkFs.serverTimestamp()
   });
-  codeHashes.forEach((h) => {
-    batch.set(sdkFs.doc(db, 'member_codes', h), {
-      memberId,
-      codeGen: 1,
-      used: false,
-      createdAt: sdkFs.serverTimestamp(),
-      createdAtMs: nowMs
-    });
+  batch.set(sdkFs.doc(db, 'member_codes', codeHash), {
+    memberId,
+    codeGen: 1,
+    used: false,
+    createdAt: sdkFs.serverTimestamp(),
+    createdAtMs: nowMs
   });
   await batch.commit();
-  return { id: memberId, name, remainingCodes: codeHashes.length, totalCodes: codeHashes.length, codeGen: 1, createdAtMs: nowMs };
+  return { id: memberId, name, totalCodes: 1, codeGen: 1, createdAtMs: nowMs };
 }
 
 async function loginMemberWithCodeCloud(codeHash) {
@@ -600,9 +656,6 @@ async function loginMemberWithCodeCloud(codeHash) {
     throw new Error('找不到此備用碼，請確認輸入是否正確。');
   }
   const codeData = codeSnap.data();
-  if (codeData.used === true) {
-    throw new Error('此備用碼已經使用過了，請改用另一組備用碼。');
-  }
   const memberId = codeData.memberId;
   const memRef = sdkFs.doc(db, 'members', memberId);
   const memSnap = await sdkFs.getDoc(memRef);
@@ -611,26 +664,21 @@ async function loginMemberWithCodeCloud(codeHash) {
   }
   const mem = memSnap.data();
   if (Number(codeData.codeGen || 1) !== Number(mem.codeGen || 1)) {
-    throw new Error('此組備用碼已失效（已重新產生過新備用碼）。');
+    throw new Error('此組備用碼已失效（已重新產生過新的固定備用碼）。');
   }
-  const nextRemaining = Math.max(0, Number(mem.remainingCodes || 0) - 1);
-  const batch = sdkFs.writeBatch(db);
-  batch.update(memRef, {
+  if (codeData.used === true) {
+    throw new Error('此組舊版單次備用碼已使用過，請重新註冊或使用其他備用碼登入。');
+  }
+  // 固定單組備用碼可重複使用：登入時不標記 used: true
+  await sdkFs.updateDoc(memRef, {
     authUid: state.currentUser?.uid || 'anon',
-    remainingCodes: nextRemaining,
     lastLoginCodeHash: codeHash,
     updatedAt: sdkFs.serverTimestamp()
   });
-  batch.update(codeRef, {
-    used: true,
-    usedAt: sdkFs.serverTimestamp()
-  });
-  await batch.commit();
   return {
     id: memberId,
     name: mem.name,
-    remainingCodes: nextRemaining,
-    totalCodes: Number(mem.totalCodes || 5),
+    totalCodes: 1,
     codeGen: Number(mem.codeGen || 1),
     createdAtMs: Number(mem.createdAtMs || Date.now())
   };
@@ -645,8 +693,7 @@ async function getMemberCloud(memberId) {
     return {
       id: memberId,
       name: d.name,
-      remainingCodes: Number(d.remainingCodes ?? 0),
-      totalCodes: Number(d.totalCodes ?? 5),
+      totalCodes: 1,
       codeGen: Number(d.codeGen ?? 1),
       createdAtMs: Number(d.createdAtMs || Date.now())
     };
@@ -663,24 +710,23 @@ async function updateMemberNameCloud(memberId, newName) {
   });
 }
 
-async function regenerateMemberCodesCloud({ memberId, nextCodeGen, codeHashes }) {
+async function regenerateMemberCodesCloud({ memberId, nextCodeGen, backupCode = '', codeHash }) {
   ensureCloudReady();
   const nowMs = Date.now();
   const batch = sdkFs.writeBatch(db);
   batch.update(sdkFs.doc(db, 'members', memberId), {
-    remainingCodes: codeHashes.length,
-    totalCodes: codeHashes.length,
+    backupCode: String(backupCode || ''),
+    codeHash,
+    totalCodes: 1,
     codeGen: nextCodeGen,
     updatedAt: sdkFs.serverTimestamp()
   });
-  codeHashes.forEach((h) => {
-    batch.set(sdkFs.doc(db, 'member_codes', h), {
-      memberId,
-      codeGen: nextCodeGen,
-      used: false,
-      createdAt: sdkFs.serverTimestamp(),
-      createdAtMs: nowMs
-    });
+  batch.set(sdkFs.doc(db, 'member_codes', codeHash), {
+    memberId,
+    codeGen: nextCodeGen,
+    used: false,
+    createdAt: sdkFs.serverTimestamp(),
+    createdAtMs: nowMs
   });
   await batch.commit();
 }
@@ -695,18 +741,14 @@ async function ownerUpdateDoc(colName, docId, patch) {
 
 async function fetchAllForBackup() {
   ensureCloudReady();
-  const names = ['works', 'work_comments', 'posts', 'post_comments', 'reports', 'site_config'];
+  const names = ['works', 'work_comments', 'posts', 'post_comments', 'reports', 'site_config', 'members'];
   const result = {};
   for (const name of names) {
     const snap = await sdkFs.getDocs(sdkFs.collection(db, name));
     result[name] = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   }
-  try {
-    const ms = await sdkFs.getDocs(sdkFs.collection(db, 'members'));
-    result.members = ms.docs.map((d) => ({ id: d.id, ...d.data() }));
-  } catch {}
   return result;
 }
 
-  _mods.firebase = { isValidFirebaseConfig, getDb, getAuthInstance, verifyAdminPermission, initFirebase, listenSiteConfig, checkSiteConfigExists, listenAllWorkComments, listenAllPostComments, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, listenWorks, listenPosts, listenWorkComments, listenPostComments, listenReports, adjustDocCounter, uploadImageIfEnabled, createWorkDoc, createWorkCommentDoc, createPostDoc, createPostCommentDoc, createReportDoc, adminUpdateDoc, ownerUpdateDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteDoc, adminSaveSiteConfig, adminLoginWithEmail, adminLogoutToAnon, fetchAllForBackup, createMemberCloud, loginMemberWithCodeCloud, getMemberCloud, updateMemberNameCloud, regenerateMemberCodesCloud };
+  _mods.firebase = { isValidFirebaseConfig, getDb, getAuthInstance, verifyAdminPermission, initFirebase, listenSiteConfig, checkSiteConfigExists, listenAllWorkComments, listenAllPostComments, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, listenWorks, listenPosts, listenWorkComments, listenPostComments, listenMembers, listenReports, adminResetMemberCodeCloud, adminDeleteMember, adjustDocCounter, uploadImageIfEnabled, createWorkDoc, createWorkCommentDoc, createPostDoc, createPostCommentDoc, createReportDoc, adminUpdateDoc, ownerUpdateDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteDoc, adminSaveSiteConfig, adminLoginWithEmail, adminLogoutToAnon, fetchAllForBackup, createMemberCloud, loginMemberWithCodeCloud, getMemberCloud, updateMemberNameCloud, regenerateMemberCodesCloud };
 })();

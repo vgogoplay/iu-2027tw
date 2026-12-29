@@ -6,8 +6,8 @@
   'use strict';
   const _mods = (window.IU_MODULES = window.IU_MODULES || {});
   const { FORUM_BOARDS } = _mods.seedData;
-  const { state, LS_KEYS, SITE_OPTIONS, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, isMemberLoggedIn, isOwnerOfRecord, copyText, refreshIcons, formatRelativeTime, getPostCommentCount, showToast, compressImage, isUploadsBlocked, checkCooldown, recordCooldown, openConfirmModal, removeLocalPostComments } = _mods.state;
-  const { adjustDocCounter, listenPostComments, createPostDoc, createPostCommentDoc, ownerUpdateDoc, uploadImageIfEnabled, adminDeletePostCascade } = _mods.firebase;
+  const { state, LS_KEYS, SITE_OPTIONS, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, isMemberLoggedIn, isOwnerOfRecord, copyText, refreshIcons, formatRelativeTime, getPostCommentCount, validateNickname, checkNicknameInput, showToast, compressImage, isUploadsBlocked, checkCooldown, recordCooldown, openConfirmModal, removeLocalPostComments } = _mods.state;
+  const { adjustDocCounter, listenPostComments, createPostDoc, createPostCommentDoc, ownerUpdateDoc, uploadImageIfEnabled } = _mods.firebase;
   const { requireMemberLogin } = _mods.member;
 
 let composeImageBase64 = '';
@@ -170,7 +170,7 @@ function renderForumFeed() {
       const cCount = getPostCommentCount(p);
 
       return `
-        <article onclick="openPostModal('${safeId}')" class="p-4 sm:p-5 bg-white hover:bg-[#FAF6F0]/60 transition cursor-pointer">
+        <article onclick="openPostModal('${safeId}')" class="p-4 sm:p-5 bg-white hover:bg-[#FAF3FB]/80 transition cursor-pointer">
           <div class="flex items-center justify-between gap-2 mb-2">
             <div class="flex items-center gap-2 min-w-0 text-xs">
               <div class="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold text-white shrink-0" style="background-color: ${avatarBg};">${escapeHtml(avatarTxt)}</div>
@@ -323,7 +323,7 @@ function renderPostModalContent(p) {
   const liked = state.forumLikedPosts.has(p.id);
   const saved = state.forumSavedPosts.has(p.id);
   const canEdit = !p.isSeed && loggedIn && isOwnerOfRecord(p);
-  const canDelete = !p.isSeed && (state.isAdmin || (loggedIn && isOwnerOfRecord(p) && String(p.id).startsWith('fp-local-')));
+  const canDelete = !p.isSeed && loggedIn && isOwnerOfRecord(p) && String(p.id).startsWith('fp-local-');
 
   const cmGuest = document.getElementById('pm-comment-guest-bar');
   const cmForm = document.getElementById('pm-comment-fields');
@@ -425,11 +425,16 @@ function loadForumComments(postId) {
   if (state.firebaseReady && !String(postId).startsWith('fp-local-')) {
     unsubPostComments = listenPostComments(postId, (items) => {
       state.currentPostComments = items;
+      state.postCommentCounts[postId] = items.length;
+      renderForumFeed();
       renderForumComments();
     });
   } else {
     const allLocal = getLS(LS_KEYS.forumFallbackComments, {});
-    state.currentPostComments = [...(allLocal[postId] || [])];
+    const arr = [...(allLocal[postId] || [])];
+    state.currentPostComments = arr;
+    state.postCommentCounts[postId] = arr.length;
+    renderForumFeed();
     renderForumComments();
   }
 }
@@ -485,6 +490,8 @@ function renderForumComments(highlightFloor = null) {
 function toggleCommentIdentity() {
   const isAnon = Boolean(document.getElementById('cm-anon-toggle')?.checked);
   document.getElementById('cm-nickname')?.classList.toggle('hidden', isAnon);
+  document.getElementById('cm-nickname-hint')?.classList.toggle('hidden', isAnon);
+  if (!isAnon) checkNicknameInput('cm-nickname', 'cm-nickname-hint', true);
 }
 
 function replyToFloor(floor) {
@@ -547,11 +554,21 @@ async function submitForumComment(e) {
   if (!text) return;
 
   const isAnon = Boolean(document.getElementById('cm-anon-toggle')?.checked);
-  const nickInput = (document.getElementById('cm-nickname')?.value || '').trim();
+  const rawNick = (document.getElementById('cm-nickname')?.value || '').trim();
+  if (!isAnon) {
+    const nickCheck = validateNickname(rawNick, { required: false, label: '暱稱' });
+    if (!nickCheck.ok) {
+      showToast(nickCheck.message, 'error');
+      checkNicknameInput('cm-nickname', 'cm-nickname-hint', true);
+      document.getElementById('cm-nickname')?.focus();
+      return;
+    }
+  }
+  const nickInput = isAnon ? '' : rawNick;
   if (!isAnon && nickInput) setLS(LS_KEYS.forumUserNick, nickInput);
 
   const post = state.forumAllPosts.find((p) => p.id === state.currentPostId);
-  const isOp = Boolean(post && isOwnerOfRecord(post) && !state.isAdmin) || Boolean(state.currentUser && post?.authorUid && post.authorUid === state.currentUser.uid);
+  const isOp = Boolean(post && isOwnerOfRecord(post)) || Boolean(state.currentUser && post?.authorUid && post.authorUid === state.currentUser.uid);
 
   const nextFloor = state.currentPostComments.reduce((m, c) => Math.max(m, Number(c.floor || 0)), 0) + 1;
   const authorName = isAnon ? '匿名 UAENA' : (nickInput || state.memberProfile?.name || 'UAENA');
@@ -588,6 +605,7 @@ async function submitForumComment(e) {
       const allLocal = getLS(LS_KEYS.forumFallbackComments, {});
       allLocal[state.currentPostId] = [...(allLocal[state.currentPostId] || []), localComment];
       setLS(LS_KEYS.forumFallbackComments, allLocal);
+      state.postCommentCounts[state.currentPostId] = allLocal[state.currentPostId].length;
       const localPosts = getLS(LS_KEYS.forumFallbackPosts, []);
       const lp = localPosts.find((x) => x.id === state.currentPostId);
       if (lp) {
@@ -643,6 +661,7 @@ function openComposeModal() {
   const savedNick = getLS(LS_KEYS.forumUserNick, '') || state.memberProfile?.name || '';
   const cpNick = document.getElementById('cp-nickname');
   if (cpNick) cpNick.value = savedNick;
+  checkNicknameInput('cp-nickname', 'cp-nickname-hint');
   const tc = document.getElementById('cp-title-count');
   if (tc) tc.textContent = '0 / 50';
   document.getElementById('compose-modal')?.classList.remove('hidden');
@@ -668,6 +687,7 @@ function openEditOwnPost(postId) {
   document.getElementById('cp-board').value = p.board || '應援物討論';
   document.getElementById('cp-session').value = p.session || '兩天全勤';
   document.getElementById('cp-nickname').value = p.authorName || state.memberProfile?.name || '';
+  checkNicknameInput('cp-nickname', 'cp-nickname-hint');
   document.getElementById('cp-title').value = p.title || '';
   document.getElementById('cp-content').value = p.content || '';
   const tc = document.getElementById('cp-title-count');
@@ -739,9 +759,16 @@ async function submitNewPost(e) {
   const content = (document.getElementById('cp-content')?.value || '').trim();
   if (!title || !content) return;
 
-  const nick = (document.getElementById('cp-nickname')?.value || '').trim();
+  const nickCheck = validateNickname(document.getElementById('cp-nickname')?.value || '', { required: false, label: '暱稱' });
+  if (!nickCheck.ok) {
+    showToast(nickCheck.message, 'error');
+    checkNicknameInput('cp-nickname', 'cp-nickname-hint');
+    document.getElementById('cp-nickname')?.focus();
+    return;
+  }
+  const nick = nickCheck.value;
   if (nick) setLS(LS_KEYS.forumUserNick, nick);
-  const authorName = nick || state.memberProfile?.name || (state.isAdmin ? '站長' : 'UAENA');
+  const authorName = nick || state.memberProfile?.name || 'UAENA';
 
   const btn = document.getElementById('cp-submit-btn');
   if (btn) {
@@ -865,20 +892,20 @@ function openConfirmDelete(id) {
     confirmText: '確認刪除',
     onConfirm: async () => {
       try {
-        if (state.firebaseReady && !String(id).startsWith('fp-local-')) {
-          await adminDeletePostCascade(id);
-        } else {
-          const localList = getLS(LS_KEYS.forumFallbackPosts, []).filter((p) => p.id !== id);
-          setLS(LS_KEYS.forumFallbackPosts, localList);
-          removeLocalPostComments(id);
-          state.forumRemotePosts = localList;
-          refreshForumAll();
+        if (!String(id).startsWith('fp-local-')) {
+          showToast('如需下架雲端文章，請使用「檢舉」通知站長處理', 'error');
+          return;
         }
+        const localList = getLS(LS_KEYS.forumFallbackPosts, []).filter((p) => p.id !== id);
+        setLS(LS_KEYS.forumFallbackPosts, localList);
+        removeLocalPostComments(id);
+        state.forumRemotePosts = localList;
+        refreshForumAll();
         closePostModal();
         showToast('已刪除文章');
       } catch (err) {
         console.error(err);
-        showToast('刪除失敗（僅站長可刪除雲端文章）', 'error');
+        showToast('刪除失敗，請稍後再試', 'error');
       }
     }
   });

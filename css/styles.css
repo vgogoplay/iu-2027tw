@@ -1,43 +1,29 @@
 /* ==========================================================================
    2027 IU〈A Known Person〉高雄場 · 應援 ibon 共享站
-   雙主題色票（Ver.1 Green / Ver.2 White）與韓系溫潤紙質感樣式
+   IU 薰衣草淡紫色票（Lavender Kiss 靈感）與溫潤紙質感樣式
    ========================================================================== */
 
 :root,
-[data-theme="green"] {
-  --bg-paper: #FAF6F0;
-  --bg-surface: #FFFFFF;
-  --bg-soft: #F3EDE3;
-  --primary: #C35E2C;
-  --primary-hover: #A94D21;
-  --primary-soft: rgba(195, 94, 44, 0.12);
-  --secondary: #1E3526;
-  --secondary-soft: rgba(30, 53, 38, 0.08);
-  --text-main: #2D2620;
-  --text-muted: #6C5F54;
-  --border-subtle: rgba(45, 38, 32, 0.12);
-  --ibon-green: #128050;
-  --ibon-soft: rgba(18, 128, 80, 0.1);
-  --hero-grad: radial-gradient(circle at 85% 15%, rgba(195, 94, 44, 0.14), transparent 50%),
-               radial-gradient(circle at 12% 85%, rgba(30, 53, 38, 0.12), transparent 50%);
-}
-
+[data-theme="lavender"],
+[data-theme="purple"],
+[data-theme="green"],
 [data-theme="white"] {
-  --bg-paper: #F6F4EF;
+  --bg-paper: #FAF3FB;
   --bg-surface: #FFFFFF;
-  --bg-soft: #ECE8DF;
-  --primary: #6B5F40;
-  --primary-hover: #564C32;
-  --primary-soft: rgba(107, 95, 64, 0.12);
-  --secondary: #3E483C;
-  --secondary-soft: rgba(62, 72, 60, 0.08);
-  --text-main: #29241B;
-  --text-muted: #686051;
-  --border-subtle: rgba(41, 36, 27, 0.12);
+  --bg-soft: #F2E4F5;
+  --primary: #935B90;
+  --primary-hover: #78447D;
+  --primary-soft: rgba(183, 134, 190, 0.22);
+  --secondary: #4B3154;
+  --secondary-soft: rgba(75, 49, 84, 0.08);
+  --text-main: #2F2036;
+  --text-muted: #6B5274;
+  --border-subtle: rgba(75, 49, 84, 0.14);
   --ibon-green: #128050;
   --ibon-soft: rgba(18, 128, 80, 0.1);
-  --hero-grad: radial-gradient(circle at 85% 15%, rgba(107, 95, 64, 0.14), transparent 50%),
-               radial-gradient(circle at 12% 85%, rgba(62, 72, 60, 0.12), transparent 50%);
+  --hero-grad: radial-gradient(circle at 82% 18%, rgba(194, 162, 193, 0.42), transparent 52%),
+               radial-gradient(circle at 14% 82%, rgba(169, 136, 167, 0.30), transparent 50%),
+               linear-gradient(135deg, #FBF4FC 0%, #F1DFF4 55%, #EAD3EE 100%);
 }
 
 * {
@@ -50,7 +36,7 @@ body {
   color: var(--text-main);
   transition: background-color 0.35s ease, color 0.35s ease;
   background-image:
-    radial-gradient(rgba(45, 38, 32, 0.03) 1px, transparent 0);
+    radial-gradient(rgba(75, 49, 84, 0.045) 1px, transparent 0);
   background-size: 20px 20px;
   overflow-x: hidden;
 }
@@ -67,7 +53,7 @@ body {
 .theme-surface {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  box-shadow: 0 10px 30px -12px rgba(45, 38, 32, 0.08);
+  box-shadow: 0 10px 30px -12px rgba(75, 49, 84, 0.11);
 }
 
 .theme-soft {
@@ -105,7 +91,7 @@ body {
 }
 .card-hover:hover {
   transform: translateY(-4px);
-  box-shadow: 0 18px 36px -14px rgba(45, 38, 32, 0.14);
+  box-shadow: 0 18px 36px -14px rgba(147, 91, 144, 0.22);
   border-color: var(--primary);
 }
 
@@ -185,7 +171,7 @@ body {
 /* ========== Upgrade Additions: Announcement Banner, Pinned/Expired Badges, Admin & Modals ========== */
 .announcement-bar {
   background-color: var(--secondary);
-  color: #FAF6F0;
+  color: #FAF3FB;
 }
 
 .pin-badge {
@@ -269,17 +255,11 @@ input:focus, select:focus, textarea:focus {
 }
 
 /* Safe header backdrop for both themes */
-[data-theme="green"] #top-header {
-  background-color: rgba(250, 246, 240, 0.90);
+#top-header {
+  background-color: rgba(250, 243, 251, 0.90);
 }
-[data-theme="white"] #top-header {
-  background-color: rgba(246, 244, 239, 0.90);
-}
-[data-theme="green"] #mobile-bottom-nav {
-  background-color: rgba(250, 246, 240, 0.95);
-}
-[data-theme="white"] #mobile-bottom-nav {
-  background-color: rgba(246, 244, 239, 0.95);
+#mobile-bottom-nav {
+  background-color: rgba(250, 243, 251, 0.95);
 }
 
 /* ========== Standalone Admin Backend Page (admin.html) ========== */
@@ -317,13 +297,13 @@ input:focus, select:focus, textarea:focus {
 .admin-stat-card {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  box-shadow: 0 8px 24px -14px rgba(45, 38, 32, 0.1);
+  box-shadow: 0 8px 24px -14px rgba(75, 49, 84, 0.14);
 }
 
 .admin-modal-scroll::-webkit-scrollbar {
   width: 6px;
 }
 .admin-modal-scroll::-webkit-scrollbar-thumb {
-  background-color: rgba(45, 38, 32, 0.2);
+  background-color: rgba(75, 49, 84, 0.22);
   border-radius: 9999px;
 }

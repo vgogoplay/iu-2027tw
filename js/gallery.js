@@ -5,8 +5,8 @@
   'use strict';
   const _mods = (window.IU_MODULES = window.IU_MODULES || {});
   const { CATEGORIES, EMPTY_IMAGE_PLACEHOLDER } = _mods.seedData;
-  const { state, LS_KEYS, SITE_OPTIONS, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, safeHttpUrl, isMemberLoggedIn, isOwnerOfRecord, copyText, refreshIcons, showToast, isExpiredItem, isUploadsBlocked, checkCooldown, recordCooldown, openConfirmModal, formatRelativeTime, removeLocalWorkComments } = _mods.state;
-  const { adjustDocCounter, listenWorkComments, createWorkCommentDoc, ownerUpdateDoc, adminDeleteWorkCascade, uploadImageIfEnabled } = _mods.firebase;
+  const { state, LS_KEYS, SITE_OPTIONS, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, safeHttpUrl, isMemberLoggedIn, isOwnerOfRecord, copyText, refreshIcons, showToast, isExpiredItem, getWorkCommentCount, validateNickname, checkNicknameInput, isUploadsBlocked, checkCooldown, recordCooldown, openConfirmModal, formatRelativeTime, removeLocalWorkComments } = _mods.state;
+  const { adjustDocCounter, listenWorkComments, createWorkCommentDoc, ownerUpdateDoc, uploadImageIfEnabled } = _mods.firebase;
   const { requireMemberLogin } = _mods.member;
   const { compressImage } = _mods.state;
 
@@ -84,6 +84,8 @@ function applyFilters() {
   const countEl = document.getElementById('result-count');
   if (countEl) countEl.textContent = String(list.length);
 
+  syncGalleryViewModeUI();
+
   const grid = document.getElementById('gallery-grid');
   const empty = document.getElementById('gallery-empty');
   if (!grid || !empty) return;
@@ -95,9 +97,58 @@ function applyFilters() {
   } else {
     grid.classList.remove('hidden');
     empty.classList.add('hidden');
-    grid.innerHTML = list.map((item) => buildCardHTML(item, false)).join('');
+    grid.innerHTML = state.galleryViewMode === 'compact'
+      ? list.map((item) => buildCompactCardHTML(item)).join('')
+      : list.map((item) => buildCardHTML(item, false)).join('');
   }
   refreshIcons();
+}
+
+function syncGalleryViewModeUI() {
+  const isCompact = state.galleryViewMode === 'compact';
+  const btnNormal = document.getElementById('view-mode-normal');
+  const btnCompact = document.getElementById('view-mode-compact');
+  if (btnNormal) {
+    btnNormal.className = isCompact
+      ? 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition opacity-70 hover:opacity-100'
+      : 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition bg-white shadow-sm';
+    btnNormal.style.color = isCompact ? 'var(--text-muted)' : 'var(--secondary)';
+    btnNormal.setAttribute('aria-pressed', String(!isCompact));
+  }
+  if (btnCompact) {
+    btnCompact.className = isCompact
+      ? 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition bg-white shadow-sm'
+      : 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition opacity-70 hover:opacity-100';
+    btnCompact.style.color = isCompact ? 'var(--secondary)' : 'var(--text-muted)';
+    btnCompact.setAttribute('aria-pressed', String(isCompact));
+  }
+  const grid = document.getElementById('gallery-grid');
+  if (grid) {
+    grid.className = isCompact
+      ? 'grid grid-cols-2 gap-3 sm:gap-4'
+      : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6';
+  }
+}
+
+function setGalleryViewMode(mode) {
+  state.galleryViewMode = mode === 'compact' ? 'compact' : 'normal';
+  setLS(LS_KEYS.galleryViewMode, state.galleryViewMode);
+  syncGalleryViewModeUI();
+  applyFilters();
+}
+
+// 縮圖模式卡片（只顯示純圖片・2x1 並排，點擊圖片開啟詳情）
+function buildCompactCardHTML(item) {
+  const expired = isExpiredItem(item);
+  const imgSrc = safeUrl(item.imageUrl, EMPTY_IMAGE_PLACEHOLDER);
+  const safeId = escapeAttrJs(item.id);
+  return `
+    <article onclick="openDetailModal('${safeId}')" title="${escapeHtml(item.title || '查看應援作品詳情')}" class="theme-surface rounded-xl sm:rounded-2xl overflow-hidden card-hover cursor-pointer ${expired ? 'card-expired' : ''}">
+      <div class="relative aspect-[10/7] bg-gray-100 overflow-hidden">
+        <img src="${imgSrc}" alt="${escapeHtml(item.title || '應援作品')}" class="w-full h-full object-cover" loading="lazy" />
+      </div>
+    </article>
+  `;
 }
 
 function resetFilters() {
@@ -203,6 +254,10 @@ function buildCardHTML(item, isPreview = false) {
               <i data-lucide="heart" class="w-4 h-4 ${liked ? 'fill-rose-500' : ''}"></i>
               <span>${item.likes || 0}</span>
             </button>
+            <span class="inline-flex items-center gap-1" style="color: var(--text-muted);" title="返圖／感謝留言數">
+              <i data-lucide="message-circle" class="w-3.5 h-3.5"></i>
+              <span>${isPreview ? 0 : getWorkCommentCount(item)}</span>
+            </span>
             <span class="inline-flex items-center gap-1" style="color: var(--text-muted);" title="複製列印次數">
               <i data-lucide="copy" class="w-3.5 h-3.5"></i>
               <span>${item.copies || 0}</span>
@@ -396,7 +451,7 @@ function openDetailModal(id) {
   const expired = isExpiredItem(item);
   const loggedIn = isMemberLoggedIn();
   const canEdit = !item.isSeed && loggedIn && isOwnerOfRecord(item);
-  const canDelete = !item.isSeed && (state.isAdmin || (loggedIn && isOwnerOfRecord(item) && String(id).startsWith('local-')));
+  const canDelete = !item.isSeed && loggedIn && isOwnerOfRecord(item) && String(id).startsWith('local-');
   const rawImgSrc = safeUrl(item.imageUrl, '');
   const imgSrc = rawImgSrc || EMPTY_IMAGE_PLACEHOLDER;
   const qrSrc = safeUrl(item.qrUrl, '');
@@ -414,21 +469,21 @@ function openDetailModal(id) {
         ${qrSrc ? `
           <div class="flex gap-2 p-1 rounded-xl theme-soft">
             <button type="button" onclick="switchModalMedia('preview')" id="mm-btn-preview" class="flex-1 py-1.5 rounded-lg text-xs font-bold bg-white shadow-sm">預覽圖</button>
-            <button type="button" onclick="switchModalMedia('qr')" id="mm-btn-qr" class="flex-1 py-1.5 rounded-lg text-xs font-bold opacity-70">官方 QR Code</button>
+            <button type="button" onclick="switchModalMedia('qr')" id="mm-btn-qr" class="flex-1 py-1.5 rounded-lg text-xs font-bold opacity-70">QR Code</button>
           </div>` : ''}
         <div class="rounded-2xl overflow-hidden bg-gray-100 border" style="border-color: var(--border-subtle);">
           <img id="modal-media-preview" src="${imgSrc}" alt="${escapeHtml(item.title)}" class="w-full h-auto max-h-[420px] object-contain mx-auto" />
           ${qrSrc ? `
             <div id="modal-media-qr" class="hidden p-6 bg-white text-center space-y-3">
-              <img src="${qrSrc}" alt="官方 ibon QR Code" onclick="openQrLightbox('${safeQrAttr}', '${safeCode}')" class="max-h-64 mx-auto cursor-zoom-in border rounded-xl p-2" />
-              <p class="text-xs font-semibold text-[#128050]">點擊官方 QR Code 截圖可全螢幕放大掃描</p>
-              <button type="button" onclick="downloadUploadedImage('${safeId}', 'qr')" class="px-4 py-2 rounded-xl text-xs font-bold btn-secondary inline-flex items-center gap-1.5">
+              <img src="${qrSrc}" alt="QR Code" onclick="openQrLightbox('${safeQrAttr}', '${safeCode}')" class="max-h-64 mx-auto cursor-zoom-in border rounded-xl p-2" />
+              <p class="text-xs font-semibold text-[#128050]">點擊 QR Code 截圖可全螢幕放大掃描</p>
+              <button type="button" onclick="downloadUploadedImage('${safeId}', 'qr')" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold btn-secondary inline-flex items-center justify-center gap-1.5">
                 <i data-lucide="download" class="w-4 h-4"></i>下載 QR Code 圖片
               </button>
             </div>` : ''}
         </div>
         ${rawImgSrc ? `
-          <div class="flex flex-wrap gap-2">
+          <div id="modal-main-download-wrap" class="flex flex-wrap gap-2">
             <button type="button" onclick="downloadUploadedImage('${safeId}', 'main')" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold btn-secondary inline-flex items-center justify-center gap-1.5">
               <i data-lucide="download" class="w-4 h-4"></i>下載圖片
             </button>
@@ -474,7 +529,7 @@ function openDetailModal(id) {
         </div>
 
         ${promoHref ? `
-          <a href="${escapeHtml(promoHref)}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between gap-2 p-3 rounded-2xl border hover:opacity-90 transition" style="background-color: var(--primary-soft); border-color: rgba(195,94,44,0.25); color: var(--primary);">
+          <a href="${escapeHtml(promoHref)}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between gap-2 p-3 rounded-2xl border hover:opacity-90 transition" style="background-color: var(--primary-soft); border-color: rgba(147,91,144,0.28); color: var(--primary);">
             <div class="min-w-0">
               <div class="text-[11px] font-bold">宣傳文章連結</div>
               <div class="text-xs truncate opacity-85">${escapeHtml(promoHref)}</div>
@@ -493,18 +548,18 @@ function openDetailModal(id) {
             </button>` : ''}
           ${canDelete ? `
             <button type="button" onclick="confirmDeleteWork('${safeId}')" class="font-bold text-red-600 hover:underline inline-flex items-center gap-1">
-              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>${state.isAdmin ? '站長刪除作品' : '刪除作品'}
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>刪除作品
             </button>` : ''}
         </div>
 
         <div class="pt-4 border-t space-y-3" style="border-color: var(--border-subtle);">
-          <h4 class="font-serif-tc font-bold text-sm" style="color: var(--secondary);">返圖／感謝留言區</h4>
+          <h4 class="font-serif-tc font-bold text-sm" style="color: var(--secondary);">返圖／感謝留言區 (<span id="modal-comments-count">${getWorkCommentCount(item)}</span>)</h4>
           <div id="modal-comments-list" class="space-y-2 max-h-48 overflow-y-auto pr-1">
             <p class="text-xs" style="color: var(--text-muted);">載入留言中...</p>
           </div>
           ${loggedIn ? `
             <form onsubmit="submitComment(event, '${safeId}')" class="flex gap-2">
-              <input id="comment-input" type="text" required maxlength="300" placeholder="${isUploadsBlocked() ? '目前暫停新增留言' : '謝謝太太！已去印出來超有質感 💛'}" ${isUploadsBlocked() ? 'disabled' : ''} class="flex-1 px-3 py-2 rounded-xl text-xs border outline-none disabled:opacity-60" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+              <input id="comment-input" type="text" required maxlength="300" placeholder="${isUploadsBlocked() ? '目前暫停新增留言' : '請輸入'}" ${isUploadsBlocked() ? 'disabled' : ''} class="flex-1 px-3 py-2 rounded-xl text-xs border outline-none disabled:opacity-60" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
               <button type="submit" ${isUploadsBlocked() ? 'disabled' : ''} class="btn-primary px-4 py-2 rounded-xl text-xs font-bold shrink-0 disabled:opacity-50">送出</button>
             </form>` : `
             <div class="rounded-xl p-3 theme-soft flex items-center justify-between gap-2 text-xs">
@@ -535,13 +590,16 @@ function switchModalMedia(mode) {
   const q = document.getElementById('modal-media-qr');
   const bp = document.getElementById('mm-btn-preview');
   const bq = document.getElementById('mm-btn-qr');
+  const dlMain = document.getElementById('modal-main-download-wrap');
   if (!p || !q || !bp || !bq) return;
   if (mode === 'qr') {
     p.classList.add('hidden'); q.classList.remove('hidden');
+    dlMain?.classList.add('hidden');
     bq.classList.add('bg-white', 'shadow-sm'); bq.classList.remove('opacity-70');
     bp.classList.remove('bg-white', 'shadow-sm'); bp.classList.add('opacity-70');
   } else {
     q.classList.add('hidden'); p.classList.remove('hidden');
+    dlMain?.classList.remove('hidden');
     bp.classList.add('bg-white', 'shadow-sm'); bp.classList.remove('opacity-70');
     bq.classList.remove('bg-white', 'shadow-sm'); bq.classList.add('opacity-70');
   }
@@ -649,16 +707,27 @@ function loadComments(workId) {
 
   if (state.firebaseReady && !String(workId).startsWith('seed-') && !String(workId).startsWith('local-')) {
     unsubWorkComments = listenWorkComments(workId, (items) => {
+      state.workCommentCounts[workId] = items.length;
+      const w = state.allItems.find((x) => x.id === workId);
+      if (w) w.commentsCount = items.length;
+      applyFilters();
       renderComments(items);
     });
   } else {
     const all = getLS(LS_KEYS.fallbackComments, {});
-    renderComments(all[workId] || []);
+    const arr = all[workId] || [];
+    state.workCommentCounts[workId] = arr.length;
+    const w = state.allItems.find((x) => x.id === workId);
+    if (w) w.commentsCount = arr.length;
+    applyFilters();
+    renderComments(arr);
   }
 }
 
 function renderComments(comments) {
   const list = document.getElementById('modal-comments-list');
+  const cntEl = document.getElementById('modal-comments-count');
+  if (cntEl) cntEl.textContent = String((comments || []).length);
   if (!list) return;
   if (!comments.length) {
     list.innerHTML = `<p class="text-xs py-2" style="color: var(--text-muted);">還沒有留言，快來留下一句感謝給創作者吧！</p>`;
@@ -692,7 +761,7 @@ async function submitComment(e, workId) {
   if (!text) return;
 
   const isCloudWork = state.firebaseReady && !String(workId).startsWith('seed-') && !String(workId).startsWith('local-');
-  const commentAuthor = state.memberProfile?.name || (state.isAdmin ? '站長' : 'UAENA');
+  const commentAuthor = state.memberProfile?.name || 'UAENA';
   const payload = {
     id: `wc-local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     workId,
@@ -705,10 +774,12 @@ async function submitComment(e, workId) {
 
   try {
     if (isCloudWork) {
-      await createWorkCommentDoc({ workId, author: commentAuthor, text });
+      await createWorkCommentDoc({ workId, author: commentAuthor, memberId: state.memberProfile?.id || '', text });
       try {
         await adjustDocCounter('works', workId, 'commentsCount', 1);
-      } catch {}
+      } catch (cntErr) {
+        console.warn('work commentsCount counter update skipped:', cntErr);
+      }
       recordCooldown('work_comment');
       if (input) input.value = '';
       showToast('感謝留言已送出！', 'success');
@@ -716,14 +787,15 @@ async function submitComment(e, workId) {
       const all = getLS(LS_KEYS.fallbackComments, {});
       all[workId] = [payload, ...(all[workId] || [])];
       setLS(LS_KEYS.fallbackComments, all);
+      state.workCommentCounts[workId] = all[workId].length;
       const localList = getLS(LS_KEYS.fallbackItems, []);
       const parentWork = localList.find((w) => w.id === workId);
       if (parentWork) {
         parentWork.commentsCount = all[workId].length;
         setLS(LS_KEYS.fallbackItems, localList);
         state.remoteItems = localList;
-        mergeAndRender();
       }
+      mergeAndRender();
       recordCooldown('work_comment');
       if (input) input.value = '';
       renderComments(all[workId]);
@@ -743,22 +815,22 @@ function confirmDeleteWork(id) {
     confirmText: '確認刪除',
     onConfirm: async () => {
       try {
-        if (state.firebaseReady && !String(id).startsWith('local-')) {
-          await adminDeleteWorkCascade(id);
-        } else {
-          const next = getLS(LS_KEYS.fallbackItems, []).filter((x) => x.id !== id);
-          setLS(LS_KEYS.fallbackItems, next);
-          removeLocalWorkComments(id);
-          state.printQueue = state.printQueue.filter((q) => q.id !== id);
-          setLS(LS_KEYS.queue, state.printQueue);
-          state.remoteItems = next;
-          mergeAndRender();
+        if (!String(id).startsWith('local-')) {
+          showToast('如需下架雲端作品，請使用「回報編號失效 / 檢舉」通知站長處理', 'error');
+          return;
         }
+        const next = getLS(LS_KEYS.fallbackItems, []).filter((x) => x.id !== id);
+        setLS(LS_KEYS.fallbackItems, next);
+        removeLocalWorkComments(id);
+        state.printQueue = state.printQueue.filter((q) => q.id !== id);
+        setLS(LS_KEYS.queue, state.printQueue);
+        state.remoteItems = next;
+        mergeAndRender();
         closeDetailModal();
         showToast('已刪除作品');
       } catch (err) {
         console.error(err);
-        showToast('刪除失敗（僅站長可刪除雲端作品）', 'error');
+        showToast('刪除失敗，請稍後再試', 'error');
       }
     }
   });
@@ -767,6 +839,8 @@ function confirmDeleteWork(id) {
 // 綁定至 window（支援 HTML inline event）
 window.renderCategoryPills = renderCategoryPills;
 window.applyFilters = applyFilters;
+window.setGalleryViewMode = setGalleryViewMode;
+window.syncGalleryViewModeUI = syncGalleryViewModeUI;
 window.resetFilters = resetFilters;
 window.scrollToWall = scrollToWall;
 window.copyIbonCode = copyIbonCode;
@@ -851,6 +925,7 @@ function openUserEditWorkModal(id) {
 
   toggleUserEditShareMode();
   toggleUserEditExpiryMode();
+  checkNicknameInput('uew-creator', 'uew-creator-hint');
   document.getElementById('user-edit-work-modal')?.classList.remove('hidden');
   refreshIcons();
 }
@@ -920,6 +995,14 @@ async function submitUserEditWork(e) {
   const orig = state.allItems.find((x) => x.id === id);
   if (!orig || !isOwnerOfRecord(orig)) {
     showToast('無權限編輯此作品', 'error');
+    return;
+  }
+
+  const creatorCheck = validateNickname(document.getElementById('uew-creator')?.value || '', { required: false, label: '創作者暱稱' });
+  if (!creatorCheck.ok) {
+    showToast(creatorCheck.message, 'error');
+    checkNicknameInput('uew-creator', 'uew-creator-hint');
+    document.getElementById('uew-creator')?.focus();
     return;
   }
 
@@ -1020,5 +1103,5 @@ window.handleUserEditImage = handleUserEditImage;
 window.clearUserEditImage = clearUserEditImage;
 window.submitUserEditWork = submitUserEditWork;
 
-  _mods.gallery = { renderCategoryPills, applyFilters, resetFilters, scrollToWall, mergeAndRender, buildCardHTML, copyIbonCode, toggleLike, toggleQueue, toggleQueueDone, clearCompletedQueue, updateQueueUI, openQueueDrawer, closeQueueDrawer, openDetailModal, closeDetailModal, switchModalMedia, openQrLightbox, closeQrLightbox, downloadUploadedImage, submitComment, confirmDeleteWork, openUserEditWorkModal, closeUserEditWorkModal };
+  _mods.gallery = { renderCategoryPills, applyFilters, setGalleryViewMode, syncGalleryViewModeUI, resetFilters, scrollToWall, mergeAndRender, buildCardHTML, buildCompactCardHTML, copyIbonCode, toggleLike, toggleQueue, toggleQueueDone, clearCompletedQueue, updateQueueUI, openQueueDrawer, closeQueueDrawer, openDetailModal, closeDetailModal, switchModalMedia, openQrLightbox, closeQrLightbox, downloadUploadedImage, submitComment, confirmDeleteWork, openUserEditWorkModal, closeUserEditWorkModal };
 })();

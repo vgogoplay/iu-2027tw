@@ -1,5 +1,5 @@
 // =========================================================================
-// 訪客模式與會員系統：僅填名稱註冊 → 配發 5 組備用碼 → 備用碼登入 → 會員中心
+// 訪客模式與會員系統：僅填名稱註冊 → 配發 1 組固定備用碼（可重複使用） → 登入 → 會員中心
 // 同時支援 file:// 本地測試模式（localStorage）與 Firebase 正式雲端模式（members + member_codes）
 // =========================================================================
 (function () {
@@ -18,9 +18,12 @@
     showToast,
     isMemberLoggedIn,
     isOwnerOfRecord,
+    validateNickname,
+    checkNicknameInput,
     openConfirmModal
   } = _mods.state;
   const {
+    checkMemberCodeExistsCloud,
     createMemberCloud,
     loginMemberWithCodeCloud,
     getMemberCloud,
@@ -30,9 +33,9 @@
 
   const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
   const HASH_PREFIX = 'iu2027:';
-  let latestIssuedCodes = [];
+  let latestIssuedCode = '';
   let latestIssuedName = '';
-  let latestIssuedTitle = '註冊成功！請妥善保存這 5 組備用碼';
+  let latestIssuedTitle = '註冊成功！這是你的 5 碼備用碼';
 
   // 純 JS SHA-256（確保在 file:// 非安全上下文也能 100% 正常計算雜湊）
   const SHA_K = [
@@ -120,21 +123,40 @@
   }
 
   function generateOneCode() {
-    const arr = new Uint8Array(8);
+    const arr = new Uint8Array(5);
     if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
       window.crypto.getRandomValues(arr);
     } else {
-      for (let i = 0; i < 8; i += 1) arr[i] = Math.floor(Math.random() * 256);
+      for (let i = 0; i < 5; i += 1) arr[i] = Math.floor(Math.random() * 256);
     }
     let s = '';
-    for (let i = 0; i < 8; i += 1) s += CODE_ALPHABET[arr[i] % CODE_ALPHABET.length];
-    return `${s.slice(0, 4)}-${s.slice(4)}`;
+    for (let i = 0; i < 5; i += 1) s += CODE_ALPHABET[arr[i] % CODE_ALPHABET.length];
+    return s;
   }
 
-  function generateFiveCodes() {
-    const set = new Set();
-    while (set.size < 5) set.add(generateOneCode());
-    return [...set];
+  async function generateUniqueCloudCode() {
+    for (let i = 0; i < 10; i += 1) {
+      const code = generateOneCode();
+      const codeHash = hashBackupCode(code);
+      const exists = await checkMemberCodeExistsCloud(codeHash);
+      if (!exists) return { code, codeHash };
+    }
+    const code = generateOneCode();
+    return { code, codeHash: hashBackupCode(code) };
+  }
+
+  function generateUniqueLocalCode() {
+    const members = getLS(LS_KEYS.membersLocal, []);
+    const existing = new Set();
+    members.forEach((m) => {
+      if (m.codeHash) existing.add(m.codeHash);
+      if (Array.isArray(m.codeHashes)) m.codeHashes.forEach((h) => existing.add(h));
+    });
+    for (let i = 0; i < 20; i += 1) {
+      const code = generateOneCode();
+      if (!existing.has(hashBackupCode(code))) return code;
+    }
+    return generateOneCode();
   }
 
   function sessionStorageKey() {
@@ -169,8 +191,8 @@
         saveMemberSession({
           id: found.id,
           name: found.name,
-          remainingCodes: found.codeHashes.length,
-          totalCodes: found.totalCodes || 5,
+          backupCode: String(found.backupCode || state.memberProfile.backupCode || ''),
+          totalCodes: 1,
           codeGen: found.codeGen || 1,
           createdAtMs: found.createdAtMs || Date.now()
         });
@@ -178,7 +200,12 @@
       return;
     }
     const remote = await getMemberCloud(state.memberProfile.id);
-    if (remote) saveMemberSession(remote);
+    if (remote) {
+      saveMemberSession({
+        ...remote,
+        backupCode: remote.backupCode || String(state.memberProfile.backupCode || '')
+      });
+    }
   }
 
   function isCloudMemberMode() {
@@ -188,28 +215,20 @@
   // 更新頂部會員狀態、訪客橫幅、上傳頁鎖定畫面
   function syncMemberUI() {
     const logged = isMemberLoggedIn();
-    const guestBanner = document.getElementById('guest-mode-banner');
     const hdrBtn = document.getElementById('header-member-btn');
     const hdrText = document.getElementById('header-member-label');
     const hdrIcon = document.getElementById('header-member-icon');
-
-    guestBanner?.classList.toggle('hidden', logged);
 
     if (hdrBtn && hdrText) {
       if (state.memberProfile) {
         hdrText.textContent = state.memberProfile.name;
         hdrBtn.title = `會員中心：${state.memberProfile.name}`;
-        hdrBtn.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold theme-surface hover:opacity-90 transition max-w-[140px]';
+        hdrBtn.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold theme-surface hover:opacity-90 transition shrink-0 max-w-[140px]';
         if (hdrIcon) hdrIcon.setAttribute('data-lucide', 'user-check');
-      } else if (state.isAdmin) {
-        hdrText.textContent = '站長';
-        hdrBtn.title = '站長已登入';
-        hdrBtn.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-[#128050] text-white hover:opacity-90 transition';
-        if (hdrIcon) hdrIcon.setAttribute('data-lucide', 'shield-check');
       } else {
         hdrText.textContent = '登入 / 註冊';
         hdrBtn.title = '登入或註冊會員';
-        hdrBtn.className = 'flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold btn-primary shadow-sm';
+        hdrBtn.className = 'flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold btn-primary shadow-sm shrink-0';
         if (hdrIcon) hdrIcon.setAttribute('data-lucide', 'log-in');
       }
     }
@@ -243,8 +262,6 @@
   function handleHeaderMemberClick() {
     if (state.memberProfile) {
       openMemberCenterModal();
-    } else if (state.isAdmin) {
-      if (typeof window.switchTab === 'function') window.switchTab('admin');
     } else {
       openMemberAuthModal('register');
     }
@@ -284,10 +301,10 @@
     if (errEl) { errEl.classList.add('hidden'); errEl.textContent = ''; }
   }
 
-  function showIssuedBackupCodes(codes, name, title) {
-    latestIssuedCodes = codes.slice();
+  function showIssuedBackupCodes(code, name, title) {
+    latestIssuedCode = String(code || '');
     latestIssuedName = name || '';
-    latestIssuedTitle = title || '註冊成功！請妥善保存這 5 組備用碼';
+    latestIssuedTitle = title || '註冊成功！這是你的 5 碼備用碼';
 
     document.getElementById('member-auth-tabs-wrap')?.classList.add('hidden');
     document.getElementById('member-register-form')?.classList.add('hidden');
@@ -301,13 +318,12 @@
     if (nameEl) nameEl.textContent = latestIssuedName;
     const listEl = document.getElementById('mc-codes-grid');
     if (listEl) {
-      listEl.innerHTML = codes.map((c, i) => `
-        <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-white border font-mono-code font-extrabold text-sm tracking-wider" style="border-color: var(--border-subtle); color: var(--secondary);">
-          <span class="text-[11px] font-sans font-semibold opacity-55">第 ${i + 1} 組</span>
-          <span>${escapeHtml(c)}</span>
-          <button type="button" onclick="copySingleBackupCode('${escapeAttrJs(c)}')" class="text-[11px] font-sans font-bold px-2 py-0.5 rounded-md theme-soft hover:opacity-80">複製</button>
+      listEl.innerHTML = `
+        <div class="flex flex-col items-center justify-center gap-2 px-4 py-4 rounded-2xl bg-white border-2 text-center" style="border-color: var(--primary);">
+          <span class="text-[11px] font-semibold" style="color: var(--text-muted);">你的 5 碼備用碼（可重複登入）</span>
+          <span class="font-mono-code font-extrabold text-2xl tracking-widest" style="color: var(--secondary);">${escapeHtml(latestIssuedCode)}</span>
         </div>
-      `).join('');
+      `;
     }
 
     document.getElementById('member-center-modal')?.classList.add('hidden');
@@ -326,46 +342,55 @@
   async function handleMemberRegister(e) {
     e.preventDefault();
     const input = document.getElementById('reg-name');
-    const name = String(input?.value || '').trim();
-    if (!name) {
-      showAuthErr('請輸入名稱！');
+    const nameCheck = validateNickname(input?.value || '', { required: true, label: '名稱' });
+    if (!nameCheck.ok) {
+      showAuthErr(nameCheck.message);
+      checkNicknameInput('reg-name', 'reg-name-hint');
+      input?.focus();
       return;
     }
+    const name = nameCheck.value;
 
     const btn = document.getElementById('reg-submit-btn');
     if (btn) { btn.disabled = true; btn.textContent = '建立中...'; }
     try {
-      const codes = generateFiveCodes();
-      const codeHashes = codes.map(hashBackupCode);
       const memberId = `m_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
+      let code;
+      let codeHash;
       let profile;
       if (isCloudMemberMode()) {
-        profile = await createMemberCloud({ memberId, name, codeHashes });
+        const gen = await generateUniqueCloudCode();
+        code = gen.code;
+        codeHash = gen.codeHash;
+        profile = await createMemberCloud({ memberId, name, backupCode: code, codeHash });
       } else {
+        code = generateUniqueLocalCode();
+        codeHash = hashBackupCode(code);
         const members = getLS(LS_KEYS.membersLocal, []);
         const nowMs = Date.now();
         const rec = {
           id: memberId,
           name,
-          codeHashes,
-          totalCodes: 5,
-          remainingCodes: 5,
+          backupCode: code,
+          codeHash,
+          totalCodes: 1,
           codeGen: 1,
           createdAtMs: nowMs,
           updatedAtMs: nowMs
         };
         members.push(rec);
         setLS(LS_KEYS.membersLocal, members);
-        profile = { id: memberId, name, remainingCodes: 5, totalCodes: 5, codeGen: 1, createdAtMs: nowMs };
+        profile = { id: memberId, name, backupCode: code, totalCodes: 1, codeGen: 1, createdAtMs: nowMs };
       }
 
       saveMemberSession(profile);
       if (input) input.value = '';
+      checkNicknameInput('reg-name', 'reg-name-hint');
       syncMemberUI();
       notifyAuthStateChanged();
-      showIssuedBackupCodes(codes, name, '註冊成功！以下是你的 5 組備用碼');
-      showToast(`歡迎加入，${name}！請妥善保存 5 組備用碼`, 'success');
+      showIssuedBackupCodes(code, name, '註冊成功！已自動生成你的 5 碼備用碼');
+      showToast(`歡迎加入，${name}！已自動生成備用碼：${code}`, 'success');
     } catch (err) {
       console.error('Member register failed:', err);
       const msg = err?.code === 'permission-denied'
@@ -373,7 +398,7 @@
         : (err?.message || '註冊失敗，請稍後再試');
       showAuthErr(msg);
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = '保存並產生 5 組備用碼'; }
+      if (btn) { btn.disabled = false; btn.textContent = '保存並生成 5 碼備用碼'; }
     }
   }
 
@@ -381,8 +406,8 @@
     e.preventDefault();
     const input = document.getElementById('login-backup-code');
     const norm = normalizeBackupCode(input?.value || '');
-    if (norm.length < 6) {
-      showAuthErr('請輸入有效的備用碼！');
+    if (norm.length < 5) {
+      showAuthErr('請輸入有效的 5 碼備用碼！');
       return;
     }
 
@@ -392,22 +417,22 @@
       const codeHash = hashBackupCode(norm);
       let profile;
       if (isCloudMemberMode()) {
-        profile = await loginMemberWithCodeCloud(codeHash);
+        profile = await loginMemberWithCodeCloud(codeHash, norm);
       } else {
         const members = getLS(LS_KEYS.membersLocal, []);
-        const target = members.find((m) => Array.isArray(m.codeHashes) && m.codeHashes.includes(codeHash));
+        const target = members.find((m) => m.codeHash === codeHash || (Array.isArray(m.codeHashes) && m.codeHashes.includes(codeHash)));
         if (!target) {
-          throw new Error('找不到此備用碼，或該組備用碼已被使用／失效。');
+          throw new Error('找不到此備用碼，請確認輸入是否正確。');
         }
-        target.codeHashes = target.codeHashes.filter((h) => h !== codeHash);
-        target.remainingCodes = target.codeHashes.length;
+        // 固定備用碼可重複使用，登入時不刪除／不失效
+        if (!target.backupCode) target.backupCode = norm;
         target.updatedAtMs = Date.now();
         setLS(LS_KEYS.membersLocal, members);
         profile = {
           id: target.id,
           name: target.name,
-          remainingCodes: target.remainingCodes,
-          totalCodes: target.totalCodes || 5,
+          backupCode: String(target.backupCode || norm),
+          totalCodes: 1,
           codeGen: target.codeGen || 1,
           createdAtMs: target.createdAtMs || Date.now()
         };
@@ -418,7 +443,7 @@
       closeMemberAuthModal();
       syncMemberUI();
       notifyAuthStateChanged();
-      showToast(`歡迎回來，${profile.name}！（剩餘 ${profile.remainingCodes} 組備用碼）`, 'success');
+      showToast(`歡迎回來，${profile.name}！`, 'success');
     } catch (err) {
       console.error('Member login failed:', err);
       const msg = err?.code === 'permission-denied'
@@ -435,20 +460,22 @@
     showToast(`已複製備用碼：${code}`, 'success');
   }
 
+  async function copyCurrentBackupCode() {
+    const code = String(state.memberProfile?.backupCode || '').trim();
+    if (!code) return;
+    await copyText(code);
+    showToast(`已複製備用碼：${code}`, 'success');
+  }
+
   async function copyAllBackupCodes() {
-    if (!latestIssuedCodes.length) return;
-    const text = `【2027 IU 高雄場應援 ibon 共享站 · 會員備用碼】\n會員名稱：${latestIssuedName}\n\n` +
-      latestIssuedCodes.map((c, i) => `${i + 1}. ${c}`).join('\n') +
-      `\n\n※ 每組備用碼可用於重新登入一次，請妥善保存。`;
-    await copyText(text);
-    showToast('已複製全部 5 組備用碼！', 'success');
+    if (!latestIssuedCode) return;
+    await copyText(latestIssuedCode);
+    showToast(`已複製 5 碼備用碼：${latestIssuedCode}`, 'success');
   }
 
   function downloadBackupCodesTxt() {
-    if (!latestIssuedCodes.length) return;
-    const text = `2027 IU〈A Known Person〉高雄場 · 應援 ibon 共享站\n會員名稱：${latestIssuedName}\n產生時間：${new Date().toLocaleString('zh-TW')}\n\n你的 5 組登入備用碼（每組限用一次）：\n` +
-      latestIssuedCodes.map((c, i) => `${i + 1}. ${c}`).join('\n') +
-      `\n\n請妥善保存此檔案，若備用碼即將用完，登入後可至「會員中心」重新產生 5 組新備用碼。\n`;
+    if (!latestIssuedCode) return;
+    const text = `2027 IU〈A Known Person〉高雄場 · 應援 ibon 共享站\n會員名稱：${latestIssuedName}\n產生時間：${new Date().toLocaleString('zh-TW')}\n\n你的 5 碼備用碼（可重複使用）：\n${latestIssuedCode}\n\n請妥善保存此檔案。之後也可在「會員中心 → 備用碼狀態」隨時查看或重新產生。\n`;
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -489,8 +516,20 @@
     if (!p) return;
     const nameInput = document.getElementById('mc-edit-name');
     if (nameInput) nameInput.value = p.name || '';
+    checkNicknameInput('mc-edit-name', 'mc-edit-name-hint');
+    const codeText = String(p.backupCode || '').trim();
     const remainEl = document.getElementById('mc-remaining-codes');
-    if (remainEl) remainEl.textContent = `${p.remainingCodes ?? 0} / ${p.totalCodes || 5} 組`;
+    const copyCurrentBtn = document.getElementById('mc-copy-current-code-btn');
+    if (remainEl) {
+      if (codeText) {
+        remainEl.textContent = codeText;
+        remainEl.className = 'font-mono-code text-base font-extrabold tracking-widest text-[#128050]';
+      } else {
+        remainEl.textContent = '尚未紀錄（可按下方重新產生）';
+        remainEl.className = 'text-xs font-semibold text-amber-700';
+      }
+    }
+    copyCurrentBtn?.classList.toggle('hidden', !codeText);
 
     const myWorks = state.allItems.filter((w) => isOwnerOfRecord(w));
     const myPosts = state.forumAllPosts.filter((post) => isOwnerOfRecord(post));
@@ -528,8 +567,14 @@
   async function saveMemberDisplayName(e) {
     e.preventDefault();
     if (!state.memberProfile) return;
-    const newName = String(document.getElementById('mc-edit-name')?.value || '').trim();
-    if (!newName) { showToast('名稱不可為空白', 'error'); return; }
+    const nameCheck = validateNickname(document.getElementById('mc-edit-name')?.value || '', { required: true, label: '顯示名稱' });
+    if (!nameCheck.ok) {
+      showToast(nameCheck.message, 'error');
+      checkNicknameInput('mc-edit-name', 'mc-edit-name-hint');
+      document.getElementById('mc-edit-name')?.focus();
+      return;
+    }
+    const newName = nameCheck.value;
 
     try {
       if (isCloudMemberMode()) {
@@ -555,37 +600,44 @@
   function confirmRegenerateBackupCodes() {
     if (!state.memberProfile) return;
     openConfirmModal({
-      title: '重新產生 5 組備用碼？',
-      message: '產生新備用碼後，先前剩下的舊備用碼將立即全部失效，請務必保存新的一組。',
-      confirmText: '確認重產',
+      title: '重新產生 5 碼備用碼？',
+      message: '產生新的 5 碼備用碼後，原本那組舊備用碼將立即失效，請記下新產生的一組。',
+      confirmText: '確認更換',
       onConfirm: async () => {
         try {
-          const codes = generateFiveCodes();
-          const codeHashes = codes.map(hashBackupCode);
+          let code;
+          let codeHash;
           const nextGen = Number(state.memberProfile.codeGen || 1) + 1;
 
           if (isCloudMemberMode()) {
+            const gen = await generateUniqueCloudCode();
+            code = gen.code;
+            codeHash = gen.codeHash;
             await regenerateMemberCodesCloud({
               memberId: state.memberProfile.id,
               nextCodeGen: nextGen,
-              codeHashes
+              backupCode: code,
+              codeHash
             });
           } else {
+            code = generateUniqueLocalCode();
+            codeHash = hashBackupCode(code);
             const members = getLS(LS_KEYS.membersLocal, []);
             const target = members.find((m) => m.id === state.memberProfile.id);
             if (target) {
-              target.codeHashes = codeHashes;
-              target.remainingCodes = 5;
-              target.totalCodes = 5;
+              target.backupCode = code;
+              target.codeHash = codeHash;
+              delete target.codeHashes;
+              target.totalCodes = 1;
               target.codeGen = nextGen;
               target.updatedAtMs = Date.now();
               setLS(LS_KEYS.membersLocal, members);
             }
           }
 
-          saveMemberSession({ ...state.memberProfile, remainingCodes: 5, totalCodes: 5, codeGen: nextGen });
-          showIssuedBackupCodes(codes, state.memberProfile.name, '已重新產生 5 組新備用碼');
-          showToast('舊備用碼已失效，請妥善保存新備用碼！', 'success');
+          saveMemberSession({ ...state.memberProfile, backupCode: code, totalCodes: 1, codeGen: nextGen });
+          showIssuedBackupCodes(code, state.memberProfile.name, '已重新產生 5 碼備用碼');
+          showToast(`舊備用碼已失效，新備用碼：${code}`, 'success');
         } catch (err) {
           console.error(err);
           showToast('重新產生失敗，請稍後再試', 'error');
@@ -623,6 +675,7 @@
   window.handleMemberRegister = handleMemberRegister;
   window.handleMemberLogin = handleMemberLogin;
   window.copySingleBackupCode = copySingleBackupCode;
+  window.copyCurrentBackupCode = copyCurrentBackupCode;
   window.copyAllBackupCodes = copyAllBackupCodes;
   window.downloadBackupCodesTxt = downloadBackupCodesTxt;
   window.finishBackupCodesStep = finishBackupCodesStep;
