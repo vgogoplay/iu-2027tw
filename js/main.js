@@ -135,11 +135,22 @@ export function switchTab(tab) {
   refreshIcons();
 }
 
-// 4. 處理分享網址 #post=<id>
+// 4. 處理分享網址 #post=<id> 或直達分頁 #upload / #forum / #guide / #gallery / #admin
 let hashHandled = false;
 function handleInitialHash() {
   if (hashHandled) return;
   const hash = window.location.hash || '';
+  if (['#upload', '#forum', '#guide', '#gallery'].includes(hash)) {
+    hashHandled = true;
+    switchTab(hash.slice(1));
+    return;
+  }
+  if (hash === '#admin') {
+    hashHandled = true;
+    if (state.isAdmin) switchTab('admin');
+    else openAdminLoginModal();
+    return;
+  }
   const m = hash.match(/^#post=(.+)$/);
   if (!m) return;
   const postId = decodeURIComponent(m[1]);
@@ -181,12 +192,15 @@ mergeAndRender();
 applySiteConfigUI();
 switchTab('gallery');
 initUploadDropzone();
+handleInitialHash();
 refreshIcons();
 
 initFirebase({
   onSiteConfig: (cfg) => {
     state.siteConfig = { ...DEFAULT_SITE_CONFIG, ...cfg };
     applySiteConfigUI();
+    mergeAndRender();
+    refreshForumAll();
     if (state.currentTab === 'admin' && state.isAdmin) renderAdminAll();
   },
   onWorks: (items) => {

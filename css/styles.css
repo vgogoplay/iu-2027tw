@@ -281,3 +281,49 @@ input:focus, select:focus, textarea:focus {
 [data-theme="white"] #mobile-bottom-nav {
   background-color: rgba(246, 244, 239, 0.95);
 }
+
+/* ========== Standalone Admin Backend Page (admin.html) ========== */
+.admin-nav-item {
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+.admin-nav-item:hover {
+  background-color: var(--bg-soft);
+}
+.admin-nav-active {
+  background-color: var(--secondary) !important;
+  color: #FFFFFF !important;
+  font-weight: 700;
+}
+.admin-nav-active svg {
+  color: #FFFFFF !important;
+}
+
+.diag-ok {
+  background-color: #ECFDF5;
+  color: #065F46;
+  border-color: #A7F3D0;
+}
+.diag-warn {
+  background-color: #FFFBEB;
+  color: #92400E;
+  border-color: #FDE68A;
+}
+.diag-err {
+  background-color: #FEF2F2;
+  color: #991B1B;
+  border-color: #FECACA;
+}
+
+.admin-stat-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 8px 24px -14px rgba(45, 38, 32, 0.1);
+}
+
+.admin-modal-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.admin-modal-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(45, 38, 32, 0.2);
+  border-radius: 9999px;
+}

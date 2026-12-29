@@ -13,7 +13,9 @@ export const DEFAULT_SITE_CONFIG = {
     '2027-02-13T18:30:00+08:00',
     '2027-02-14T18:30:00+08:00'
   ],
-  venue: '高雄國家體育場（世運主場館）'
+  venue: '高雄國家體育場（世運主場館）',
+  showSeedWorks: true,
+  showSeedPosts: true
 };
 
 // 1. Inline SVG Mockup Artworks

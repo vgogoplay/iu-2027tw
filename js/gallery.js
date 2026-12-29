@@ -139,7 +139,8 @@ export function scrollToWall() {
 }
 
 export function mergeAndRender() {
-  state.allItems = [...state.remoteItems, ...SEED_ITEMS];
+  const showSeeds = state.siteConfig?.showSeedWorks !== false;
+  state.allItems = showSeeds ? [...state.remoteItems, ...SEED_ITEMS] : [...state.remoteItems];
   applyFilters();
   updateQueueUI();
 }

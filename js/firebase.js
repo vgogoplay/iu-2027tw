@@ -14,6 +14,7 @@ import {
   getFirestore,
   collection,
   doc,
+  getDoc,
   addDoc,
   setDoc,
   updateDoc,
@@ -36,7 +37,7 @@ let auth = null;
 let db = null;
 let storageModulePromise = null;
 
-function isValidFirebaseConfig(cfg) {
+export function isValidFirebaseConfig(cfg) {
   if (!cfg || typeof cfg !== 'object') return false;
   const required = ['apiKey', 'authDomain', 'projectId', 'appId'];
   return required.every((k) => {
@@ -151,10 +152,100 @@ export async function initFirebase({ onWorks, onPosts, onSiteConfig, onAuthUpdat
 export function listenSiteConfig(cb) {
   if (!db) return () => {};
   return onSnapshot(doc(db, 'site_config', 'public'), (snap) => {
+    state.siteConfigExists = snap.exists();
     if (snap.exists() && cb) cb(snap.data());
   }, (err) => {
     console.warn('site_config listen error:', err);
   });
+}
+
+export async function checkSiteConfigExists() {
+  if (!db) return { exists: false, data: null };
+  try {
+    const snap = await getDoc(doc(db, 'site_config', 'public'));
+    state.siteConfigExists = snap.exists();
+    return { exists: snap.exists(), data: snap.exists() ? snap.data() : null };
+  } catch (err) {
+    return { exists: false, data: null, error: err?.message || String(err) };
+  }
+}
+
+export function listenAllWorkComments(cb, onErr) {
+  if (!db) return () => {};
+  return onSnapshot(collection(db, 'work_comments'), (snap) => {
+    const items = [];
+    snap.forEach((d) => {
+      const data = d.data();
+      items.push({
+        id: d.id,
+        ...data,
+        createdAtMs: data.createdAt?.toMillis ? data.createdAt.toMillis() : Number(data.createdAtMs || Date.now())
+      });
+    });
+    items.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+    if (cb) cb(items);
+  }, (err) => {
+    console.warn('all work_comments listen error:', err);
+    if (onErr) onErr(err);
+  });
+}
+
+export function listenAllPostComments(cb, onErr) {
+  if (!db) return () => {};
+  return onSnapshot(collection(db, 'post_comments'), (snap) => {
+    const items = [];
+    snap.forEach((d) => {
+      const data = d.data();
+      items.push({
+        id: d.id,
+        ...data,
+        createdAtMs: data.createdAt?.toMillis ? data.createdAt.toMillis() : Number(data.createdAtMs || Date.now())
+      });
+    });
+    items.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+    if (cb) cb(items);
+  }, (err) => {
+    console.warn('all post_comments listen error:', err);
+    if (onErr) onErr(err);
+  });
+}
+
+export async function adminDeleteSingleWorkComment(commentId, workId) {
+  await deleteDoc(doc(db, 'work_comments', commentId));
+  if (workId) {
+    try {
+      await runTransaction(db, async (tx) => {
+        const ref = doc(db, 'works', workId);
+        const snap = await tx.get(ref);
+        if (!snap.exists()) return;
+        const d = snap.data();
+        const cur = Number.isInteger(d.commentsCount) ? d.commentsCount : Number.isInteger(d.commentCount) ? d.commentCount : 0;
+        const next = Math.max(0, cur - 1);
+        const patch = { commentsCount: next, updatedAt: serverTimestamp() };
+        if ('commentCount' in d) patch.commentCount = next;
+        tx.update(ref, patch);
+      });
+    } catch {}
+  }
+}
+
+export async function adminDeleteSinglePostComment(commentId, postId) {
+  await deleteDoc(doc(db, 'post_comments', commentId));
+  if (postId) {
+    try {
+      await runTransaction(db, async (tx) => {
+        const ref = doc(db, 'posts', postId);
+        const snap = await tx.get(ref);
+        if (!snap.exists()) return;
+        const d = snap.data();
+        const cur = Number.isInteger(d.commentsCount) ? d.commentsCount : Number.isInteger(d.commentCount) ? d.commentCount : 0;
+        const next = Math.max(0, cur - 1);
+        const patch = { commentsCount: next, updatedAt: serverTimestamp() };
+        if ('commentCount' in d) patch.commentCount = next;
+        tx.update(ref, patch);
+      });
+    } catch {}
+  }
 }
 
 export function listenWorks(cb) {
@@ -410,6 +501,8 @@ export async function adminSaveSiteConfig(cfg) {
     eventTitle: cfg.eventTitle || '2027 IU WORLD TOUR CONCERT〈A Known Person〉IN KAOHSIUNG',
     eventDates: Array.isArray(cfg.eventDates) ? cfg.eventDates : ['2027-02-13T18:30:00+08:00', '2027-02-14T18:30:00+08:00'],
     venue: String(cfg.venue || '高雄國家體育場（世運主場館）'),
+    showSeedWorks: cfg.showSeedWorks !== false,
+    showSeedPosts: cfg.showSeedPosts !== false,
     updatedAt: serverTimestamp(),
     updatedBy: state.currentUser?.email || state.currentUser?.uid || 'admin'
   }, { merge: true });

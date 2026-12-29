@@ -76,6 +76,7 @@ export const state = {
   forumLikedComments: new Set(getLS(LS_KEYS.forumLikedComments, [])),
 
   siteConfig: { ...DEFAULT_SITE_CONFIG, ...getLS(LS_KEYS.siteConfigLocal, {}) },
+  siteConfigExists: null,
   reportsList: []
 };
 

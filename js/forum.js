@@ -43,7 +43,8 @@ let unsubPostComments = null;
 const viewedPostIds = new Set();
 
 export function refreshForumAll() {
-  state.forumAllPosts = [...state.forumRemotePosts, ...SEED_FORUM_POSTS];
+  const showSeeds = state.siteConfig?.showSeedPosts !== false;
+  state.forumAllPosts = showSeeds ? [...state.forumRemotePosts, ...SEED_FORUM_POSTS] : [...state.forumRemotePosts];
   if (state.currentTab === 'forum') {
     renderForumBoards();
     renderForumFeed();

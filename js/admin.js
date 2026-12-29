@@ -369,8 +369,8 @@ function renderAdminOverview() {
       <div class="theme-surface rounded-2xl p-5 space-y-3">
         <h3 class="font-serif-tc font-bold text-base" style="color: var(--secondary);">快速維護操作</h3>
         <div class="flex flex-wrap gap-2">
-          <button type="button" onclick="setAdminSubTab('moderation')" class="px-3.5 py-2 rounded-xl text-xs font-bold btn-primary">編輯公告／暫停開關</button>
-          <button type="button" onclick="setAdminSubTab('works')" class="px-3.5 py-2 rounded-xl text-xs font-bold theme-soft">管理應援作品</button>
+          <a href="./admin.html" class="px-3.5 py-2 rounded-xl text-xs font-bold btn-primary inline-flex items-center gap-1">前往獨立後台（編輯／留言審核／診斷）</a>
+          <button type="button" onclick="setAdminSubTab('moderation')" class="px-3.5 py-2 rounded-xl text-xs font-bold theme-soft">編輯公告／暫停開關</button>
           <button type="button" onclick="exportSiteBackup()" class="px-3.5 py-2 rounded-xl text-xs font-bold theme-soft">下載完整 JSON 備份</button>
         </div>
       </div>
@@ -511,10 +511,14 @@ function fillAdminConfigForm() {
   const txt = document.getElementById('ac-announcement-text');
   const venue = document.getElementById('ac-venue');
   const paused = document.getElementById('ac-uploads-paused');
+  const sw = document.getElementById('ac-show-seed-works');
+  const sp = document.getElementById('ac-show-seed-posts');
   if (en) en.checked = Boolean(cfg.announcementEnabled);
   if (txt && document.activeElement !== txt) txt.value = String(cfg.announcement || '');
   if (venue && document.activeElement !== venue) venue.value = String(cfg.venue || '高雄國家體育場（世運主場館）');
   if (paused) paused.checked = Boolean(cfg.uploadsPaused);
+  if (sw) sw.checked = cfg.showSeedWorks !== false;
+  if (sp) sp.checked = cfg.showSeedPosts !== false;
 }
 
 // =========================================================================
@@ -591,7 +595,9 @@ export async function saveAdminSiteConfig(e) {
     announcementEnabled: Boolean(document.getElementById('ac-announcement-enabled')?.checked),
     announcement: (document.getElementById('ac-announcement-text')?.value || '').trim(),
     venue: (document.getElementById('ac-venue')?.value || '').trim() || '高雄國家體育場（世運主場館）',
-    uploadsPaused: Boolean(document.getElementById('ac-uploads-paused')?.checked)
+    uploadsPaused: Boolean(document.getElementById('ac-uploads-paused')?.checked),
+    showSeedWorks: document.getElementById('ac-show-seed-works') ? Boolean(document.getElementById('ac-show-seed-works').checked) : (state.siteConfig?.showSeedWorks !== false),
+    showSeedPosts: document.getElementById('ac-show-seed-posts') ? Boolean(document.getElementById('ac-show-seed-posts').checked) : (state.siteConfig?.showSeedPosts !== false)
   };
   const btn = document.getElementById('ac-save-btn');
   if (btn) {
@@ -607,6 +613,8 @@ export async function saveAdminSiteConfig(e) {
     state.siteConfig = nextCfg;
     setLS(LS_KEYS.dismissedNotice, '');
     applySiteConfigUI();
+    mergeAndRender();
+    refreshForumAll();
     renderAdminOverview();
     showToast('已更新全站公告與維護設定！', 'success');
   } catch (err) {

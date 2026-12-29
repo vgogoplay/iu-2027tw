@@ -591,6 +591,9 @@
           <p class="text-xs" style="color: var(--text-muted);">目前登入：<span id="admin-identity-label" class="font-mono-code font-semibold">--</span></p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+          <a href="./admin.html" class="px-3.5 py-2 rounded-xl text-xs font-bold btn-primary inline-flex items-center gap-1.5">
+            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>開啟獨立後台 (編輯／留言管理)
+          </a>
           <button type="button" onclick="refreshAdminData()" class="px-3.5 py-2 rounded-xl text-xs font-bold theme-soft inline-flex items-center gap-1.5 hover:opacity-85">
             <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>重新整理
           </button>
@@ -661,6 +664,16 @@
             <div>
               <label class="block text-xs font-bold mb-1.5">活動場館顯示文字</label>
               <input id="ac-venue" type="text" maxlength="80" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <label class="flex items-center justify-between gap-2 p-3 rounded-xl theme-soft cursor-pointer text-xs font-semibold">
+                <span>顯示示範作品 (4件)</span>
+                <input id="ac-show-seed-works" type="checkbox" checked class="w-4 h-4 accent-[#128050]" />
+              </label>
+              <label class="flex items-center justify-between gap-2 p-3 rounded-xl theme-soft cursor-pointer text-xs font-semibold">
+                <span>顯示示範文章 (7篇)</span>
+                <input id="ac-show-seed-posts" type="checkbox" checked class="w-4 h-4 accent-[#128050]" />
+              </label>
             </div>
             <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-red-50 border border-red-200">
               <div>
@@ -935,6 +948,7 @@
       </form>
       <p class="text-[11px] leading-relaxed" style="color: var(--text-muted);">
         密碼直接由 Firebase Authentication 驗證，本站程式碼與 GitHub <strong>不會</strong>儲存任何密碼或私鑰。
+        <a href="./admin.html" class="block mt-1.5 font-bold underline underline-offset-2" style="color: var(--primary);">前往獨立站長後台頁面 (admin.html) →</a>
       </p>
     </div>
   </div>
