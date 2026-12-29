@@ -8,7 +8,7 @@
   const { state, LS_KEYS, IS_LOCAL_MODE, getLS, showToast, refreshIcons, applySiteConfigUI, openConfirmModal, closeConfirmModal, clearAllLocalTestData } = _mods.state;
   const { initFirebase } = _mods.firebase;
   const { renderCategoryPills, mergeAndRender, closeDetailModal, closeQrLightbox, closeQueueDrawer, closeUserEditWorkModal } = _mods.gallery;
-  const { initUploadDropzone, updateLivePreview } = _mods.upload;
+  const { initUploadDropzone, toggleUploadCategoryFields } = _mods.upload;
   const { refreshForumAll, renderForumBoards, renderForumFeed, openPostModal, closePostModal, closeComposeModal } = _mods.forum;
   const { closeReportModal, closeSiteFeedbackModal } = _mods.report;
   const { loadMemberSession, refreshMemberSessionFromStore, syncMemberUI, closeMemberAuthModal, closeMemberCenterModal } = _mods.member;
@@ -51,7 +51,7 @@ function switchTab(tab) {
   if (next === 'upload') {
     syncMemberUI();
     initUploadDropzone();
-    updateLivePreview();
+    toggleUploadCategoryFields();
     applySiteConfigUI();
   }
   if (next === 'forum') {

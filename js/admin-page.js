@@ -754,7 +754,7 @@ function openEditWorkModal(id) {
   const extras = settings.filter((s) => !PRESET_SETTINGS.includes(s));
   document.getElementById('ew-extra-settings').value = extras.join(', ');
 
-  toggleEditWorkShareMode();
+  toggleAdminEditCategoryFields();
   checkNicknameInput('ew-creator', 'ew-creator-hint');
   document.getElementById('edit-work-modal')?.classList.remove('hidden');
   refreshIcons();
@@ -762,6 +762,22 @@ function openEditWorkModal(id) {
 
 function closeEditWorkModal() {
   document.getElementById('edit-work-modal')?.classList.add('hidden');
+}
+
+function toggleAdminEditCategoryFields() {
+  const category = document.getElementById('ew-category')?.value || '票夾';
+  const isTicket = category === '票夾';
+  document.getElementById('ew-share-section')?.classList.toggle('hidden', !isTicket);
+  document.getElementById('ew-print-settings-section')?.classList.toggle('hidden', !isTicket);
+  const hint = document.getElementById('ew-category-hint');
+  if (hint) {
+    hint.textContent = isTicket
+      ? '目前為「票夾」：可編輯分享方式與建議列印設定。'
+      : `目前為「${category}」：不用填寫分享方式與建議列印設定（儲存後會清除原本的 ibon 與列印設定）。`;
+  }
+  if (isTicket) {
+    toggleEditWorkShareMode();
+  }
 }
 
 function toggleEditWorkShareMode() {
@@ -785,27 +801,29 @@ async function submitEditWork(e) {
     }
   }
 
-  const shareMode = document.getElementById('ew-share-mode').value;
+  const category = document.getElementById('ew-category').value;
+  const isTicket = category === '票夾';
+  const shareMode = isTicket ? document.getElementById('ew-share-mode').value : 'download';
   const checked = [...document.querySelectorAll('.ew-setting-cb:checked')].map((el) => el.value);
   const extras = String(document.getElementById('ew-extra-settings').value || '')
     .split(/[,，]/)
     .map((s) => s.trim())
     .filter(Boolean);
-  const settings = [...new Set([...checked, ...extras])];
+  const settings = isTicket ? [...new Set([...checked, ...extras])] : [];
 
-  const expiryMode = shareMode === 'ibon' ? document.getElementById('ew-expiry-mode').value : 'unlimited';
+  const expiryMode = (isTicket && shareMode === 'ibon') ? document.getElementById('ew-expiry-mode').value : 'unlimited';
   const patch = {
     title: document.getElementById('ew-title').value.trim(),
     creator: document.getElementById('ew-creator').value.trim(),
     handle: document.getElementById('ew-handle').value.trim(),
-    category: document.getElementById('ew-category').value,
+    category,
     session: document.getElementById('ew-session').value.trim(),
     version: document.getElementById('ew-version').value.trim(),
     shareMode,
-    ibonCode: shareMode === 'ibon' ? document.getElementById('ew-ibon-code').value.trim().toUpperCase() : '',
-    fileName: document.getElementById('ew-filename').value.trim(),
+    ibonCode: (isTicket && shareMode === 'ibon') ? document.getElementById('ew-ibon-code').value.trim().toUpperCase() : '',
+    fileName: isTicket ? document.getElementById('ew-filename').value.trim() : '',
     expiryMode,
-    expiryDate: shareMode === 'ibon' && expiryMode === 'date' ? document.getElementById('ew-expiry-date').value : '',
+    expiryDate: (isTicket && shareMode === 'ibon' && expiryMode === 'date') ? document.getElementById('ew-expiry-date').value : '',
     settings,
     promoUrl: safeHttpUrl(document.getElementById('ew-promo-url')?.value || ''),
     notes: document.getElementById('ew-notes').value.trim(),
@@ -1873,6 +1891,7 @@ window.initDefaultSiteConfig = initDefaultSiteConfig;
 window.renderWorksPanel = renderWorksPanel;
 window.openEditWorkModal = openEditWorkModal;
 window.closeEditWorkModal = closeEditWorkModal;
+window.toggleAdminEditCategoryFields = toggleAdminEditCategoryFields;
 window.toggleEditWorkShareMode = toggleEditWorkShareMode;
 window.submitEditWork = submitEditWork;
 window.toggleWorkPin = toggleWorkPin;
@@ -1983,5 +2002,5 @@ initFirebase({
   }
 });
 
-  _mods.adminPage = { handleGateLogin, copyWrongUid, enterLocalPreview, confirmResetLocalData, signOutOrExitPreview, refreshAllData, switchAdminPanel, initDefaultSiteConfig, renderWorksPanel, openEditWorkModal, closeEditWorkModal, toggleEditWorkShareMode, submitEditWork, toggleWorkPin, toggleWorkExpired, confirmDeleteWorkAdmin, renderPostsPanel, openEditPostModal, closeEditPostModal, submitEditPost, togglePostPin, confirmDeletePostAdmin, setCommentsSource, renderCommentsPanel, confirmDeleteComment, renderMembersPanel, copyMemberId, copyMemberBackupCode, previewMemberActivity, openEditMemberModal, closeEditMemberModal, submitEditMemberName, confirmResetMemberCode, closeResetCodeModal, copyResetMemberCode, downloadResetMemberCodeTxt, confirmDeleteMember, renderReportsPanel, updateReportStatus, markExpiredAndResolve, deleteTargetAndResolve, confirmDeleteReport, updateSettingsPreview, saveSettingsForm, previewWork, previewPost, closePreviewModal, inspectReportTarget, exportFullBackup };
+  _mods.adminPage = { handleGateLogin, copyWrongUid, enterLocalPreview, confirmResetLocalData, signOutOrExitPreview, refreshAllData, switchAdminPanel, initDefaultSiteConfig, renderWorksPanel, openEditWorkModal, closeEditWorkModal, toggleAdminEditCategoryFields, toggleEditWorkShareMode, submitEditWork, toggleWorkPin, toggleWorkExpired, confirmDeleteWorkAdmin, renderPostsPanel, openEditPostModal, closeEditPostModal, submitEditPost, togglePostPin, confirmDeletePostAdmin, setCommentsSource, renderCommentsPanel, confirmDeleteComment, renderMembersPanel, copyMemberId, copyMemberBackupCode, previewMemberActivity, openEditMemberModal, closeEditMemberModal, submitEditMemberName, confirmResetMemberCode, closeResetCodeModal, copyResetMemberCode, downloadResetMemberCodeTxt, confirmDeleteMember, renderReportsPanel, updateReportStatus, markExpiredAndResolve, deleteTargetAndResolve, confirmDeleteReport, updateSettingsPreview, saveSettingsForm, previewWork, previewPost, closePreviewModal, inspectReportTarget, exportFullBackup };
 })();

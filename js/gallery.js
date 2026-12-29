@@ -226,6 +226,7 @@ function buildCardHTML(item, isPreview = false) {
           : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-600 text-white shadow-sm">期限至 ${escapeHtml(item.expiryDate || '限時')}</span>`)
       : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-800/80 text-white shadow-sm">原圖下載</span>`;
 
+  const isTicketCard = (item.category || '票夾') === '票夾';
   const codeBlock = item.shareMode === 'ibon' && item.ibonCode
     ? `<div class="rounded-xl p-2.5 flex items-center justify-between gap-2 border" style="background-color: ${expired ? '#F3F4F6' : 'var(--ibon-soft)'}; border-color: ${expired ? '#D1D5DB' : 'rgba(18,128,80,0.2)'};">
          <div class="min-w-0">
@@ -237,7 +238,7 @@ function buildCardHTML(item, isPreview = false) {
          </button>
        </div>`
     : `<div class="rounded-xl p-2.5 flex items-center justify-between gap-2 theme-soft">
-         <span class="text-xs font-semibold" style="color: var(--text-muted);">${item.shareMode === 'ibon' ? '未填寫取件編號' : '原圖下載自印'}</span>
+         <span class="text-xs font-semibold" style="color: var(--text-muted);">${isTicketCard ? (item.shareMode === 'ibon' ? '未填寫取件編號' : '原圖下載自印') : (item.imageUrl ? '原圖下載' : escapeHtml(item.category || '應援作品'))}</span>
          <span class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white border" style="border-color: var(--border-subtle); color: var(--secondary);">查看詳情</span>
        </div>`;
 
@@ -264,12 +265,13 @@ function buildCardHTML(item, isPreview = false) {
             <span class="font-medium truncate">${escapeHtml(item.creator || '匿名 UAENA')}</span>
             ${item.handle ? `<span class="opacity-70 truncate">${escapeHtml(item.handle)}</span>` : ''}
           </div>
-          <p class="text-xs line-clamp-2 leading-relaxed pt-0.5" style="color: var(--text-muted);">${escapeHtml(item.notes || '點擊查看完整列印設定與說明')}</p>
+          <p class="text-xs line-clamp-2 leading-relaxed pt-0.5" style="color: var(--text-muted);">${escapeHtml(item.notes || (isTicketCard ? '點擊查看完整列印設定與說明' : '點擊查看作品詳情'))}</p>
         </div>
 
-        <div class="flex flex-wrap gap-1.5">
-          ${(item.settings || []).slice(0, 4).map((s) => `<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold" style="background-color: var(--bg-soft); color: var(--secondary);">${escapeHtml(s)}</span>`).join('')}
-        </div>
+        ${(item.settings || []).length ? `
+          <div class="flex flex-wrap gap-1.5">
+            ${(item.settings || []).slice(0, 4).map((s) => `<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold" style="background-color: var(--bg-soft); color: var(--secondary);">${escapeHtml(s)}</span>`).join('')}
+          </div>` : ''}
 
         ${promoHref ? `
           <a href="${escapeHtml(promoHref)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1.5 text-[11px] font-bold hover:underline w-fit" style="color: var(--primary);">
@@ -547,15 +549,22 @@ function openDetailModal(id) {
             </button>
           </div>` : ''}
 
-        <div class="rounded-2xl p-4 bg-amber-50 border border-amber-200 space-y-2">
-          <div class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
-            <i data-lucide="alert-circle" class="w-4 h-4"></i>重要！建議列印設定
-          </div>
-          <div class="flex flex-wrap gap-1.5">
-            ${(item.settings || []).map((s) => `<span class="px-2.5 py-1 rounded-lg bg-white border border-amber-200 text-xs font-bold text-amber-900">${escapeHtml(s)}</span>`).join('')}
-          </div>
-          <p class="text-xs leading-relaxed text-amber-950/85 whitespace-pre-line pt-1">${escapeHtml(item.notes || '')}</p>
-        </div>
+        ${(item.settings || []).length ? `
+          <div class="rounded-2xl p-4 bg-amber-50 border border-amber-200 space-y-2">
+            <div class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+              <i data-lucide="alert-circle" class="w-4 h-4"></i>重要！建議列印設定
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              ${(item.settings || []).map((s) => `<span class="px-2.5 py-1 rounded-lg bg-white border border-amber-200 text-xs font-bold text-amber-900">${escapeHtml(s)}</span>`).join('')}
+            </div>
+            ${item.notes ? `<p class="text-xs leading-relaxed text-amber-950/85 whitespace-pre-line pt-1">${escapeHtml(item.notes)}</p>` : ''}
+          </div>` : (item.notes ? `
+          <div class="rounded-2xl p-4 theme-soft space-y-1.5">
+            <div class="text-xs font-bold flex items-center gap-1.5" style="color: var(--secondary);">
+              <i data-lucide="file-text" class="w-4 h-4" style="color: var(--primary);"></i>作品說明／提醒
+            </div>
+            <p class="text-xs leading-relaxed whitespace-pre-line" style="color: var(--text-main);">${escapeHtml(item.notes)}</p>
+          </div>` : '')}
 
         ${promoHref ? `
           <a href="${escapeHtml(promoHref)}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between gap-2 p-3 rounded-2xl border hover:opacity-90 transition" style="background-color: var(--primary-soft); border-color: rgba(147,91,144,0.28); color: var(--primary);">
@@ -963,8 +972,7 @@ function openUserEditWorkModal(id) {
   const fi2 = document.getElementById('uew-qr-input');
   if (fi2) fi2.value = '';
 
-  toggleUserEditShareMode();
-  toggleUserEditExpiryMode();
+  toggleUserEditCategoryFields();
   checkNicknameInput('uew-creator', 'uew-creator-hint');
   document.getElementById('user-edit-work-modal')?.classList.remove('hidden');
   refreshIcons();
@@ -972,6 +980,23 @@ function openUserEditWorkModal(id) {
 
 function closeUserEditWorkModal() {
   document.getElementById('user-edit-work-modal')?.classList.add('hidden');
+}
+
+function toggleUserEditCategoryFields() {
+  const category = document.getElementById('uew-category')?.value || '票夾';
+  const isTicket = category === '票夾';
+  document.getElementById('uew-share-section')?.classList.toggle('hidden', !isTicket);
+  document.getElementById('uew-print-settings-section')?.classList.toggle('hidden', !isTicket);
+  const hint = document.getElementById('uew-category-hint');
+  if (hint) {
+    hint.textContent = isTicket
+      ? '目前為「票夾」：可選填分享方式與建議列印設定。'
+      : `目前為「${category}」：不用填寫分享方式與建議列印設定。`;
+  }
+  if (isTicket) {
+    toggleUserEditShareMode();
+    toggleUserEditExpiryMode();
+  }
 }
 
 function toggleUserEditShareMode() {
@@ -1050,21 +1075,23 @@ async function submitUserEditWork(e) {
   if (btn) { btn.disabled = true; btn.textContent = '儲存中...'; }
 
   try {
-    const shareMode = document.getElementById('uew-share-mode').value || 'ibon';
-    const expiryMode = shareMode === 'ibon' ? (document.getElementById('uew-expiry-mode').value || 'unlimited') : 'unlimited';
+    const category = document.getElementById('uew-category')?.value || '票夾';
+    const isTicket = category === '票夾';
+    const shareMode = isTicket ? (document.getElementById('uew-share-mode').value || 'ibon') : 'download';
+    const expiryMode = (isTicket && shareMode === 'ibon') ? (document.getElementById('uew-expiry-mode').value || 'unlimited') : 'unlimited';
     const checked = [...document.querySelectorAll('.uew-setting-cb:checked')].map((el) => el.value);
     const extras = String(document.getElementById('uew-extra-settings')?.value || '')
       .split(/[,，]/)
       .map((s) => s.trim())
       .filter(Boolean);
-    const settings = [...new Set([...checked, ...extras])];
+    const settings = isTicket ? [...new Set([...checked, ...extras])] : [];
 
     let nextImageUrl = orig.imageUrl || '';
     if (uewImageData) nextImageUrl = await uploadImageIfEnabled(uewImageData, 'works', 'work');
     else if (uewImageCleared) nextImageUrl = '';
 
     let nextQrUrl = orig.qrUrl || '';
-    if (shareMode !== 'ibon') {
+    if (!isTicket || shareMode !== 'ibon') {
       nextQrUrl = '';
     } else if (uewQrData) {
       nextQrUrl = await uploadImageIfEnabled(uewQrData, 'qrcodes', 'qr');
@@ -1076,15 +1103,15 @@ async function submitUserEditWork(e) {
       title: (document.getElementById('uew-title')?.value || '').trim(),
       creator: (document.getElementById('uew-creator')?.value || '').trim(),
       handle: (document.getElementById('uew-handle')?.value || '').trim(),
-      category: document.getElementById('uew-category')?.value || '票夾',
+      category,
       session: document.getElementById('uew-session')?.value || '全場通用',
       version: (document.getElementById('uew-version')?.value || '').trim(),
       promoUrl: safeHttpUrl(document.getElementById('uew-promo-url')?.value || ''),
       shareMode,
-      ibonCode: shareMode === 'ibon' ? (document.getElementById('uew-ibon-code')?.value || '').trim().toUpperCase() : '',
-      fileName: (document.getElementById('uew-filename')?.value || '').trim(),
+      ibonCode: (isTicket && shareMode === 'ibon') ? (document.getElementById('uew-ibon-code')?.value || '').trim().toUpperCase() : '',
+      fileName: isTicket ? (document.getElementById('uew-filename')?.value || '').trim() : '',
       expiryMode,
-      expiryDate: shareMode === 'ibon' && expiryMode === 'date' ? (document.getElementById('uew-expiry-date')?.value || '') : '',
+      expiryDate: (isTicket && shareMode === 'ibon' && expiryMode === 'date') ? (document.getElementById('uew-expiry-date')?.value || '') : '',
       settings,
       notes: (document.getElementById('uew-notes')?.value || '').trim(),
       imageUrl: nextImageUrl,
@@ -1137,6 +1164,7 @@ async function submitUserEditWork(e) {
 window.confirmDeleteWork = confirmDeleteWork;
 window.openUserEditWorkModal = openUserEditWorkModal;
 window.closeUserEditWorkModal = closeUserEditWorkModal;
+window.toggleUserEditCategoryFields = toggleUserEditCategoryFields;
 window.toggleUserEditShareMode = toggleUserEditShareMode;
 window.toggleUserEditExpiryMode = toggleUserEditExpiryMode;
 window.handleUserEditImage = handleUserEditImage;

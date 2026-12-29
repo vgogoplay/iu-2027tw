@@ -257,7 +257,7 @@
     <section id="tab-upload" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
       <div class="mb-6">
         <h2 class="font-serif-tc text-2xl sm:text-3xl font-bold" style="color: var(--secondary);">上傳我的應援作品</h2>
-        <p class="text-sm mt-1" style="color: var(--text-muted);">所有欄位皆為選填，可自由填寫應援圖片與 ibon 列印資訊，右側可即時預覽作品卡片在應援牆上的樣子。</p>
+        <p class="text-sm mt-1" style="color: var(--text-muted);">請先選擇應援分類；只有「票夾」需選填分享方式與建議列印設定，其他分類免填。右側可即時預覽卡片。</p>
       </div>
 
       <div id="upload-paused-notice" class="hidden mb-6 rounded-2xl bg-red-50 border border-red-200 p-4 text-sm text-red-800 flex items-center gap-2.5">
@@ -279,6 +279,20 @@
 
       <div id="upload-form-grid" class="grid lg:grid-cols-12 gap-8 items-start">
         <form id="upload-form" onsubmit="handleUploadSubmit(event)" class="lg:col-span-7 theme-surface rounded-3xl p-5 sm:p-7 space-y-6">
+          <div class="p-4 rounded-2xl theme-soft space-y-2">
+            <label for="f-category" class="block text-sm font-bold" style="color: var(--secondary);">應援分類</label>
+            <select id="f-category" onchange="toggleUploadCategoryFields()" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-semibold border outline-none bg-white" style="border-color: var(--border-subtle);">
+              <option value="票夾">票夾</option>
+              <option value="小卡">小卡</option>
+              <option value="手幅">手幅</option>
+              <option value="貼紙">貼紙</option>
+              <option value="明信片">明信片</option>
+              <option value="透卡/杯套">透卡/杯套</option>
+              <option value="其他">其他</option>
+            </select>
+            <p id="f-category-hint" class="text-[11px] leading-relaxed" style="color: var(--text-muted);">目前為「票夾」：可選填下方分享方式（ibon 取件編號／期限／QR Code）與建議列印設定。</p>
+          </div>
+
           <div>
             <label class="block text-sm font-bold mb-2">作品主視覺圖片 <span class="font-normal text-xs" style="color: var(--text-muted);">（選填）</span></label>
             <div id="dropzone-main" onclick="document.getElementById('main-image-input').click()" class="relative border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition hover:opacity-90" style="border-color: var(--primary); background-color: var(--primary-soft);">
@@ -313,19 +327,7 @@
             </div>
           </div>
 
-          <div class="grid sm:grid-cols-3 gap-4">
-            <div>
-              <label class="block text-sm font-bold mb-1.5">應援分類</label>
-              <select id="f-category" onchange="updateLivePreview()" class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
-                <option value="票夾">票夾</option>
-                <option value="小卡">小卡</option>
-                <option value="手幅">手幅</option>
-                <option value="貼紙">貼紙</option>
-                <option value="明信片">明信片</option>
-                <option value="透卡/杯套">透卡/杯套</option>
-                <option value="其他">其他</option>
-              </select>
-            </div>
+          <div class="grid sm:grid-cols-2 gap-4">
             <div>
               <label class="block text-sm font-bold mb-1.5">適用場次</label>
               <select id="f-session" onchange="updateLivePreview()" class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
@@ -344,7 +346,7 @@
             </div>
           </div>
 
-          <div class="p-4 rounded-2xl theme-soft space-y-4">
+          <div id="upload-share-section" class="p-4 rounded-2xl theme-soft space-y-4">
             <label class="block text-sm font-bold">分享方式</label>
             <div class="grid sm:grid-cols-2 gap-2.5">
               <label class="flex items-center gap-2.5 p-3 rounded-xl bg-white border cursor-pointer" style="border-color: var(--border-subtle);">
@@ -392,7 +394,7 @@
             </div>
           </div>
 
-          <div>
+          <div id="upload-print-settings-section">
             <label class="block text-sm font-bold mb-2">建議列印設定（可複選）</label>
             <div class="space-y-2.5 text-xs">
               <div class="flex flex-wrap items-center gap-2">
@@ -837,6 +839,13 @@
       </div>
       <form id="user-edit-work-form" onsubmit="submitUserEditWork(event)" class="admin-modal-scroll flex-1 overflow-y-auto p-5 space-y-4">
         <input id="uew-id" type="hidden" />
+        <div class="p-3.5 rounded-2xl theme-soft space-y-1.5">
+          <label for="uew-category" class="block text-xs font-bold" style="color: var(--secondary);">應援分類</label>
+          <select id="uew-category" onchange="toggleUserEditCategoryFields()" class="w-full px-3 py-2 rounded-xl text-sm font-semibold border outline-none bg-white" style="border-color: var(--border-subtle);">
+            <option value="票夾">票夾</option><option value="小卡">小卡</option><option value="手幅">手幅</option><option value="貼紙">貼紙</option><option value="明信片">明信片</option><option value="透卡/杯套">透卡/杯套</option><option value="其他">其他</option>
+          </select>
+          <p id="uew-category-hint" class="text-[11px]" style="color: var(--text-muted);">目前為「票夾」：可選填分享方式與建議列印設定。</p>
+        </div>
         <div class="space-y-2">
           <div class="flex items-center justify-between">
             <label class="text-xs font-bold">作品主視覺圖片（選填）</label>
@@ -866,12 +875,6 @@
             <input id="uew-handle" type="text" maxlength="40" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
           </div>
           <div>
-            <label class="block text-xs font-bold mb-1">應援分類</label>
-            <select id="uew-category" class="w-full px-3 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
-              <option value="票夾">票夾</option><option value="小卡">小卡</option><option value="手幅">手幅</option><option value="貼紙">貼紙</option><option value="明信片">明信片</option><option value="透卡/杯套">透卡/杯套</option><option value="其他">其他</option>
-            </select>
-          </div>
-          <div>
             <label class="block text-xs font-bold mb-1">適用場次</label>
             <select id="uew-session" class="w-full px-3 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
               <option value="全場通用">高雄＋台北 全場通用</option><option value="高雄雙日通用">高雄雙日通用（2/13–2/14）</option><option value="高雄場 2/13">高雄場 2/13 (六)</option><option value="高雄場 2/14">高雄場 2/14 (日)</option><option value="台北雙日通用">台北雙日通用（4/17–4/18）</option><option value="台北場 4/17">台北場 4/17 (六)</option><option value="台北場 4/18">台北場 4/18 (日)</option>
@@ -881,16 +884,17 @@
             <label class="block text-xs font-bold mb-1">版本標籤（選填）</label>
             <input id="uew-version" type="text" maxlength="30" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
           </div>
+        </div>
+
+        <div id="uew-share-section" class="p-3.5 rounded-2xl theme-soft space-y-3">
           <div>
             <label class="block text-xs font-bold mb-1">分享方式</label>
-            <select id="uew-share-mode" onchange="toggleUserEditShareMode()" class="w-full px-3 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
+            <select id="uew-share-mode" onchange="toggleUserEditShareMode()" class="w-full px-3 py-2 rounded-xl text-sm border outline-none bg-white" style="border-color: var(--border-subtle);">
               <option value="ibon">提供 7-11 ibon 取件編號</option>
               <option value="download">僅提供原圖下載自印</option>
             </select>
           </div>
-        </div>
-
-        <div id="uew-ibon-box" class="p-3.5 rounded-2xl theme-soft space-y-3">
+          <div id="uew-ibon-box" class="space-y-3 pt-1">
           <div class="grid sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-bold mb-1">ibon 取件編號（選填）</label>
@@ -920,9 +924,10 @@
             <button id="uew-qr-clear-btn" type="button" onclick="clearUserEditImage('qr')" class="hidden px-2.5 py-1 rounded-lg bg-red-50 text-red-700 text-xs font-semibold border border-red-200">移除 QR</button>
             <span id="uew-qr-status" class="text-[11px]" style="color: var(--text-muted);">尚未上傳</span>
           </div>
+          </div>
         </div>
 
-        <div>
+        <div id="uew-print-settings-section">
           <label class="block text-xs font-bold mb-1.5">建議列印設定</label>
           <div class="flex flex-wrap gap-2 text-xs">
             <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border cursor-pointer"><input type="checkbox" class="uew-setting-cb accent-[#128050]" value="彩色" />彩色</label>

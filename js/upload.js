@@ -85,6 +85,30 @@ function initUploadDropzone() {
   });
 }
 
+function isTicketHolderCategory(category) {
+  return String(category || '票夾') === '票夾';
+}
+
+function toggleUploadCategoryFields() {
+  const category = document.getElementById('f-category')?.value || '票夾';
+  const isTicket = isTicketHolderCategory(category);
+  document.getElementById('upload-share-section')?.classList.toggle('hidden', !isTicket);
+  document.getElementById('upload-print-settings-section')?.classList.toggle('hidden', !isTicket);
+  const hint = document.getElementById('f-category-hint');
+  if (hint) {
+    hint.textContent = isTicket
+      ? '目前為「票夾」：可選填下方分享方式（ibon 取件編號／期限／QR Code）與建議列印設定。'
+      : `目前為「${category}」：不用填寫分享方式與建議列印設定，直接上傳圖片與填寫說明即可。`;
+  }
+  if (isTicket) {
+    const shareMode = document.querySelector('input[name="shareMode"]:checked')?.value || 'ibon';
+    document.getElementById('ibon-fields-wrap')?.classList.toggle('hidden', shareMode !== 'ibon');
+    const expiryMode = document.querySelector('input[name="expiryMode"]:checked')?.value || 'unlimited';
+    document.getElementById('f-expiry-date')?.classList.toggle('hidden', expiryMode !== 'date');
+  }
+  updateLivePreview();
+}
+
 function toggleShareMode() {
   const mode = document.querySelector('input[name="shareMode"]:checked')?.value || 'ibon';
   document.getElementById('ibon-fields-wrap')?.classList.toggle('hidden', mode !== 'ibon');
@@ -101,21 +125,23 @@ function updateLivePreview() {
   const container = document.getElementById('live-preview-container');
   if (!container) return;
 
-  const shareMode = document.querySelector('input[name="shareMode"]:checked')?.value || 'ibon';
-  const expiryMode = document.querySelector('input[name="expiryMode"]:checked')?.value || 'unlimited';
+  const category = document.getElementById('f-category')?.value || '票夾';
+  const isTicket = isTicketHolderCategory(category);
+  const shareMode = isTicket ? (document.querySelector('input[name="shareMode"]:checked')?.value || 'ibon') : 'download';
+  const expiryMode = (isTicket && shareMode === 'ibon') ? (document.querySelector('input[name="expiryMode"]:checked')?.value || 'unlimited') : 'unlimited';
   const mockItem = {
     id: 'preview',
     title: document.getElementById('f-title')?.value || '未命名應援作品',
     creator: document.getElementById('f-creator')?.value || state.memberProfile?.name || '匿名 UAENA',
     handle: document.getElementById('f-handle')?.value || '',
-    category: document.getElementById('f-category')?.value || '票夾',
+    category,
     session: document.getElementById('f-session')?.value || '全場通用',
     version: document.getElementById('f-version')?.value || '',
     shareMode,
-    ibonCode: document.getElementById('f-ibon-code')?.value || '',
+    ibonCode: (isTicket && shareMode === 'ibon') ? (document.getElementById('f-ibon-code')?.value || '') : '',
     expiryMode,
-    expiryDate: document.getElementById('f-expiry-date')?.value || '',
-    settings: getCheckedSettings(),
+    expiryDate: (isTicket && shareMode === 'ibon' && expiryMode === 'date') ? (document.getElementById('f-expiry-date')?.value || '') : '',
+    settings: isTicket ? getCheckedSettings() : [],
     notes: document.getElementById('f-notes')?.value || '尚未填寫備註說明',
     promoUrl: safeHttpUrl(document.getElementById('f-promo-url')?.value || ''),
     imageUrl: uploadMainBase64 || EMPTY_IMAGE_PLACEHOLDER,
@@ -150,10 +176,12 @@ async function handleUploadSubmit(e) {
     return;
   }
 
-  const shareMode = document.querySelector('input[name="shareMode"]:checked')?.value || 'ibon';
-  const ibonCode = (document.getElementById('f-ibon-code')?.value || '').trim().toUpperCase();
-  const expiryMode = document.querySelector('input[name="expiryMode"]:checked')?.value || 'unlimited';
-  const expiryDate = document.getElementById('f-expiry-date')?.value || '';
+  const category = document.getElementById('f-category')?.value || '票夾';
+  const isTicket = isTicketHolderCategory(category);
+  const shareMode = isTicket ? (document.querySelector('input[name="shareMode"]:checked')?.value || 'ibon') : 'download';
+  const ibonCode = (isTicket && shareMode === 'ibon') ? (document.getElementById('f-ibon-code')?.value || '').trim().toUpperCase() : '';
+  const expiryMode = (isTicket && shareMode === 'ibon') ? (document.querySelector('input[name="expiryMode"]:checked')?.value || 'unlimited') : 'unlimited';
+  const expiryDate = (isTicket && shareMode === 'ibon' && expiryMode === 'date') ? (document.getElementById('f-expiry-date')?.value || '') : '';
 
   const btn = document.getElementById('submit-upload-btn');
   if (btn) {
@@ -165,7 +193,7 @@ async function handleUploadSubmit(e) {
     const finalImageUrl = uploadMainBase64
       ? await uploadImageIfEnabled(uploadMainBase64, 'works', 'work')
       : '';
-    const finalQrUrl = shareMode === 'ibon' && uploadQrBase64
+    const finalQrUrl = (isTicket && shareMode === 'ibon' && uploadQrBase64)
       ? await uploadImageIfEnabled(uploadQrBase64, 'qrcodes', 'qr')
       : '';
 
@@ -173,15 +201,15 @@ async function handleUploadSubmit(e) {
       title: (document.getElementById('f-title')?.value || '').trim(),
       creator: (document.getElementById('f-creator')?.value || '').trim(),
       handle: (document.getElementById('f-handle')?.value || '').trim(),
-      category: document.getElementById('f-category')?.value || '票夾',
+      category,
       session: document.getElementById('f-session')?.value || '全場通用',
       version: (document.getElementById('f-version')?.value || '').trim(),
       shareMode,
-      ibonCode: shareMode === 'ibon' ? ibonCode : '',
-      fileName: (document.getElementById('f-filename')?.value || '').trim(),
-      expiryMode: shareMode === 'ibon' ? expiryMode : 'unlimited',
-      expiryDate: shareMode === 'ibon' && expiryMode === 'date' ? expiryDate : '',
-      settings: getCheckedSettings(),
+      ibonCode,
+      fileName: isTicket ? (document.getElementById('f-filename')?.value || '').trim() : '',
+      expiryMode,
+      expiryDate,
+      settings: isTicket ? getCheckedSettings() : [],
       notes: (document.getElementById('f-notes')?.value || '').trim(),
       promoUrl: safeHttpUrl(document.getElementById('f-promo-url')?.value || ''),
       memberId: state.memberProfile?.id || '',
@@ -221,8 +249,7 @@ async function handleUploadSubmit(e) {
     uploadQrBase64 = '';
     document.getElementById('main-upload-placeholder')?.classList.remove('hidden');
     document.getElementById('main-upload-preview-wrap')?.classList.add('hidden');
-    document.getElementById('ibon-fields-wrap')?.classList.remove('hidden');
-    document.getElementById('f-expiry-date')?.classList.add('hidden');
+    toggleUploadCategoryFields();
     const qrStatus = document.getElementById('qr-upload-status');
     if (qrStatus) {
       qrStatus.textContent = '尚未上傳';
@@ -247,10 +274,11 @@ async function handleUploadSubmit(e) {
 }
 
 window.handleImageFile = handleImageFile;
+window.toggleUploadCategoryFields = toggleUploadCategoryFields;
 window.toggleShareMode = toggleShareMode;
 window.toggleExpiryMode = toggleExpiryMode;
 window.updateLivePreview = updateLivePreview;
 window.handleUploadSubmit = handleUploadSubmit;
 
-  _mods.upload = { handleImageFile, initUploadDropzone, toggleShareMode, toggleExpiryMode, updateLivePreview, handleUploadSubmit };
+  _mods.upload = { handleImageFile, initUploadDropzone, toggleUploadCategoryFields, toggleShareMode, toggleExpiryMode, updateLivePreview, handleUploadSubmit };
 })();
