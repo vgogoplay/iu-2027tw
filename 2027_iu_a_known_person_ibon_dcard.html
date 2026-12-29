@@ -1,0 +1,3259 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2027 IU〈A Known Person〉高雄場 · 應援 ibon 共享站</title>
+
+  <!-- Google Fonts: Noto Serif TC, Noto Sans TC, JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600;700;900&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    :root,
+    [data-theme="green"] {
+      --bg-paper: #FAF6F0;
+      --bg-surface: #FFFFFF;
+      --bg-soft: #F3EDE3;
+      --primary: #C35E2C;
+      --primary-hover: #A94D21;
+      --primary-soft: rgba(195, 94, 44, 0.12);
+      --secondary: #1E3526;
+      --secondary-soft: rgba(30, 53, 38, 0.08);
+      --text-main: #2D2620;
+      --text-muted: #6C5F54;
+      --border-subtle: rgba(45, 38, 32, 0.12);
+      --ibon-green: #128050;
+      --ibon-soft: rgba(18, 128, 80, 0.1);
+      --hero-grad: radial-gradient(circle at 85% 15%, rgba(195, 94, 44, 0.14), transparent 50%),
+                   radial-gradient(circle at 12% 85%, rgba(30, 53, 38, 0.12), transparent 50%);
+    }
+
+    [data-theme="white"] {
+      --bg-paper: #F6F4EF;
+      --bg-surface: #FFFFFF;
+      --bg-soft: #ECE8DF;
+      --primary: #6B5F40;
+      --primary-hover: #564C32;
+      --primary-soft: rgba(107, 95, 64, 0.12);
+      --secondary: #3E483C;
+      --secondary-soft: rgba(62, 72, 60, 0.08);
+      --text-main: #29241B;
+      --text-muted: #686051;
+      --border-subtle: rgba(41, 36, 27, 0.12);
+      --ibon-green: #128050;
+      --ibon-soft: rgba(18, 128, 80, 0.1);
+      --hero-grad: radial-gradient(circle at 85% 15%, rgba(107, 95, 64, 0.14), transparent 50%),
+                   radial-gradient(circle at 12% 85%, rgba(62, 72, 60, 0.12), transparent 50%);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-paper);
+      color: var(--text-main);
+      transition: background-color 0.35s ease, color 0.35s ease;
+      background-image:
+        radial-gradient(rgba(45, 38, 32, 0.03) 1px, transparent 0);
+      background-size: 20px 20px;
+      overflow-x: hidden;
+    }
+
+    .font-serif-tc {
+      font-family: 'Noto Serif TC', serif;
+    }
+
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+      letter-spacing: 0.04em;
+    }
+
+    .theme-surface {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      box-shadow: 0 10px 30px -12px rgba(45, 38, 32, 0.08);
+    }
+
+    .theme-soft {
+      background-color: var(--bg-soft);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .btn-primary {
+      background-color: var(--primary);
+      color: #FFFFFF;
+      transition: all 0.2s ease;
+    }
+    .btn-primary:hover {
+      background-color: var(--primary-hover);
+      transform: translateY(-1px);
+      box-shadow: 0 8px 20px -6px var(--primary-soft);
+    }
+
+    .btn-secondary {
+      background-color: var(--secondary);
+      color: #FFFFFF;
+      transition: all 0.2s ease;
+    }
+    .btn-secondary:hover {
+      opacity: 0.92;
+      transform: translateY(-1px);
+    }
+
+    .hero-bg {
+      background-image: var(--hero-grad);
+    }
+
+    .card-hover {
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, border-color 0.25s ease;
+    }
+    .card-hover:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 18px 36px -14px rgba(45, 38, 32, 0.14);
+      border-color: var(--primary);
+    }
+
+    .pill-active {
+      background-color: var(--secondary);
+      color: #FFFFFF;
+      border-color: var(--secondary);
+    }
+
+    .toast-enter {
+      animation: toastSlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes toastSlideUp {
+      from {
+        opacity: 0;
+        transform: translate(-50%, 16px) scale(0.96);
+      }
+      to {
+        opacity: 1;
+        transform: translate(-50%, 0) scale(1);
+      }
+    }
+
+    /* Hide scrollbar for horizontal filter pills on mobile */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Smooth accordion */
+    .faq-content {
+      max-height: 0;
+      overflow: hidden;
+      transition: max-height 0.3s ease;
+    }
+    .faq-item[open] .faq-content {
+      max-height: 400px;
+    }
+
+    /* Dcard-style discussion board utilities */
+    .line-clamp-2 {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .board-item-active {
+      background-color: var(--primary-soft);
+      color: var(--primary);
+      font-weight: 700;
+    }
+    .forum-tab-active {
+      color: var(--secondary);
+      border-bottom: 2.5px solid var(--primary);
+      font-weight: 700;
+    }
+    .op-badge {
+      background-color: var(--secondary);
+      color: #FFFFFF;
+    }
+    .hot-badge {
+      background-color: var(--primary-soft);
+      color: var(--primary);
+    }
+    .floor-highlight {
+      animation: floorFlash 1.5s ease;
+    }
+    @keyframes floorFlash {
+      0%, 100% { background-color: transparent; }
+      30% { background-color: var(--primary-soft); }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col pb-20 md:pb-0">
+
+  <!-- Sticky Top Navigation -->
+  <header class="sticky top-0 z-40 backdrop-blur-md border-b" style="background-color: rgba(250, 246, 240, 0.88); border-color: var(--border-subtle);" id="top-header">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
+      <!-- Brand -->
+      <button onclick="switchTab('gallery')" class="flex items-center gap-2.5 text-left group min-w-0">
+        <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white font-serif-tc font-bold text-sm shadow-sm" style="background-color: var(--primary);">
+          IU
+        </div>
+        <div class="min-w-0">
+          <div class="font-serif-tc font-bold text-sm sm:text-base truncate leading-tight" style="color: var(--secondary);">
+            〈A Known Person〉高雄場
+          </div>
+          <div class="text-[11px] truncate" style="color: var(--text-muted);">
+            應援 ibon 共享站
+          </div>
+        </div>
+      </button>
+
+      <!-- Desktop Navigation Tabs -->
+      <nav class="hidden md:flex items-center gap-1 p-1 rounded-full theme-soft">
+        <button data-nav="gallery" onclick="switchTab('gallery')" class="nav-btn px-4 py-1.5 rounded-full text-sm font-medium transition-all">
+          應援共享牆
+        </button>
+        <button data-nav="forum" onclick="switchTab('forum')" class="nav-btn px-4 py-1.5 rounded-full text-sm font-medium transition-all inline-flex items-center gap-1.5">
+          <span>討論區</span>
+          <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold text-white" style="background-color: var(--primary);">Hot</span>
+        </button>
+        <button data-nav="upload" onclick="switchTab('upload')" class="nav-btn px-4 py-1.5 rounded-full text-sm font-medium transition-all">
+          + 上傳作品
+        </button>
+        <button data-nav="guide" onclick="switchTab('guide')" class="nav-btn px-4 py-1.5 rounded-full text-sm font-medium transition-all">
+          ibon 列印教學
+        </button>
+      </nav>
+
+      <!-- Right Controls: Theme Toggle + Print Queue -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="theme-toggle-btn" onclick="toggleTheme()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium theme-surface hover:opacity-90 transition-all" title="切換應援主題色">
+          <span id="theme-dot" class="w-3 h-3 rounded-full" style="background-color: var(--primary);"></span>
+          <span id="theme-label" class="hidden sm:inline">Ver.1 Green</span>
+        </button>
+
+        <button onclick="openQueueDrawer()" class="relative flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold btn-secondary shadow-sm">
+          <i data-lucide="printer" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">列印清單</span>
+          <span id="queue-count-badge" class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold bg-white" style="color: var(--secondary);">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 w-full">
+
+    <!-- Hero Section (Visible primarily on Gallery tab, compact on others) -->
+    <section id="hero-section" class="hero-bg border-b" style="border-color: var(--border-subtle);">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 lg:py-14">
+        <div class="grid lg:grid-cols-12 gap-8 items-center">
+          <div class="lg:col-span-7 space-y-5">
+            <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold tracking-wide" style="background-color: var(--primary-soft); color: var(--primary);">
+              <span class="w-2 h-2 rounded-full animate-pulse" style="background-color: var(--primary);"></span>
+              UAENA 非營利應援共享平台
+            </div>
+
+            <div class="space-y-2">
+              <p class="font-serif-tc text-sm sm:text-base font-semibold tracking-[0.14em] uppercase" style="color: var(--text-muted);">
+                2027 IU WORLD TOUR CONCERT
+              </p>
+              <h1 class="font-serif-tc text-3xl sm:text-4xl lg:text-5xl font-black leading-tight tracking-tight" style="color: var(--secondary);">
+                〈A Known Person〉<br class="sm:hidden" />IN KAOHSIUNG
+              </h1>
+            </div>
+
+            <!-- Date & Venue Pill Card -->
+            <div class="inline-flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 rounded-2xl theme-surface text-sm">
+              <div class="flex items-center gap-2 font-medium">
+                <i data-lucide="calendar-heart" class="w-4 h-4 shrink-0" style="color: var(--primary);"></i>
+                <span>2027.02.13 (六) – 02.14 (日) 18:30</span>
+              </div>
+              <span class="hidden sm:inline opacity-30">|</span>
+              <div class="flex items-center gap-2 font-medium">
+                <i data-lucide="map-pin" class="w-4 h-4 shrink-0" style="color: var(--primary);"></i>
+                <span>高雄國家體育場（世運主場館）</span>
+              </div>
+            </div>
+
+            <!-- Hero Action Buttons -->
+            <div class="flex flex-wrap items-center gap-3 pt-1">
+              <button onclick="switchTab('upload')" class="btn-primary px-5 py-3 rounded-2xl text-sm font-semibold inline-flex items-center gap-2 shadow-sm">
+                <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+                + 上傳我的應援作品
+              </button>
+              <button onclick="scrollToWall()" class="theme-surface px-5 py-3 rounded-2xl text-sm font-semibold inline-flex items-center gap-2 hover:opacity-90 transition">
+                <i data-lucide="sparkles" class="w-4 h-4" style="color: var(--primary);"></i>
+                瀏覽應援牆
+              </button>
+              <button onclick="switchTab('guide')" class="px-4 py-3 rounded-2xl text-sm font-medium inline-flex items-center gap-1.5 underline underline-offset-4 hover:opacity-80 transition" style="color: var(--secondary);">
+                <i data-lucide="book-open" class="w-4 h-4"></i>
+                7-11 列印教學
+              </button>
+            </div>
+          </div>
+
+          <!-- Right Countdown Card -->
+          <div class="lg:col-span-5">
+            <div class="theme-surface rounded-3xl p-6 sm:p-7 relative overflow-hidden">
+              <div class="absolute -right-8 -top-8 w-28 h-28 rounded-full opacity-10" style="background-color: var(--primary);"></div>
+              <div class="flex items-center justify-between mb-4">
+                <div>
+                  <div class="text-xs font-semibold tracking-wider uppercase" style="color: var(--primary);">Countdown to Day 1</div>
+                  <h2 class="font-serif-tc text-lg font-bold mt-0.5" style="color: var(--secondary);">距離首場開演還有</h2>
+                </div>
+                <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold" style="background-color: var(--ibon-soft); color: var(--ibon-green);">
+                  UTC+8 台灣時間
+                </span>
+              </div>
+
+              <div class="grid grid-cols-4 gap-2.5 sm:gap-3 text-center">
+                <div class="theme-soft rounded-2xl py-3 px-1">
+                  <div id="cd-days" class="font-mono-code text-2xl sm:text-3xl font-extrabold" style="color: var(--secondary);">--</div>
+                  <div class="text-[11px] mt-1 font-medium" style="color: var(--text-muted);">天</div>
+                </div>
+                <div class="theme-soft rounded-2xl py-3 px-1">
+                  <div id="cd-hours" class="font-mono-code text-2xl sm:text-3xl font-extrabold" style="color: var(--secondary);">--</div>
+                  <div class="text-[11px] mt-1 font-medium" style="color: var(--text-muted);">時</div>
+                </div>
+                <div class="theme-soft rounded-2xl py-3 px-1">
+                  <div id="cd-mins" class="font-mono-code text-2xl sm:text-3xl font-extrabold" style="color: var(--secondary);">--</div>
+                  <div class="text-[11px] mt-1 font-medium" style="color: var(--text-muted);">分</div>
+                </div>
+                <div class="theme-soft rounded-2xl py-3 px-1">
+                  <div id="cd-secs" class="font-mono-code text-2xl sm:text-3xl font-extrabold" style="color: var(--primary);">--</div>
+                  <div class="text-[11px] mt-1 font-medium" style="color: var(--text-muted);">秒</div>
+                </div>
+              </div>
+
+              <div class="mt-4 pt-4 border-t flex items-center justify-between text-xs" style="border-color: var(--border-subtle); color: var(--text-muted);">
+                <span>2027-02-13 18:30 準時見面 💛</span>
+                <span id="db-status-indicator" class="inline-flex items-center gap-1.5 font-medium">
+                  <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                  連線中...
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 1: Gallery Wall -->
+    <section id="tab-gallery" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+      <!-- Filter & Search Panel -->
+      <div id="wall-anchor" class="theme-surface rounded-2xl p-4 sm:p-5 mb-7 space-y-4">
+        <div class="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+          <!-- Search input -->
+          <div class="relative flex-1 max-w-xl">
+            <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
+            <input
+              id="search-input"
+              type="text"
+              placeholder="搜尋作品名稱、創作者、ibon 取件編號或標籤..."
+              class="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm outline-none transition border focus:ring-2"
+              style="background-color: var(--bg-paper); border-color: var(--border-subtle); color: var(--text-main);"
+              oninput="applyFilters()"
+            />
+          </div>
+
+          <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
+            <!-- Session/Expiry filter -->
+            <select
+              id="session-filter"
+              onchange="applyFilters()"
+              class="flex-1 sm:flex-none px-3.5 py-2.5 rounded-xl text-sm border outline-none cursor-pointer"
+              style="background-color: var(--bg-paper); border-color: var(--border-subtle); color: var(--text-main);"
+            >
+              <option value="全部">場次／期限：全部</option>
+              <option value="ibon 無期限">ibon 無期限</option>
+              <option value="高雄場">高雄場</option>
+              <option value="台北場">台北場</option>
+              <option value="限時列印">限時列印</option>
+            </select>
+
+            <!-- Sort select -->
+            <select
+              id="sort-select"
+              onchange="applyFilters()"
+              class="flex-1 sm:flex-none px-3.5 py-2.5 rounded-xl text-sm border outline-none cursor-pointer"
+              style="background-color: var(--bg-paper); border-color: var(--border-subtle); color: var(--text-main);"
+            >
+              <option value="newest">排序：最新上傳</option>
+              <option value="likes">排序：最多愛心</option>
+              <option value="copies">排序：最多複製列印</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Category Capsule Filters -->
+        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5" id="category-pills">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <!-- Result Meta -->
+      <div class="flex items-center justify-between mb-4 px-1">
+        <p class="text-sm" style="color: var(--text-muted);">
+          共找到 <strong id="result-count" class="font-bold" style="color: var(--secondary);">0</strong> 件應援作品
+        </p>
+        <button onclick="resetFilters()" class="text-xs font-medium hover:underline" style="color: var(--primary);">
+          重設篩選條件
+        </button>
+      </div>
+
+      <!-- Card Grid (Mobile 1, Tablet 2, Desktop 3) -->
+      <div id="gallery-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <!-- Populated by JS -->
+      </div>
+
+      <!-- Empty State -->
+      <div id="gallery-empty" class="hidden theme-surface rounded-3xl p-12 text-center my-8">
+        <div class="w-14 h-14 rounded-2xl mx-auto mb-4 flex items-center justify-center" style="background-color: var(--primary-soft); color: var(--primary);">
+          <i data-lucide="search-x" class="w-7 h-7"></i>
+        </div>
+        <h3 class="font-serif-tc text-lg font-bold mb-1">找不到符合條件的應援作品</h3>
+        <p class="text-sm mb-5" style="color: var(--text-muted);">試著清除關鍵字或切換其他分類看看吧！</p>
+        <button onclick="resetFilters()" class="btn-primary px-5 py-2.5 rounded-xl text-sm font-semibold">顯示全部作品</button>
+      </div>
+    </section>
+
+    <!-- TAB 1.5: UAENA Discussion Forum (Dcard-inspired 3-Column Layout) -->
+    <section id="tab-forum" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+      <!-- Mobile horizontal board pills -->
+      <div class="lg:hidden mb-4 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="font-serif-tc text-xl font-bold" style="color: var(--secondary);">UAENA 討論區</h2>
+            <p class="text-xs" style="color: var(--text-muted);">世運攻略、應援心得與認親都在這裡聊</p>
+          </div>
+          <button onclick="openComposeModal()" class="btn-primary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 shrink-0 shadow-sm">
+            <i data-lucide="pen-square" class="w-3.5 h-3.5"></i>
+            發表文章
+          </button>
+        </div>
+        <div id="forum-mobile-boards" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Left Sidebar: Boards & Hot Hashtags (Desktop) -->
+        <aside class="hidden lg:block lg:col-span-3 sticky top-20 space-y-4">
+          <div class="theme-surface rounded-2xl p-4 space-y-3">
+            <div class="px-2">
+              <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--primary);">UAENA Board</div>
+              <h2 class="font-serif-tc text-lg font-bold" style="color: var(--secondary);">看板分類</h2>
+            </div>
+
+            <div class="space-y-1 text-sm" id="forum-desktop-boards">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <!-- Hot Hashtags Cloud -->
+          <div class="theme-surface rounded-2xl p-4 space-y-3">
+            <div class="flex items-center gap-1.5 px-1">
+              <i data-lucide="hash" class="w-4 h-4" style="color: var(--primary);"></i>
+              <h3 class="font-serif-tc text-sm font-bold" style="color: var(--secondary);">熱門話題標籤</h3>
+            </div>
+            <div id="forum-hot-tags" class="flex flex-wrap gap-1.5">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+        </aside>
+
+        <!-- Center Main Feed -->
+        <div class="lg:col-span-6 space-y-3">
+          <!-- Top Toolbar -->
+          <div class="theme-surface rounded-2xl overflow-hidden">
+            <div class="px-4 pt-3 border-b flex items-center justify-between gap-2" style="border-color: var(--border-subtle);">
+              <div class="flex items-center gap-5">
+                <button id="forum-sort-hot" onclick="setForumSort('hot')" class="pb-3 text-sm transition forum-tab-active">
+                  熱門
+                </button>
+                <button id="forum-sort-latest" onclick="setForumSort('latest')" class="pb-3 text-sm transition" style="color: var(--text-muted);">
+                  最新
+                </button>
+              </div>
+              <button onclick="openComposeModal()" class="hidden lg:inline-flex mb-2 btn-primary px-3.5 py-1.5 rounded-full text-xs font-bold items-center gap-1.5 shadow-sm">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                發表文章
+              </button>
+            </div>
+            <div class="p-3 flex flex-wrap sm:flex-nowrap items-center gap-2" style="background-color: var(--bg-soft);">
+              <div class="relative flex-1 min-w-[180px]">
+                <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
+                <input
+                  id="forum-search-input"
+                  type="text"
+                  placeholder="搜尋討論標題、內文或 #標籤..."
+                  oninput="renderForumFeed()"
+                  class="w-full pl-9 pr-3 py-2 rounded-xl text-xs sm:text-sm bg-white border outline-none"
+                  style="border-color: var(--border-subtle); color: var(--text-main);"
+                />
+              </div>
+              <button id="forum-clear-filter-btn" onclick="resetForumFilters()" class="hidden shrink-0 px-3 py-2 rounded-xl text-xs font-semibold bg-white border hover:opacity-80" style="border-color: var(--border-subtle); color: var(--primary);">
+                清除篩選
+              </button>
+            </div>
+          </div>
+
+          <!-- Active filter indicator -->
+          <div id="forum-active-filter-bar" class="hidden px-2 flex items-center gap-2 text-xs" style="color: var(--text-muted);">
+            <!-- Populated by JS -->
+          </div>
+
+          <!-- Post List -->
+          <div id="forum-post-list" class="theme-surface rounded-2xl divide-y overflow-hidden" style="border-color: var(--border-subtle);">
+            <!-- Populated by JS -->
+          </div>
+
+          <!-- Empty State -->
+          <div id="forum-empty-state" class="hidden theme-surface rounded-2xl p-10 text-center space-y-2">
+            <div class="w-12 h-12 rounded-2xl mx-auto flex items-center justify-center" style="background-color: var(--primary-soft); color: var(--primary);">
+              <i data-lucide="message-square-off" class="w-6 h-6"></i>
+            </div>
+            <h3 class="font-serif-tc font-bold text-base">目前沒有符合條件的討論</h3>
+            <p class="text-xs" style="color: var(--text-muted);">換個關鍵字看看，或當第一個發起話題的 UAENA 吧！</p>
+            <button onclick="resetForumFilters()" class="mt-2 btn-primary px-4 py-2 rounded-xl text-xs font-bold">顯示全部文章</button>
+          </div>
+        </div>
+
+        <!-- Right Sidebar (Desktop Info Rail) -->
+        <aside class="hidden lg:block lg:col-span-3 sticky top-20 space-y-4">
+          <!-- Compact Countdown Card -->
+          <div class="theme-surface rounded-2xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--primary);">高雄世運倒數</span>
+              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full" style="background-color: var(--ibon-soft); color: var(--ibon-green);">2/13–14</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div class="theme-soft rounded-xl py-2">
+                <div id="forum-cd-days" class="font-mono-code text-xl font-extrabold" style="color: var(--secondary);">--</div>
+                <div class="text-[10px]" style="color: var(--text-muted);">天</div>
+              </div>
+              <div class="theme-soft rounded-xl py-2">
+                <div id="forum-cd-hours" class="font-mono-code text-xl font-extrabold" style="color: var(--secondary);">--</div>
+                <div class="text-[10px]" style="color: var(--text-muted);">時</div>
+              </div>
+              <div class="theme-soft rounded-xl py-2">
+                <div id="forum-cd-mins" class="font-mono-code text-xl font-extrabold" style="color: var(--primary);">--</div>
+                <div class="text-[10px]" style="color: var(--text-muted);">分</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Anti-fraud Reminder Card -->
+          <div class="rounded-2xl p-4 bg-amber-50 border border-amber-200 space-y-2">
+            <div class="flex items-center gap-1.5 text-amber-900 font-bold text-xs">
+              <i data-lucide="shield-alert" class="w-4 h-4 shrink-0"></i>
+              票務防詐小提醒
+            </div>
+            <p class="text-[11px] leading-relaxed text-amber-950/85">
+              換票／讓票請務必謹慎查證，<strong>切勿提前匯款</strong>或點擊不明第三方連結，建議透過官方管道或當面確認序號後再交易，保護好自己的荷包！
+            </p>
+          </div>
+
+          <!-- Quick Shortcuts -->
+          <div class="theme-surface rounded-2xl p-4 space-y-2.5">
+            <h3 class="font-serif-tc text-sm font-bold" style="color: var(--secondary);">快速傳送門</h3>
+            <button onclick="switchTab('gallery')" class="w-full p-2.5 rounded-xl theme-soft flex items-center justify-between text-xs font-semibold hover:opacity-85 transition">
+              <span class="flex items-center gap-2">
+                <i data-lucide="layout-grid" class="w-4 h-4" style="color: var(--primary);"></i>
+                逛逛應援共享牆
+              </span>
+              <i data-lucide="chevron-right" class="w-4 h-4 opacity-50"></i>
+            </button>
+            <button onclick="switchTab('guide')" class="w-full p-2.5 rounded-xl theme-soft flex items-center justify-between text-xs font-semibold hover:opacity-85 transition">
+              <span class="flex items-center gap-2">
+                <i data-lucide="printer" class="w-4 h-4" style="color: var(--ibon-green);"></i>
+                7-11 ibon 列印教學
+              </span>
+              <i data-lucide="chevron-right" class="w-4 h-4 opacity-50"></i>
+            </button>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 2: Upload Form with Live Preview -->
+    <section id="tab-upload" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+      <div class="mb-6">
+        <h2 class="font-serif-tc text-2xl sm:text-3xl font-bold" style="color: var(--secondary);">上傳我的應援作品</h2>
+        <p class="text-sm mt-1" style="color: var(--text-muted);">填寫應援圖片與 ibon 列印資訊，右側可即時預覽作品卡片在應援牆上的樣子。</p>
+      </div>
+
+      <div class="grid lg:grid-cols-12 gap-8 items-start">
+        <!-- Left Form -->
+        <form id="upload-form" onsubmit="handleUploadSubmit(event)" class="lg:col-span-7 theme-surface rounded-3xl p-5 sm:p-7 space-y-6">
+          
+          <!-- Main Visual Image Upload -->
+          <div>
+            <label class="block text-sm font-bold mb-2">作品主視覺圖片 <span class="text-red-500">*</span></label>
+            <div id="dropzone-main" onclick="document.getElementById('main-image-input').click()" class="relative border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition hover:opacity-90" style="border-color: var(--primary); background-color: var(--primary-soft);">
+              <input id="main-image-input" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" onchange="handleImageFile(event, 'main')" />
+              <div id="main-upload-placeholder" class="space-y-2">
+                <div class="w-12 h-12 rounded-2xl bg-white mx-auto flex items-center justify-center shadow-sm" style="color: var(--primary);">
+                  <i data-lucide="image-plus" class="w-6 h-6"></i>
+                </div>
+                <div class="text-sm font-semibold" style="color: var(--secondary);">點擊或拖曳上傳作品圖片</div>
+                <div class="text-xs" style="color: var(--text-muted);">支援 JPG / PNG / WebP（系統將自動壓縮最佳化以利雲端儲存）</div>
+              </div>
+              <div id="main-upload-preview-wrap" class="hidden">
+                <img id="main-upload-thumb" src="" alt="預覽圖" class="max-h-52 mx-auto rounded-xl shadow-sm object-contain" />
+                <p class="text-xs mt-2 font-medium" style="color: var(--ibon-green);" id="main-upload-info">圖片已準備完成，點擊可更換</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Title & Creator -->
+          <div class="grid sm:grid-cols-2 gap-4">
+            <div class="sm:col-span-2">
+              <label class="block text-sm font-bold mb-1.5">作品名稱 <span class="text-red-500">*</span></label>
+              <input id="f-title" type="text" required placeholder="例如：〈A Known Person〉高雄場票夾 — Ver.1 Green" oninput="updateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+            </div>
+
+            <div>
+              <label class="block text-sm font-bold mb-1.5">創作者暱稱 <span class="text-red-500">*</span></label>
+              <input id="f-creator" type="text" required placeholder="例如：知恩的小星星" oninput="updateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+            </div>
+
+            <div>
+              <label class="block text-sm font-bold mb-1.5">Threads / IG 帳號 <span class="font-normal text-xs" style="color: var(--text-muted);">（選填）</span></label>
+              <input id="f-handle" type="text" placeholder="例如：@uaena_art" oninput="updateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+            </div>
+          </div>
+
+          <!-- Category, Session, Version -->
+          <div class="grid sm:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-sm font-bold mb-1.5">應援分類</label>
+              <select id="f-category" onchange="updateLivePreview()" class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
+                <option value="票夾">票夾</option>
+                <option value="小卡">小卡</option>
+                <option value="手幅">手幅</option>
+                <option value="貼紙">貼紙</option>
+                <option value="明信片">明信片</option>
+                <option value="透卡/杯套">透卡/杯套</option>
+                <option value="其他">其他</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-sm font-bold mb-1.5">適用場次</label>
+              <select id="f-session" onchange="updateLivePreview()" class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
+                <option value="高雄雙日通用">高雄雙日通用</option>
+                <option value="高雄場 2/13">高雄場 2/13</option>
+                <option value="高雄場 2/14">高雄場 2/14</option>
+                <option value="台北場">台北場</option>
+                <option value="全場通用">全場通用</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-sm font-bold mb-1.5">版本標籤 <span class="font-normal text-xs" style="color: var(--text-muted);">（選填）</span></label>
+              <input id="f-version" type="text" placeholder="例如：Ver.1 Green" oninput="updateLivePreview()" class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+            </div>
+          </div>
+
+          <!-- Sharing Mode Toggle -->
+          <div class="p-4 rounded-2xl theme-soft space-y-4">
+            <label class="block text-sm font-bold">分享方式</label>
+            <div class="grid sm:grid-cols-2 gap-2.5">
+              <label class="flex items-center gap-2.5 p-3 rounded-xl bg-white border cursor-pointer" style="border-color: var(--border-subtle);">
+                <input type="radio" name="shareMode" value="ibon" checked onchange="toggleShareMode()" class="accent-[#128050]" />
+                <span class="text-sm font-medium">提供 7-11 ibon 取件編號</span>
+              </label>
+              <label class="flex items-center gap-2.5 p-3 rounded-xl bg-white border cursor-pointer" style="border-color: var(--border-subtle);">
+                <input type="radio" name="shareMode" value="download" onchange="toggleShareMode()" class="accent-[#128050]" />
+                <span class="text-sm font-medium">僅提供原圖下載自印</span>
+              </label>
+            </div>
+
+            <div id="ibon-fields-wrap" class="space-y-4 pt-1">
+              <div class="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-bold mb-1">ibon 取件編號 <span class="text-red-500">*</span></label>
+                  <input id="f-ibon-code" type="text" placeholder="例如：ASUSJAY7A99QH" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g,''); updateLivePreview();" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono-code font-bold border outline-none bg-white" style="border-color: var(--border-subtle);" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold mb-1">檔案名稱資訊 <span class="font-normal" style="color: var(--text-muted);">（選填）</span></label>
+                  <input id="f-filename" type="text" placeholder="例如：2027IU 票夾_高雄.pdf" oninput="updateLivePreview()" class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none bg-white" style="border-color: var(--border-subtle);" />
+                </div>
+              </div>
+
+              <!-- Expiry -->
+              <div class="flex flex-wrap items-center gap-4">
+                <label class="flex items-center gap-2 text-sm cursor-pointer">
+                  <input type="radio" name="expiryMode" value="unlimited" checked onchange="toggleExpiryMode()" class="accent-[#128050]" />
+                  <span>ibon 無期限</span>
+                </label>
+                <label class="flex items-center gap-2 text-sm cursor-pointer">
+                  <input type="radio" name="expiryMode" value="date" onchange="toggleExpiryMode()" class="accent-[#128050]" />
+                  <span>指定到期日</span>
+                </label>
+                <input id="f-expiry-date" type="date" onchange="updateLivePreview()" class="hidden px-3 py-1.5 rounded-lg text-sm border bg-white" style="border-color: var(--border-subtle);" />
+              </div>
+
+              <!-- QR Code Screenshot Upload -->
+              <div>
+                <label class="block text-xs font-bold mb-1.5">官方 ibon QR Code 截圖 <span class="font-normal" style="color: var(--text-muted);">（選填）</span></label>
+                <div class="flex items-center gap-3">
+                  <button type="button" onclick="document.getElementById('qr-image-input').click()" class="px-4 py-2 rounded-xl bg-white border text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-90" style="border-color: var(--border-subtle);">
+                    <i data-lucide="qr-code" class="w-4 h-4" style="color: var(--ibon-green);"></i>
+                    上傳 QR Code 截圖
+                  </button>
+                  <input id="qr-image-input" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" onchange="handleImageFile(event, 'qr')" />
+                  <span id="qr-upload-status" class="text-xs" style="color: var(--text-muted);">尚未上傳</span>
+                </div>
+                <p class="text-[11px] mt-1.5" style="color: var(--text-muted);">
+                  貼心提醒：請上傳 ibon 系統產生的官方取件 QR Code 截圖，系統不會自行偽造條碼以免機台無法掃描。
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Print Settings Multi-select -->
+          <div>
+            <label class="block text-sm font-bold mb-2">建議列印設定（可複選）</label>
+            <div class="space-y-2.5 text-xs">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="w-12 font-semibold" style="color: var(--text-muted);">色彩</span>
+                <label class="setting-chip cursor-pointer"><input type="checkbox" value="彩色" checked onchange="updateLivePreview()" class="sr-only peer" /><span class="px-3 py-1.5 rounded-full border inline-block peer-checked:text-white peer-checked:bg-[#128050] peer-checked:border-[#128050] transition">彩色</span></label>
+                <label class="setting-chip cursor-pointer"><input type="checkbox" value="黑白" onchange="updateLivePreview()" class="sr-only peer" /><span class="px-3 py-1.5 rounded-full border inline-block peer-checked:text-white peer-checked:bg-[#128050] peer-checked:border-[#128050] transition">黑白</span></label>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="w-12 font-semibold" style="color: var(--text-muted);">單雙面</span>
+                <label class="setting-chip cursor-pointer"><input type="checkbox" value="單面印列" checked onchange="updateLivePreview()" class="sr-only peer" /><span class="px-3 py-1.5 rounded-full border inline-block peer-checked:text-white peer-checked:bg-[#128050] peer-checked:border-[#128050] transition">單面印列</span></label>
+                <label class="setting-chip cursor-pointer"><input type="checkbox" value="雙面印列" onchange="updateLivePreview()" class="sr-only peer" /><span class="px-3 py-1.5 rounded-full border inline-block peer-checked:text-white peer-checked:bg-[#128050] peer-checked:border-[#128050] transition">雙面印列</span></label>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="w-12 font-semibold" style="color: var(--text-muted);">紙張</span>
+                <label class="setting-chip cursor-pointer"><input type="checkbox" value="A4 特殊用紙" checked onchange="updateLivePreview()" class="sr-only peer" /><span class="px-3 py-1.5 rounded-full border inline-block peer-checked:text-white peer-checked:bg-[#128050] peer-checked:border-[#128050] transition">A4 特殊用紙</span></label>
+                <label class="setting-chip cursor-pointer"><input type="checkbox" value="A4 一般用紙" onchange="updateLivePreview()" class="sr-only peer" /><span class="px-3 py-1.5 rounded-full border inline-block peer-checked:text-white peer-checked:bg-[#128050] peer-checked:border-[#128050] transition">A4 一般用紙</span></label>
+                <label class="setting-chip cursor-pointer"><input type="checkbox" value="4x6 明信片/相片紙" onchange="updateLivePreview()" class="sr-only peer" /><span class="px-3 py-1.5 rounded-full border inline-block peer-checked:text-white peer-checked:bg-[#128050] peer-checked:border-[#128050] transition">4x6 明信片/相片紙</span></label>
+                <label class="setting-chip cursor-pointer"><input type="checkbox" value="A3 特殊用紙" onchange="updateLivePreview()" class="sr-only peer" /><span class="px-3 py-1.5 rounded-full border inline-block peer-checked:text-white peer-checked:bg-[#128050] peer-checked:border-[#128050] transition">A3 特殊用紙</span></label>
+                <label class="setting-chip cursor-pointer"><input type="checkbox" value="貼紙用紙" onchange="updateLivePreview()" class="sr-only peer" /><span class="px-3 py-1.5 rounded-full border inline-block peer-checked:text-white peer-checked:bg-[#128050] peer-checked:border-[#128050] transition">貼紙用紙</span></label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Description / Notes -->
+          <div>
+            <label class="block text-sm font-bold mb-1.5">設計師重要提醒 / 文案說明</label>
+            <textarea id="f-notes" rows="3" placeholder="例如：票夾尺寸是需要折存根聯的版型，之後蒐藏才放得進卡冊喔～請勿勾選自動縮放！" oninput="updateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);"></textarea>
+          </div>
+
+          <!-- Download toggle & Non-commercial agreement -->
+          <div class="space-y-3 pt-1">
+            <label class="flex items-center gap-2.5 text-sm cursor-pointer">
+              <input id="f-allow-download" type="checkbox" class="w-4 h-4 rounded accent-[#128050]" />
+              <span>開放粉絲下載此作品原圖</span>
+            </label>
+            <label class="flex items-start gap-2.5 text-sm cursor-pointer">
+              <input id="f-agree" type="checkbox" required class="w-4 h-4 mt-0.5 rounded accent-[#C35E2C]" />
+              <span style="color: var(--text-muted);">我確認此作品為個人原創或獲授權之<strong>非營利應援二創</strong>，免費分享給 UAENA 交流列印，禁止商業轉售。<span class="text-red-500">*</span></span>
+            </label>
+          </div>
+
+          <button id="submit-upload-btn" type="submit" class="w-full btn-primary py-3.5 rounded-2xl text-sm font-bold flex items-center justify-center gap-2 shadow-sm">
+            <i data-lucide="send" class="w-4 h-4"></i>
+            發布至應援共享牆
+          </button>
+        </form>
+
+        <!-- Right Live Card Preview -->
+        <div class="lg:col-span-5 lg:sticky lg:top-24 space-y-3">
+          <div class="flex items-center justify-between px-1">
+            <span class="text-xs font-bold uppercase tracking-wider" style="color: var(--text-muted);">即時卡片預覽</span>
+            <span class="text-[11px] px-2 py-0.5 rounded-full" style="background-color: var(--primary-soft); color: var(--primary);">Live Preview</span>
+          </div>
+          <div id="live-preview-container">
+            <!-- Rendered by JS -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: 7-11 ibon Print Guide & Ticket Holder Folding Tutorial -->
+    <section id="tab-guide" class="hidden max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-10">
+      <div class="text-center max-w-2xl mx-auto space-y-2">
+        <span class="inline-block px-3 py-1 rounded-full text-xs font-semibold" style="background-color: var(--ibon-soft); color: var(--ibon-green);">新手不迷路指南</span>
+        <h2 class="font-serif-tc text-2xl sm:text-3xl font-bold" style="color: var(--secondary);">7-11 ibon 列印教學與票夾摺法</h2>
+        <p class="text-sm" style="color: var(--text-muted);">站在機台前只要跟著以下 5 個步驟，就能輕鬆把高質感應援票夾與小卡帶回家！</p>
+      </div>
+
+      <!-- 5 Steps Grid -->
+      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div class="theme-surface rounded-2xl p-5 space-y-2.5">
+          <div class="w-8 h-8 rounded-full flex items-center justify-center font-mono-code font-bold text-sm text-white" style="background-color: var(--primary);">1</div>
+          <h3 class="font-serif-tc font-bold text-base">進入雲端列印</h3>
+          <p class="text-xs leading-relaxed" style="color: var(--text-muted);">在 ibon 首頁依序點選：<br/><strong class="text-gray-800">列印／掃描 → 列印圖片／文件 → 雲端列印 → ibon 取件編號</strong>。</p>
+        </div>
+        <div class="theme-surface rounded-2xl p-5 space-y-2.5">
+          <div class="w-8 h-8 rounded-full flex items-center justify-center font-mono-code font-bold text-sm text-white" style="background-color: var(--primary);">2</div>
+          <h3 class="font-serif-tc font-bold text-base">輸入代碼或掃 QR Code</h3>
+          <p class="text-xs leading-relaxed" style="color: var(--text-muted);">輸入本站複製的取件編號（注意數字 <strong>0</strong> 與英文 <strong>O</strong>），或開啟詳情彈窗把官方 QR Code 放大調亮掃描。</p>
+        </div>
+        <div class="theme-surface rounded-2xl p-5 space-y-2.5">
+          <div class="w-8 h-8 rounded-full flex items-center justify-center font-mono-code font-bold text-sm text-white" style="background-color: var(--ibon-green);">3</div>
+          <h3 class="font-serif-tc font-bold text-base">核對關鍵列印設定</h3>
+          <p class="text-xs leading-relaxed" style="color: var(--text-muted);">依照作者標註選擇：<strong class="text-gray-800">彩色／單面印列／A4 特殊用紙</strong>（卡冊票夾與明信片類強烈建議選特殊用紙質感最好！）。</p>
+        </div>
+        <div class="theme-surface rounded-2xl p-5 space-y-2.5">
+          <div class="w-8 h-8 rounded-full flex items-center justify-center font-mono-code font-bold text-sm text-white" style="background-color: var(--primary);">4</div>
+          <h3 class="font-serif-tc font-bold text-base">確認比例不亂縮放</h3>
+          <p class="text-xs leading-relaxed" style="color: var(--text-muted);">票夾、小卡等有精準尺寸的版型，請先預覽確認四邊完整，避免被自動裁切或縮小，印完才能順利放入卡冊。</p>
+        </div>
+        <div class="theme-surface rounded-2xl p-5 space-y-2.5 sm:col-span-2 lg:col-span-2 flex flex-col justify-between">
+          <div class="space-y-2.5">
+            <div class="w-8 h-8 rounded-full flex items-center justify-center font-mono-code font-bold text-sm text-white" style="background-color: var(--secondary);">5</div>
+            <h3 class="font-serif-tc font-bold text-base">列印完成持單結帳</h3>
+            <p class="text-xs leading-relaxed" style="color: var(--text-muted);">確認無誤後按下確認列印，等待出紙完畢後，持機台列印的小白單至 7-ELEVEN 櫃台結帳即可。</p>
+          </div>
+          <div class="mt-3 px-3 py-2 rounded-xl text-[11px]" style="background-color: var(--bg-soft); color: var(--text-muted);">
+            ※ 實際列印費用與門市提供之特殊用紙種類，請依各 7-ELEVEN 門市現場公告為準。
+          </div>
+        </div>
+      </div>
+
+      <!-- Ticket Holder Folding Inline SVG Diagram -->
+      <div class="theme-surface rounded-3xl p-6 sm:p-8 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="font-serif-tc text-xl font-bold" style="color: var(--secondary);">票夾尺寸與存根聯折線示意圖</h3>
+            <p class="text-xs mt-1" style="color: var(--text-muted);">沿實線裁切外框，沿虛線折起黏合，將演唱會票券折起存根聯後即可完美收納進標準卡冊！</p>
+          </div>
+          <span class="px-3 py-1 rounded-full text-xs font-semibold" style="background-color: var(--primary-soft); color: var(--primary);">A4 特殊用紙適用</span>
+        </div>
+
+        <div class="rounded-2xl p-4 sm:p-6 overflow-x-auto" style="background-color: var(--bg-paper); border: 1px solid var(--border-subtle);">
+          <svg viewBox="0 0 820 260" class="w-full min-w-[580px] h-auto" xmlns="http://www.w3.org/2000/svg">
+            <!-- Step 1: Flat template -->
+            <g transform="translate(20, 20)">
+              <text x="105" y="16" text-anchor="middle" font-size="13" font-weight="700" fill="#1E3526" font-family="Noto Sans TC">① 沿實線裁切展開外框</text>
+              <!-- Outer cut shape -->
+              <path d="M 35 45 L 175 45 L 175 68 L 195 78 L 195 152 L 175 162 L 175 185 L 35 185 L 35 162 L 15 152 L 15 78 L 35 68 Z" fill="#FFFFFF" stroke="#C35E2C" stroke-width="2.5"/>
+              <!-- Inner fold dashed lines -->
+              <rect x="35" y="75" width="140" height="80" fill="rgba(30,53,38,0.06)" stroke="#1E3526" stroke-width="1.5" stroke-dasharray="5,4"/>
+              <text x="105" y="112" text-anchor="middle" font-size="11" font-weight="700" fill="#1E3526">票夾封面 / 內頁</text>
+              <text x="105" y="129" text-anchor="middle" font-size="10" fill="#6C5F54">（虛線處壓出摺痕）</text>
+              <!-- Glue tabs -->
+              <text x="105" y="61" text-anchor="middle" font-size="9" fill="#C35E2C">上折黏貼邊</text>
+              <text x="105" y="177" text-anchor="middle" font-size="9" fill="#C35E2C">下折黏貼邊</text>
+              <text x="105" y="212" text-anchor="middle" font-size="11" fill="#6C5F54">實線：美工刀裁切　虛線：尺壓摺線</text>
+            </g>
+
+            <!-- Arrow 1 -->
+            <path d="M 245 125 L 285 125" stroke="#C35E2C" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M 278 118 L 288 125 L 278 132" fill="none" stroke="#C35E2C" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+            <!-- Step 2: Folded holder -->
+            <g transform="translate(300, 20)">
+              <text x="105" y="16" text-anchor="middle" font-size="13" font-weight="700" fill="#1E3526" font-family="Noto Sans TC">② 折起黏合變身票夾</text>
+              <!-- Back pocket -->
+              <rect x="25" y="65" width="160" height="100" rx="8" fill="#1E3526"/>
+              <!-- Ticket peeking out -->
+              <rect x="42" y="48" width="126" height="58" rx="4" fill="#FAF6F0" stroke="#C35E2C" stroke-width="1.5"/>
+              <line x1="138" y1="48" x2="138" y2="106" stroke="#C35E2C" stroke-width="1.5" stroke-dasharray="3,3"/>
+              <text x="90" y="74" text-anchor="middle" font-size="9" font-weight="700" fill="#2D2620">2027 IU 門票</text>
+              <text x="152" y="74" text-anchor="middle" font-size="8" fill="#C35E2C">存根</text>
+              <!-- Front pocket lip -->
+              <path d="M 25 102 L 185 102 L 185 157 Q 185 165 177 165 L 33 165 Q 25 165 25 157 Z" fill="#C35E2C"/>
+              <text x="105" y="138" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">〈A Known Person〉</text>
+              <text x="105" y="212" text-anchor="middle" font-size="11" fill="#6C5F54">存根聯向內折起後放入票夾</text>
+            </g>
+
+            <!-- Arrow 2 -->
+            <path d="M 530 125 L 570 125" stroke="#C35E2C" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M 563 118 L 573 125 L 563 132" fill="none" stroke="#C35E2C" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+            <!-- Step 3: Binder sleeve -->
+            <g transform="translate(585, 20)">
+              <text x="105" y="16" text-anchor="middle" font-size="13" font-weight="700" fill="#1E3526" font-family="Noto Sans TC">③ 完美放進標準卡冊</text>
+              <!-- Binder sleeve outline -->
+              <rect x="20" y="45" width="170" height="135" rx="10" fill="rgba(18,128,80,0.08)" stroke="#128050" stroke-width="2" stroke-dasharray="6,3"/>
+              <!-- Holes on left -->
+              <circle cx="32" cy="70" r="4" fill="#FFFFFF" stroke="#128050" stroke-width="1.5"/>
+              <circle cx="32" cy="112" r="4" fill="#FFFFFF" stroke="#128050" stroke-width="1.5"/>
+              <circle cx="32" cy="154" r="4" fill="#FFFFFF" stroke="#128050" stroke-width="1.5"/>
+              <!-- Holder inside -->
+              <rect x="48" y="65" width="128" height="95" rx="6" fill="#FFFFFF" stroke="#1E3526" stroke-width="1.5"/>
+              <text x="112" y="108" text-anchor="middle" font-size="11" font-weight="700" fill="#1E3526">剛剛好收納</text>
+              <text x="112" y="126" text-anchor="middle" font-size="10" fill="#128050">✓ 不凸出卡冊內頁</text>
+              <text x="105" y="212" text-anchor="middle" font-size="11" fill="#6C5F54">保存演唱會回憶不折損！</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Q&A Accordion -->
+      <div class="space-y-3">
+        <h3 class="font-serif-tc text-xl font-bold px-1" style="color: var(--secondary);">常見問題 Q&amp;A</h3>
+        <details class="faq-item theme-surface rounded-2xl px-5 py-4 cursor-pointer">
+          <summary class="font-bold text-sm flex items-center justify-between list-none">
+            <span>Q1. 如何把原圖上傳到 ibon 產生取件編號？</span>
+            <i data-lucide="chevron-down" class="w-4 h-4 opacity-60"></i>
+          </summary>
+          <div class="faq-content">
+            <p class="text-xs leading-relaxed pt-3" style="color: var(--text-muted);">
+              前往 7-ELEVEN ibon 雲端列印網頁（或使用 ibon App / 官方 LINE），上傳創作者開放下載的原圖 PDF/JPG 檔案，送出後即可取得一組英數取件編號與官方 QR Code！
+            </p>
+          </div>
+        </details>
+        <details class="faq-item theme-surface rounded-2xl px-5 py-4 cursor-pointer">
+          <summary class="font-bold text-sm flex items-center justify-between list-none">
+            <span>Q2. 特殊用紙跟一般用紙差在哪裡？</span>
+            <i data-lucide="chevron-down" class="w-4 h-4 opacity-60"></i>
+          </summary>
+          <div class="faq-content">
+            <p class="text-xs leading-relaxed pt-3" style="color: var(--text-muted);">
+              「A4 特殊用紙」磅數較厚、紙面滑順顯色度佳，非常適合製作<strong>票夾、明信片、手幅</strong>，折起來不易軟塌破損；「一般用紙」則適合拿來試印確認尺寸或做筆記備忘。
+            </p>
+          </div>
+        </details>
+        <details class="faq-item theme-surface rounded-2xl px-5 py-4 cursor-pointer">
+          <summary class="font-bold text-sm flex items-center justify-between list-none">
+            <span>Q3. 取件編號過期了怎麼辦？</span>
+            <i data-lucide="chevron-down" class="w-4 h-4 opacity-60"></i>
+          </summary>
+          <div class="faq-content">
+            <p class="text-xs leading-relaxed pt-3" style="color: var(--text-muted);">
+              若該作品為「限時列印」且已超過期限，建議可至作品詳情頁下方的留言區禮貌詢問創作者是否方便補開期限，或是若創作者有勾選「開放原圖下載」，即可直接下載原圖自行上傳 ibon 列印。
+            </p>
+          </div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t py-8 px-4 text-center" style="border-color: var(--border-subtle); background-color: var(--bg-soft);">
+    <div class="max-w-4xl mx-auto space-y-2">
+      <p class="font-serif-tc font-bold text-sm" style="color: var(--secondary);">
+        2027 IU〈A Known Person〉高雄場 · 應援 ibon 共享站
+      </p>
+      <p class="text-xs leading-relaxed" style="color: var(--text-muted);">
+        本站為 UAENA 粉絲交流之非營利應援共享平台，僅供分享個人原創設計與 ibon 列印資訊，請勿用於商業轉售。官方演出資訊以主辦單位公告為準。
+      </p>
+    </div>
+  </footer>
+
+  <!-- Mobile Bottom Floating Navigation Bar -->
+  <div class="md:hidden fixed bottom-0 inset-x-0 z-40 border-t backdrop-blur-md px-2 py-1.5 flex items-center justify-around" style="background-color: rgba(255,255,255,0.92); border-color: var(--border-subtle);">
+    <button onclick="switchTab('gallery')" class="mob-nav-btn flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[11px] font-medium" data-mob-nav="gallery">
+      <i data-lucide="layout-grid" class="w-5 h-5"></i>
+      <span>應援牆</span>
+    </button>
+    <button onclick="switchTab('forum')" class="mob-nav-btn flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[11px] font-medium" data-mob-nav="forum">
+      <i data-lucide="message-circle" class="w-5 h-5"></i>
+      <span>討論區</span>
+    </button>
+    <button onclick="switchTab('upload')" class="mob-nav-btn flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[11px] font-medium" data-mob-nav="upload">
+      <i data-lucide="plus-circle" class="w-5 h-5"></i>
+      <span>上傳</span>
+    </button>
+    <button onclick="switchTab('guide')" class="mob-nav-btn flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[11px] font-medium" data-mob-nav="guide">
+      <i data-lucide="book-open" class="w-5 h-5"></i>
+      <span>教學</span>
+    </button>
+    <button onclick="openQueueDrawer()" class="flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[11px] font-medium relative" style="color: var(--secondary);">
+      <i data-lucide="printer" class="w-5 h-5"></i>
+      <span>清單</span>
+      <span id="mob-queue-badge" class="absolute top-0 right-0.5 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold text-white flex items-center justify-center" style="background-color: var(--primary);">0</span>
+    </button>
+  </div>
+
+  <!-- Detail Modal -->
+  <div id="detail-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/60 backdrop-blur-sm" onclick="if(event.target===this) closeDetailModal()">
+    <div class="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-3xl theme-surface relative shadow-2xl">
+      <button onclick="closeDetailModal()" class="sticky top-3 float-right mr-3 mt-3 z-10 w-9 h-9 rounded-full bg-white/90 border flex items-center justify-center shadow hover:bg-gray-100" style="border-color: var(--border-subtle);">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+      <div id="detail-modal-body" class="p-5 sm:p-7">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Fullscreen QR Code Lightbox -->
+  <div id="qr-lightbox" class="hidden fixed inset-0 z-[60] bg-white flex flex-col items-center justify-center p-6" onclick="closeQrLightbox()">
+    <p class="text-sm font-bold mb-4 text-gray-800">請將螢幕亮度調至最亮，對準 ibon 機台掃描器</p>
+    <img id="qr-lightbox-img" src="" alt="ibon QR Code 放大" class="max-w-[85vw] max-h-[65vh] object-contain border-4 border-[#128050] rounded-2xl p-2 bg-white shadow-lg" />
+    <p id="qr-lightbox-code" class="font-mono-code text-2xl font-extrabold mt-4 text-[#128050]"></p>
+    <button class="mt-6 px-6 py-2.5 rounded-full bg-gray-900 text-white text-sm font-semibold">點任意處關閉</button>
+  </div>
+
+  <!-- Print Queue Drawer -->
+  <div id="queue-drawer-backdrop" class="hidden fixed inset-0 z-50 bg-black/45 backdrop-blur-xs" onclick="closeQueueDrawer()"></div>
+  <aside id="queue-drawer" class="fixed top-0 right-0 z-50 h-full w-full max-w-md bg-white shadow-2xl transform translate-x-full transition-transform duration-300 flex flex-col" style="background-color: var(--bg-paper);">
+    <div class="p-5 border-b flex items-center justify-between bg-white" style="border-color: var(--border-subtle);">
+      <div>
+        <h3 class="font-serif-tc text-lg font-bold" style="color: var(--secondary);">我的 7-11 列印清單</h3>
+        <p id="queue-progress-text" class="text-xs mt-0.5" style="color: var(--text-muted);">已完成 0 / 0 件</p>
+      </div>
+      <button onclick="closeQueueDrawer()" class="w-9 h-9 rounded-full hover:bg-gray-100 flex items-center justify-center">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+    </div>
+
+    <!-- Progress bar -->
+    <div class="w-full h-1.5 bg-gray-200">
+      <div id="queue-progress-bar" class="h-full transition-all duration-300" style="width: 0%; background-color: var(--ibon-green);"></div>
+    </div>
+
+    <div id="queue-list-container" class="flex-1 overflow-y-auto p-4 space-y-3">
+      <!-- Populated by JS -->
+    </div>
+
+    <div class="p-4 border-t bg-white flex items-center justify-between gap-2" style="border-color: var(--border-subtle);">
+      <button onclick="clearCompletedQueue()" class="text-xs font-medium px-3 py-2 rounded-xl border hover:bg-gray-50" style="border-color: var(--border-subtle); color: var(--text-muted);">
+        清除已完成
+      </button>
+      <button onclick="closeQueueDrawer()" class="btn-primary px-5 py-2.5 rounded-xl text-sm font-semibold">
+        繼續逛應援牆
+      </button>
+    </div>
+  </aside>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="fixed bottom-20 md:bottom-8 left-1/2 -translate-x-1/2 z-[70] pointer-events-none flex flex-col gap-2 items-center"></div>
+
+  <!-- Forum Post Detail Modal (Dcard Article Reader + B1/B2 Comments) -->
+  <div id="post-detail-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 md:p-6 bg-black/60 backdrop-blur-sm" onclick="if(event.target===this) closePostModal()">
+    <div class="w-full max-w-2xl h-full sm:h-auto sm:max-h-[92vh] sm:rounded-3xl theme-surface flex flex-col overflow-hidden shadow-2xl">
+      <!-- Sticky Top Bar -->
+      <div class="px-4 sm:px-6 py-3 border-b flex items-center justify-between gap-2 bg-white shrink-0" style="border-color: var(--border-subtle);">
+        <div id="pm-header-board" class="text-xs font-bold px-2.5 py-1 rounded-full" style="background-color: var(--primary-soft); color: var(--primary);">看板</div>
+        <div class="flex items-center gap-1.5">
+          <button onclick="shareCurrentPost()" class="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center" title="複製分享連結">
+            <i data-lucide="share-2" class="w-4 h-4"></i>
+          </button>
+          <button onclick="closePostModal()" class="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center" title="關閉">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Scrollable Article & Comments -->
+      <div id="pm-scroll-body" class="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-6 bg-white">
+        <!-- Populated by JS -->
+      </div>
+
+      <!-- Fixed Comment Input Bar -->
+      <form id="pm-comment-form" onsubmit="submitForumComment(event)" class="p-3 sm:p-4 border-t shrink-0 space-y-2" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <label class="inline-flex items-center gap-1 cursor-pointer px-2 py-1 rounded-lg bg-white border" style="border-color: var(--border-subtle);">
+            <input id="cm-anon-toggle" type="checkbox" checked onchange="toggleCommentIdentity()" class="accent-[#C35E2C]" />
+            <span>匿名留言</span>
+          </label>
+          <input id="cm-nickname" type="text" placeholder="輸入卡稱/暱稱" class="hidden px-2.5 py-1 rounded-lg bg-white border text-xs outline-none w-28" style="border-color: var(--border-subtle);" />
+          <select id="cm-session" class="px-2 py-1 rounded-lg bg-white border text-xs outline-none" style="border-color: var(--border-subtle);">
+            <option value="">場次標籤（可選）</option>
+            <option value="2/13場">2/13場</option>
+            <option value="2/14場">2/14場</option>
+            <option value="兩天全勤">兩天全勤</option>
+            <option value="路過應援">路過應援</option>
+          </select>
+          <label class="inline-flex items-center gap-1 cursor-pointer ml-auto text-[11px]" style="color: var(--text-muted);" title="測試或原發文者回覆標記">
+            <input id="cm-as-op" type="checkbox" class="accent-[#1E3526]" />
+            <span>我是原PO</span>
+          </label>
+        </div>
+        <div class="flex items-end gap-2">
+          <textarea
+            id="cm-text"
+            rows="1"
+            required
+            placeholder="留言給原PO或回覆樓層..."
+            class="flex-1 px-3.5 py-2.5 rounded-2xl bg-white border text-sm outline-none resize-none max-h-24"
+            style="border-color: var(--border-subtle);"
+            oninput="this.style.height='auto'; this.style.height=Math.min(96, this.scrollHeight)+'px';"
+          ></textarea>
+          <button type="submit" class="btn-primary px-4 py-2.5 rounded-2xl text-sm font-bold shrink-0">送出</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Compose Post Modal -->
+  <div id="compose-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-sm" onclick="if(event.target===this) closeComposeModal()">
+    <div class="w-full max-w-xl h-full sm:h-auto sm:max-h-[92vh] sm:rounded-3xl theme-surface flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-5 py-3.5 border-b flex items-center justify-between bg-white" style="border-color: var(--border-subtle);">
+        <h3 class="font-serif-tc text-base font-bold" style="color: var(--secondary);">發表新文章</h3>
+        <button onclick="closeComposeModal()" class="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="compose-form" onsubmit="submitNewPost(event)" class="flex-1 overflow-y-auto p-5 space-y-4 bg-white">
+        <!-- Board & Session -->
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold mb-1">選擇看板 <span class="text-red-500">*</span></label>
+            <select id="cp-board" required class="w-full px-3 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
+              <option value="應援物討論">應援物討論</option>
+              <option value="世運交通住宿">世運交通住宿</option>
+              <option value="現場認親揪團">現場認親揪團</option>
+              <option value="歌單閒聊">歌單閒聊</option>
+              <option value="新手發問">新手發問</option>
+              <option value="票務交流">票務交流</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1">附帶場次標籤</label>
+            <select id="cp-session" class="w-full px-3 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
+              <option value="兩天全勤">兩天全勤</option>
+              <option value="2/13場">2/13 六場</option>
+              <option value="2/14場">2/14 日場</option>
+              <option value="路過應援">路過應援</option>
+              <option value="高雄市">高雄市</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Identity Toggle -->
+        <div class="p-3 rounded-xl theme-soft flex flex-wrap items-center gap-3">
+          <label class="flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
+            <input type="radio" name="cpIdentity" value="anon" checked onchange="toggleComposeIdentity()" class="accent-[#C35E2C]" />
+            匿名 UAENA
+          </label>
+          <label class="flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
+            <input type="radio" name="cpIdentity" value="card" onchange="toggleComposeIdentity()" class="accent-[#C35E2C]" />
+            使用卡稱／暱稱
+          </label>
+          <input id="cp-nickname" type="text" placeholder="例如：世運排隊小夥伴" class="hidden flex-1 min-w-[150px] px-3 py-1.5 rounded-lg bg-white border text-xs outline-none" style="border-color: var(--border-subtle);" />
+        </div>
+
+        <!-- Title -->
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-xs font-bold">文章標題 <span class="text-red-500">*</span></label>
+            <span id="cp-title-count" class="text-[11px]" style="color: var(--text-muted);">0 / 50</span>
+          </div>
+          <input id="cp-title" type="text" maxlength="50" required oninput="document.getElementById('cp-title-count').textContent=`${this.value.length} / 50`" placeholder="寫一個清楚吸引人的標題吧..." class="w-full px-3.5 py-2.5 rounded-xl text-sm font-semibold border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+        </div>
+
+        <!-- Quick Templates -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[11px] font-semibold" style="color: var(--text-muted);">快速範本：</span>
+          <button type="button" onclick="insertTemplate('review')" class="px-2.5 py-1 rounded-full text-[11px] font-semibold border hover:opacity-80" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">實測心得</button>
+          <button type="button" onclick="insertTemplate('meetup')" class="px-2.5 py-1 rounded-full text-[11px] font-semibold border hover:opacity-80" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">揪團格式</button>
+          <button type="button" onclick="insertTemplate('safety')" class="px-2.5 py-1 rounded-full text-[11px] font-semibold border hover:opacity-80" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">交易防雷提醒</button>
+        </div>
+
+        <!-- Content -->
+        <div>
+          <label class="block text-xs font-bold mb-1">文章內文 <span class="text-red-500">*</span></label>
+          <textarea id="cp-content" rows="6" required placeholder="分享你的應援實測、世運交通攻略或想聊的話題..." class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none leading-relaxed" style="background-color: var(--bg-paper); border-color: var(--border-subtle);"></textarea>
+        </div>
+
+        <!-- Hashtags -->
+        <div>
+          <label class="block text-xs font-bold mb-1">話題標籤（按 Enter 或逗號新增，最多 5 個）</label>
+          <div class="flex flex-wrap items-center gap-1.5 p-2 rounded-xl border min-h-[42px]" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
+            <div id="cp-tags-list" class="flex flex-wrap gap-1.5"></div>
+            <input id="cp-tag-input" type="text" placeholder="輸入標籤如：世運主場館" onkeydown="handleTagInputKey(event)" class="flex-1 min-w-[120px] bg-transparent text-xs outline-none px-1" />
+          </div>
+        </div>
+
+        <!-- Optional Image Upload -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-bold">附圖上傳（選填）</label>
+            <button type="button" onclick="document.getElementById('cp-image-input').click()" class="px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 bg-white hover:bg-gray-50" style="border-color: var(--border-subtle);">
+              <i data-lucide="image" class="w-3.5 h-3.5" style="color: var(--primary);"></i>
+              選擇圖片
+            </button>
+            <input id="cp-image-input" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" onchange="handleForumImageUpload(event)" />
+          </div>
+          <div id="cp-image-preview-wrap" class="hidden relative inline-block">
+            <img id="cp-image-preview" src="" class="max-h-40 rounded-xl border object-contain" />
+            <button type="button" onclick="clearForumImage()" class="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-gray-900 text-white text-xs flex items-center justify-center shadow">×</button>
+          </div>
+        </div>
+
+        <button id="cp-submit-btn" type="submit" class="w-full btn-primary py-3 rounded-2xl text-sm font-bold shadow-sm">
+          發布文章至討論區
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Forum Fullscreen Image Lightbox -->
+  <div id="forum-img-lightbox" class="hidden fixed inset-0 z-[65] bg-black/90 flex items-center justify-center p-4" onclick="this.classList.add('hidden')">
+    <img id="forum-img-lightbox-src" src="" class="max-w-full max-h-[90vh] rounded-xl object-contain shadow-2xl" />
+  </div>
+
+  <!-- Custom Delete Confirm Modal (No native confirm()) -->
+  <div id="confirm-delete-modal" class="hidden fixed inset-0 z-[70] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4" onclick="if(event.target===this) closeConfirmDelete()">
+    <div class="w-full max-w-xs rounded-2xl bg-white p-5 space-y-4 shadow-xl text-center">
+      <div class="w-11 h-11 rounded-full bg-red-50 text-red-600 mx-auto flex items-center justify-center">
+        <i data-lucide="trash-2" class="w-5 h-5"></i>
+      </div>
+      <div class="space-y-1">
+        <h4 class="font-serif-tc font-bold text-base">確定要刪除這篇文章嗎？</h4>
+        <p class="text-xs" style="color: var(--text-muted);">刪除後將無法復原，底下的留言也會一併移除。</p>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="closeConfirmDelete()" class="flex-1 py-2 rounded-xl text-xs font-semibold border hover:bg-gray-50" style="border-color: var(--border-subtle);">取消</button>
+        <button id="confirm-delete-btn" onclick="executeDeletePost()" class="flex-1 py-2 rounded-xl text-xs font-bold bg-red-600 text-white hover:bg-red-700">確認刪除</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase + App Logic -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore, collection, doc, addDoc, deleteDoc, updateDoc,
+      onSnapshot, increment, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. Inline SVG Mockup Artworks (High-quality editorial ticket holders etc.)
+    // =========================================================================
+    const SVG_VER1_GREEN = `data:image/svg+xml;utf8,` + encodeURIComponent(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 420">
+        <rect width="600" height="420" fill="#C35E2C"/>
+        <text x="300" y="34" text-anchor="middle" fill="#FAF6F0" font-size="14" font-family="serif" font-weight="700" letter-spacing="2">2027 IU WORLD TOUR CONCERT</text>
+        <text x="300" y="56" text-anchor="middle" fill="#FFFFFF" font-size="12" font-family="sans-serif" letter-spacing="1.5">KAOHSIUNG  ·  Ver.1 - Green</text>
+        <!-- Ticket holder flat cut shape -->
+        <path d="M 100 90 L 500 90 L 500 120 L 535 135 L 535 320 L 500 335 L 500 365 L 100 365 L 100 335 L 65 320 L 65 135 L 100 120 Z" fill="#1E3526" stroke="#FAF6F0" stroke-width="1.5" stroke-opacity="0.4"/>
+        <!-- Fold dashed lines -->
+        <rect x="100" y="132" width="400" height="190" fill="none" stroke="#FAF6F0" stroke-width="1.5" stroke-dasharray="6,5" stroke-opacity="0.5"/>
+        <!-- Decorative inner band -->
+        <rect x="120" y="175" width="360" height="104" rx="6" fill="#2A4734"/>
+        <text x="300" y="214" text-anchor="middle" fill="#FAF6F0" font-size="24" font-family="serif" font-style="italic" font-weight="700">A Known Person</text>
+        <text x="300" y="242" text-anchor="middle" fill="#E6B99B" font-size="11" font-family="sans-serif" letter-spacing="3">2027.02.13 – 02.14  KAOHSIUNG</text>
+        <text x="300" y="262" text-anchor="middle" fill="#FAF6F0" fill-opacity="0.65" font-size="9" font-family="sans-serif">NATIONAL STADIUM</text>
+        <text x="300" y="114" text-anchor="middle" fill="#FAF6F0" fill-opacity="0.55" font-size="9" font-family="sans-serif">▲ 折線收納黏貼區 ▲</text>
+        <text x="300" y="352" text-anchor="middle" fill="#FAF6F0" fill-opacity="0.55" font-size="9" font-family="sans-serif">▼ 折線收納黏貼區 ▼</text>
+      </svg>
+    `);
+
+    const SVG_VER2_WHITE = `data:image/svg+xml;utf8,` + encodeURIComponent(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 420">
+        <rect width="600" height="420" fill="#6B5F40"/>
+        <text x="300" y="34" text-anchor="middle" fill="#F6F4EF" font-size="14" font-family="serif" font-weight="700" letter-spacing="2">2027 IU WORLD TOUR CONCERT</text>
+        <text x="300" y="56" text-anchor="middle" fill="#FFFFFF" font-size="12" font-family="sans-serif" letter-spacing="1.5">KAOHSIUNG  ·  Ver.2 - White</text>
+        <!-- Ticket holder flat cut shape -->
+        <path d="M 100 90 L 500 90 L 500 120 L 535 135 L 535 320 L 500 335 L 500 365 L 100 365 L 100 335 L 65 320 L 65 135 L 100 120 Z" fill="#F6F4EF"/>
+        <!-- Fold dashed lines -->
+        <rect x="100" y="132" width="400" height="190" fill="none" stroke="#6B5F40" stroke-width="1.5" stroke-dasharray="6,5" stroke-opacity="0.55"/>
+        <!-- Polaroid collage accents -->
+        <g transform="translate(135, 165) rotate(-5)">
+          <rect width="92" height="114" fill="#FFFFFF" stroke="#DCD5C7" stroke-width="1"/>
+          <rect x="8" y="8" width="76" height="80" fill="#3E483C" fill-opacity="0.18"/>
+          <text x="46" y="52" text-anchor="middle" fill="#3E483C" font-size="10" font-family="serif">Photo</text>
+          <text x="46" y="103" text-anchor="middle" fill="#6B5F40" font-size="8" font-family="serif">White Ver.</text>
+        </g>
+        <line x1="450" y1="90" x2="450" y2="365" stroke="#C35E2C" stroke-width="3"/>
+        <text x="330" y="218" text-anchor="middle" fill="#29241B" font-size="22" font-family="serif" font-style="italic" font-weight="700">2027 IU Concert</text>
+        <text x="330" y="248" text-anchor="middle" fill="#C35E2C" font-size="18" font-family="serif" font-weight="700">A Known Person</text>
+        <text x="300" y="114" text-anchor="middle" fill="#6B5F40" fill-opacity="0.7" font-size="9" font-family="sans-serif">▲ 折線收納黏貼區 ▲</text>
+        <text x="300" y="352" text-anchor="middle" fill="#6B5F40" fill-opacity="0.7" font-size="9" font-family="sans-serif">▼ 折線收納黏貼區 ▼</text>
+      </svg>
+    `);
+
+    const SVG_BANNER_SAMPLE = `data:image/svg+xml;utf8,` + encodeURIComponent(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 420">
+        <rect width="600" height="420" fill="#F3EDE3"/>
+        <rect x="35" y="105" width="530" height="210" rx="16" fill="#1E3526"/>
+        <rect x="49" y="119" width="502" height="182" rx="10" fill="none" stroke="#E6B99B" stroke-width="1.5" stroke-dasharray="6,4"/>
+        <text x="300" y="175" text-anchor="middle" fill="#E6B99B" font-size="13" font-family="sans-serif" letter-spacing="4">VALENTINE SPECIAL · 02.14</text>
+        <text x="300" y="225" text-anchor="middle" fill="#FAF6F0" font-size="30" font-family="serif" font-weight="700">因為是知恩，所以永遠相見</text>
+        <text x="300" y="268" text-anchor="middle" fill="#FAF6F0" fill-opacity="0.75" font-size="12" font-family="sans-serif" letter-spacing="2">IU ♥ UAENA IN KAOHSIUNG</text>
+        <text x="300" y="365" text-anchor="middle" fill="#6C5F54" font-size="12" font-family="sans-serif">版型範例預覽（僅供排版展示）</text>
+      </svg>
+    `);
+
+    const SVG_CARD_SAMPLE = `data:image/svg+xml;utf8,` + encodeURIComponent(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 420">
+        <rect width="600" height="420" fill="#ECE8DF"/>
+        <g transform="translate(115, 65) rotate(-6)">
+          <rect width="175" height="270" rx="14" fill="#C35E2C" stroke="#FFFFFF" stroke-width="4"/>
+          <text x="87" y="128" text-anchor="middle" fill="#FAF6F0" font-size="18" font-family="serif" font-weight="700">DAY 1</text>
+          <text x="87" y="156" text-anchor="middle" fill="#FAF6F0" font-size="11" font-family="sans-serif">2027.02.13 (SAT)</text>
+          <text x="87" y="235" text-anchor="middle" fill="#FAF6F0" fill-opacity="0.8" font-size="9" font-family="serif">A Known Person</text>
+        </g>
+        <g transform="translate(310, 75) rotate(6)">
+          <rect width="175" height="270" rx="14" fill="#FFFFFF" stroke="#6B5F40" stroke-width="3"/>
+          <text x="87" y="128" text-anchor="middle" fill="#3E483C" font-size="18" font-family="serif" font-weight="700">DAY 2</text>
+          <text x="87" y="156" text-anchor="middle" fill="#6B5F40" font-size="11" font-family="sans-serif">2027.02.14 (SUN)</text>
+          <text x="87" y="235" text-anchor="middle" fill="#C35E2C" font-size="9" font-family="serif">Valentine Edition</text>
+        </g>
+        <text x="300" y="388" text-anchor="middle" fill="#686051" font-size="12" font-family="sans-serif">版型範例預覽（僅供排版展示）</text>
+      </svg>
+    `);
+
+    // =========================================================================
+    // 2. Seeded Demo Items (Shown immediately, never duplicated to Firestore)
+    // =========================================================================
+    const SEED_ITEMS = [
+      {
+        id: 'seed-ver1-green',
+        isSeed: true,
+        badgeNote: '參考示範',
+        title: '〈A Known Person〉高雄場票夾 — Ver.1 Green',
+        creator: 'UAENA 票夾示範',
+        handle: '',
+        category: '票夾',
+        session: '高雄場',
+        version: 'Ver.1 Green',
+        shareMode: 'ibon',
+        ibonCode: 'ASUSJAY7A99QH',
+        fileName: '2027IU 票夾_高雄Ver1 Green.pdf',
+        expiryMode: 'unlimited',
+        expiryDate: '',
+        settings: ['彩色', '單面印列', 'A4 特殊用紙', '需折存根聯'],
+        notes: '今年演唱會的主要視覺！票夾尺寸是需要折存根聯的版型，之後蒐藏才放得進卡冊喔～之後會再發台北場（此為使用者提供之參考示範）。',
+        imageUrl: SVG_VER1_GREEN,
+        qrUrl: '',
+        allowDownload: false,
+        likes: 128,
+        copies: 94,
+        createdAtMs: 1735450000000
+      },
+      {
+        id: 'seed-ver2-white',
+        isSeed: true,
+        badgeNote: '參考示範',
+        title: '〈A Known Person〉高雄場票夾 — Ver.2 White',
+        creator: 'UAENA 票夾示範',
+        handle: '',
+        category: '票夾',
+        session: '高雄場',
+        version: 'Ver.2 White',
+        shareMode: 'ibon',
+        ibonCode: 'ASUSKG5MVQIQJ',
+        fileName: '2027IU 票夾_高雄 Ver2 White.pdf',
+        expiryMode: 'unlimited',
+        expiryDate: '',
+        settings: ['彩色', '單面印列', 'A4 特殊用紙', '需折存根聯'],
+        notes: '私心很愛 White ver. 專輯的設計！票夾尺寸是需要折存根聯的版型，之後蒐藏才放得進卡冊喔～（此為使用者提供之參考示範）。',
+        imageUrl: SVG_VER2_WHITE,
+        qrUrl: '',
+        allowDownload: false,
+        likes: 112,
+        copies: 81,
+        createdAtMs: 1735449000000
+      },
+      {
+        id: 'seed-banner-sample',
+        isSeed: true,
+        badgeNote: '版型範例',
+        title: '世運情人節場應援手幅（範例模板）',
+        creator: '平台排版示範',
+        handle: '',
+        category: '手幅',
+        session: '高雄場',
+        version: 'Valentine Ver.',
+        shareMode: 'download',
+        ibonCode: '',
+        fileName: 'sample_banner_0214.png',
+        expiryMode: 'unlimited',
+        expiryDate: '',
+        settings: ['彩色', '單面印列', 'A4 特殊用紙'],
+        notes: '僅供排版展示，請創作者上傳真實作品！手幅建議選擇較厚實的特殊用紙，舉起來更有挺度。',
+        imageUrl: SVG_BANNER_SAMPLE,
+        qrUrl: '',
+        allowDownload: true,
+        likes: 45,
+        copies: 12,
+        createdAtMs: 1735448000000
+      },
+      {
+        id: 'seed-card-sample',
+        isSeed: true,
+        badgeNote: '版型範例',
+        title: 'UAENA 雙日限定應援小卡組（範例模板）',
+        creator: '平台排版示範',
+        handle: '',
+        category: '小卡',
+        session: '高雄場',
+        version: 'Day 1 & 2',
+        shareMode: 'download',
+        ibonCode: '',
+        fileName: 'sample_photocard_set.png',
+        expiryMode: 'unlimited',
+        expiryDate: '',
+        settings: ['彩色', '雙面印列', '4x6 明信片/相片紙'],
+        notes: '僅供排版展示，支援示範下載／預覽效果！小卡印出來後可用圓角器修邊更有質感。',
+        imageUrl: SVG_CARD_SAMPLE,
+        qrUrl: '',
+        allowDownload: true,
+        likes: 38,
+        copies: 9,
+        createdAtMs: 1735447000000
+      }
+    ];
+
+    // =========================================================================
+    // 3. Global State & Local Storage Helpers
+    // =========================================================================
+    const CATEGORIES = ['全部', '票夾', '小卡', '手幅', '貼紙', '明信片', '透卡/杯套', '其他'];
+    let activeCategory = '全部';
+    let currentTab = 'gallery';
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let appId = typeof __app_id !== 'undefined' ? __app_id : 'iu-2027-kaohsiung-ibon';
+    let firebaseReady = false;
+
+    let remoteItems = [];
+    let allItems = [...SEED_ITEMS];
+    let currentDetailItemId = null;
+
+    // Upload form temporary image data
+    let uploadMainBase64 = '';
+    let uploadQrBase64 = '';
+
+    // Local persistence for queue, likes, theme, and fallback items
+    const LS_KEYS = {
+      theme: 'iu_ibon_theme_v1',
+      queue: 'iu_ibon_queue_v1',
+      likes: 'iu_ibon_likes_v1',
+      fallbackItems: 'iu_ibon_local_items_v1',
+      fallbackComments: 'iu_ibon_local_comments_v1',
+      forumLikedPosts: 'iu_forum_liked_posts_v1',
+      forumSavedPosts: 'iu_forum_saved_posts_v1',
+      forumLikedComments: 'iu_forum_liked_comments_v1',
+      forumFallbackPosts: 'iu_forum_posts_v1',
+      forumFallbackComments: 'iu_forum_comments_v1',
+      forumUserNick: 'iu_forum_user_nick_v1'
+    };
+
+    function getLS(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch {
+        return fallback;
+      }
+    }
+    function setLS(key, val) {
+      try {
+        localStorage.setItem(key, JSON.stringify(val));
+      } catch {}
+    }
+
+    let likedIds = new Set(getLS(LS_KEYS.likes, []));
+    let printQueue = getLS(LS_KEYS.queue, []); // [{id, title, ibonCode, imageUrl, settings, done}]
+
+    // =========================================================================
+    // 4. Firebase Initialization (with Graceful LocalStorage Fallback)
+    // =========================================================================
+    async function initFirebase() {
+      const indicator = document.getElementById('db-status-indicator');
+      try {
+        if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+          throw new Error('No Firebase config');
+        }
+        const config = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
+        const app = initializeApp(config);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+        currentUser = auth.currentUser;
+        firebaseReady = true;
+
+        indicator.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#128050]"></span> 雲端同步中`;
+        listenToWorks();
+        listenToForumPosts();
+      } catch (err) {
+        firebaseReady = false;
+        indicator.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span> 本機模式`;
+        remoteItems = getLS(LS_KEYS.fallbackItems, []);
+        mergeAndRender();
+        initForumFallback();
+      }
+    }
+
+    function listenToWorks() {
+      if (!firebaseReady || !currentUser) return;
+      const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'iu_ibon_works');
+      onSnapshot(colRef, (snap) => {
+        remoteItems = [];
+        snap.forEach((d) => {
+          const data = d.data();
+          remoteItems.push({
+            id: d.id,
+            ...data,
+            createdAtMs: data.createdAt?.toMillis ? data.createdAt.toMillis() : (data.createdAtMs || Date.now())
+          });
+        });
+        mergeAndRender();
+      }, (err) => {
+        console.warn('Firestore listen error:', err);
+      });
+    }
+
+    function mergeAndRender() {
+      allItems = [...remoteItems, ...SEED_ITEMS];
+      applyFilters();
+      updateQueueUI();
+    }
+
+    // =========================================================================
+    // 5. Theme Toggle
+    // =========================================================================
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      setLS(LS_KEYS.theme, theme);
+      const label = document.getElementById('theme-label');
+      const dot = document.getElementById('theme-dot');
+      if (theme === 'green') {
+        label.textContent = 'Ver.1 Green';
+        dot.style.backgroundColor = '#C35E2C';
+        document.getElementById('top-header').style.backgroundColor = 'rgba(250, 246, 240, 0.88)';
+      } else {
+        label.textContent = 'Ver.2 White';
+        dot.style.backgroundColor = '#6B5F40';
+        document.getElementById('top-header').style.backgroundColor = 'rgba(246, 244, 239, 0.88)';
+      }
+    }
+
+    window.toggleTheme = () => {
+      const cur = document.documentElement.getAttribute('data-theme') || 'green';
+      const next = cur === 'green' ? 'white' : 'green';
+      applyTheme(next);
+      showToast(next === 'green' ? '已切換至 Ver.1 Green 橘棕森林' : '已切換至 Ver.2 White 橄欖米白');
+    };
+
+    // =========================================================================
+    // 6. Live Countdown Timer (2027-02-13 18:30:00 UTC+8)
+    // =========================================================================
+    const TARGET_TIME = new Date('2027-02-13T18:30:00+08:00').getTime();
+    function updateCountdown() {
+      const now = Date.now();
+      let diff = Math.max(0, TARGET_TIME - now);
+      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+      diff -= days * 1000 * 60 * 60 * 24;
+      const hours = Math.floor(diff / (1000 * 60 * 60));
+      diff -= hours * 1000 * 60 * 60;
+      const mins = Math.floor(diff / (1000 * 60));
+      diff -= mins * 1000 * 60;
+      const secs = Math.floor(diff / 1000);
+
+      document.getElementById('cd-days').textContent = String(days);
+      document.getElementById('cd-hours').textContent = String(hours).padStart(2, '0');
+      document.getElementById('cd-mins').textContent = String(mins).padStart(2, '0');
+      document.getElementById('cd-secs').textContent = String(secs).padStart(2, '0');
+
+      const fDays = document.getElementById('forum-cd-days');
+      if (fDays) {
+        fDays.textContent = String(days);
+        document.getElementById('forum-cd-hours').textContent = String(hours).padStart(2, '0');
+        document.getElementById('forum-cd-mins').textContent = String(mins).padStart(2, '0');
+      }
+    }
+
+    // =========================================================================
+    // 7. Navigation & Tabs
+    // =========================================================================
+    window.switchTab = (tab) => {
+      currentTab = tab;
+      ['gallery', 'forum', 'upload', 'guide'].forEach((t) => {
+        const el = document.getElementById(`tab-${t}`);
+        if (el) el.classList.toggle('hidden', t !== tab);
+      });
+      document.getElementById('hero-section').classList.toggle('hidden', tab !== 'gallery');
+
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        const active = btn.dataset.nav === tab;
+        btn.classList.toggle('bg-white', active);
+        btn.classList.toggle('shadow-sm', active);
+        btn.style.color = active ? 'var(--secondary)' : 'var(--text-muted)';
+        btn.style.fontWeight = active ? '700' : '500';
+      });
+
+      document.querySelectorAll('.mob-nav-btn').forEach((btn) => {
+        const active = btn.dataset.mobNav === tab;
+        btn.style.color = active ? 'var(--primary)' : 'var(--text-muted)';
+      });
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (tab === 'upload') updateLivePreview();
+      if (tab === 'forum') {
+        renderForumBoards();
+        renderForumFeed();
+      }
+      lucide.createIcons();
+    };
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, (s) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[s]));
+    }
+
+    function buildCardHTML(item, isPreview = false) {
+      const liked = likedIds.has(item.id);
+      const inQueue = printQueue.some((q) => q.id === item.id);
+      const expiryBadge = item.shareMode === 'ibon'
+        ? (item.expiryMode === 'unlimited'
+            ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold text-white shadow-sm" style="background-color: var(--ibon-green);">ibon 無期限</span>`
+            : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-600 text-white shadow-sm">期限至 ${escapeHtml(item.expiryDate || '限時')}</span>`)
+        : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-800/80 text-white shadow-sm">原圖下載</span>`;
+
+      const codeBlock = item.shareMode === 'ibon' && item.ibonCode
+        ? `<div class="rounded-xl p-2.5 flex items-center justify-between gap-2 border" style="background-color: var(--ibon-soft); border-color: rgba(18,128,80,0.2);">
+             <div class="min-w-0">
+               <div class="text-[10px] font-bold uppercase tracking-wider" style="color: var(--ibon-green);">ibon 取件編號</div>
+               <div class="font-mono-code text-sm sm:text-base font-extrabold truncate" style="color: #0D5C39;">${escapeHtml(item.ibonCode)}</div>
+             </div>
+             <button type="button" ${isPreview ? 'disabled' : `onclick="event.stopPropagation(); copyIbonCode('${item.id}', '${escapeHtml(item.ibonCode)}')"`} class="shrink-0 px-3 py-2 rounded-lg text-xs font-bold text-white transition active:scale-95 hover:opacity-90" style="background-color: var(--ibon-green);">
+               複製編號
+             </button>
+           </div>`
+        : `<div class="rounded-xl p-2.5 flex items-center justify-between gap-2 theme-soft">
+             <span class="text-xs font-semibold" style="color: var(--text-muted);">開放原圖下載自印</span>
+             <span class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white border" style="border-color: var(--border-subtle); color: var(--secondary);">查看詳情</span>
+           </div>`;
+
+      return `
+        <article ${isPreview ? '' : `onclick="openDetailModal('${item.id}')"`} class="theme-surface rounded-2xl overflow-hidden flex flex-col ${isPreview ? '' : 'card-hover cursor-pointer'}">
+          <!-- Preview Image -->
+          <div class="relative aspect-[10/7] bg-gray-100 overflow-hidden">
+            <img src="${item.imageUrl || SVG_VER1_GREEN}" alt="${escapeHtml(item.title)}" class="w-full h-full object-cover" loading="lazy" />
+            <div class="absolute top-2.5 left-2.5 flex flex-wrap gap-1.5">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/95 shadow-sm" style="color: var(--secondary);">${escapeHtml(item.category || '應援')}</span>
+              ${item.version ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-black/60 text-white backdrop-blur-sm">${escapeHtml(item.version)}</span>` : ''}
+            </div>
+            <div class="absolute top-2.5 right-2.5 flex flex-col items-end gap-1">
+              ${expiryBadge}
+              ${item.badgeNote ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-300 shadow-sm">${escapeHtml(item.badgeNote)}</span>` : ''}
+            </div>
+          </div>
+
+          <!-- Content -->
+          <div class="p-4 flex-1 flex flex-col gap-3">
+            <div class="space-y-1">
+              <h3 class="font-serif-tc font-bold text-base leading-snug line-clamp-2" style="color: var(--secondary);">${escapeHtml(item.title || '未命名應援作品')}</h3>
+              <div class="flex items-center gap-1.5 text-xs" style="color: var(--text-muted);">
+                <i data-lucide="user" class="w-3.5 h-3.5"></i>
+                <span class="font-medium truncate">${escapeHtml(item.creator || '匿名 UAENA')}</span>
+                ${item.handle ? `<span class="opacity-70 truncate">${escapeHtml(item.handle)}</span>` : ''}
+              </div>
+              <p class="text-xs line-clamp-2 leading-relaxed pt-0.5" style="color: var(--text-muted);">${escapeHtml(item.notes || '點擊查看完整列印設定與說明')}</p>
+            </div>
+
+            <!-- Print Settings Tags -->
+            <div class="flex flex-wrap gap-1.5">
+              ${(item.settings || []).slice(0, 4).map((s) => `<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold" style="background-color: var(--bg-soft); color: var(--secondary);">${escapeHtml(s)}</span>`).join('')}
+            </div>
+
+            <!-- ibon Code Box -->
+            <div class="mt-auto">
+              ${codeBlock}
+            </div>
+
+            <!-- Footer Actions -->
+            <div class="pt-2 border-t flex items-center justify-between text-xs" style="border-color: var(--border-subtle);">
+              <div class="flex items-center gap-3">
+                <button type="button" ${isPreview ? 'disabled' : `onclick="event.stopPropagation(); toggleLike('${item.id}')"`} class="inline-flex items-center gap-1 font-semibold transition hover:opacity-80 ${liked ? 'text-rose-500' : ''}" style="${liked ? '' : 'color: var(--text-muted);'}">
+                  <i data-lucide="heart" class="w-4 h-4 ${liked ? 'fill-rose-500' : ''}"></i>
+                  <span>${item.likes || 0}</span>
+                </button>
+                <span class="inline-flex items-center gap-1" style="color: var(--text-muted);" title="複製列印次數">
+                  <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                  <span>${item.copies || 0}</span>
+                </span>
+              </div>
+              <button type="button" ${isPreview ? 'disabled' : `onclick="event.stopPropagation(); toggleQueue('${item.id}')"`} class="inline-flex items-center gap-1 font-semibold px-2.5 py-1 rounded-full transition" style="${inQueue ? 'background-color: var(--primary-soft); color: var(--primary);' : 'color: var(--text-muted);'}">
+                <i data-lucide="${inQueue ? 'bookmark-check' : 'bookmark-plus'}" class="w-4 h-4"></i>
+                <span>${inQueue ? '已加清單' : '列印清單'}</span>
+              </button>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    // =========================================================================
+    // 9. Actions: Copy ibon Code, Like, Queue
+    // =========================================================================
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+
+    window.copyIbonCode = async (id, code) => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(code);
+        } else {
+          fallbackCopy(code);
+        }
+      } catch {
+        fallbackCopy(code);
+      }
+      showToast(`已複製取件編號：${code}`, 'success');
+
+      // Increment copy count
+      const item = allItems.find((i) => i.id === id);
+      if (item) {
+        item.copies = (item.copies || 0) + 1;
+        applyFilters();
+        if (firebaseReady && !item.isSeed) {
+          try {
+            await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'iu_ibon_works', id), { copies: increment(1) });
+          } catch {}
+        }
+      }
+    };
+
+    window.toggleLike = async (id) => {
+      const item = allItems.find((i) => i.id === id);
+      if (!item) return;
+      const already = likedIds.has(id);
+      if (already) {
+        likedIds.delete(id);
+        item.likes = Math.max(0, (item.likes || 0) - 1);
+      } else {
+        likedIds.add(id);
+        item.likes = (item.likes || 0) + 1;
+      }
+      setLS(LS_KEYS.likes, [...likedIds]);
+      applyFilters();
+
+      if (firebaseReady && !item.isSeed) {
+        try {
+          await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'iu_ibon_works', id), {
+            likes: increment(already ? -1 : 1)
+          });
+        } catch {}
+      }
+    };
+
+    window.toggleQueue = (id) => {
+      const item = allItems.find((i) => i.id === id);
+      if (!item) return;
+      const idx = printQueue.findIndex((q) => q.id === id);
+      if (idx >= 0) {
+        printQueue.splice(idx, 1);
+        showToast('已從列印清單移除');
+      } else {
+        printQueue.unshift({
+          id: item.id,
+          title: item.title,
+          ibonCode: item.ibonCode || '',
+          imageUrl: item.imageUrl || SVG_VER1_GREEN,
+          settings: item.settings || [],
+          done: false
+        });
+        showToast('已加入「我的列印清單」', 'success');
+      }
+      setLS(LS_KEYS.queue, printQueue);
+      updateQueueUI();
+      applyFilters();
+    };
+
+    window.toggleQueueDone = (id) => {
+      const q = printQueue.find((x) => x.id === id);
+      if (q) {
+        q.done = !q.done;
+        setLS(LS_KEYS.queue, printQueue);
+        updateQueueUI();
+      }
+    };
+
+    window.clearCompletedQueue = () => {
+      printQueue = printQueue.filter((q) => !q.done);
+      setLS(LS_KEYS.queue, printQueue);
+      updateQueueUI();
+      applyFilters();
+    };
+
+    function updateQueueUI() {
+      const total = printQueue.length;
+      const doneCount = printQueue.filter((q) => q.done).length;
+      document.getElementById('queue-count-badge').textContent = total;
+      document.getElementById('mob-queue-badge').textContent = total;
+      document.getElementById('queue-progress-text').textContent = `已完成 ${doneCount} / ${total} 件`;
+      document.getElementById('queue-progress-bar').style.width = total > 0 ? `${Math.round((doneCount / total) * 100)}%` : '0%';
+
+      const container = document.getElementById('queue-list-container');
+      if (total === 0) {
+        container.innerHTML = `
+          <div class="text-center py-12 px-4 space-y-2">
+            <div class="w-12 h-12 rounded-2xl mx-auto flex items-center justify-center bg-white border" style="border-color: var(--border-subtle); color: var(--text-muted);">
+              <i data-lucide="bookmark" class="w-6 h-6"></i>
+            </div>
+            <p class="text-sm font-bold">清單目前是空的</p>
+            <p class="text-xs" style="color: var(--text-muted);">在應援牆點擊「列印清單」收藏想印的票夾與小卡，去 7-11 時就能一次核對！</p>
+          </div>`;
+      } else {
+        container.innerHTML = printQueue.map((q) => `
+          <div class="bg-white rounded-2xl p-3 border flex gap-3 items-start ${q.done ? 'opacity-65' : ''}" style="border-color: var(--border-subtle);">
+            <input type="checkbox" ${q.done ? 'checked' : ''} onchange="toggleQueueDone('${q.id}')" class="w-4 h-4 mt-1 rounded accent-[#128050] cursor-pointer" />
+            <img src="${q.imageUrl}" alt="" class="w-14 h-14 rounded-xl object-cover shrink-0 bg-gray-100" />
+            <div class="flex-1 min-w-0 space-y-1">
+              <div class="text-xs font-bold truncate ${q.done ? 'line-through' : ''}" style="color: var(--secondary);">${escapeHtml(q.title)}</div>
+              ${q.ibonCode ? `
+                <div class="flex items-center justify-between gap-2 bg-[#128050]/10 px-2 py-1 rounded-lg">
+                  <span class="font-mono-code text-xs font-extrabold text-[#0D5C39] truncate">${escapeHtml(q.ibonCode)}</span>
+                  <button onclick="copyIbonCode('${q.id}', '${escapeHtml(q.ibonCode)}')" class="text-[10px] font-bold text-white bg-[#128050] px-2 py-0.5 rounded">複製</button>
+                </div>` : `<div class="text-[10px]" style="color: var(--text-muted);">原圖下載自印</div>`}
+              <div class="flex flex-wrap gap-1">
+                ${(q.settings || []).slice(0, 3).map((s) => `<span class="text-[9px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">${escapeHtml(s)}</span>`).join('')}
+              </div>
+            </div>
+            <button onclick="toggleQueue('${q.id}')" class="text-gray-400 hover:text-red-500 p-1" title="移出清單">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </div>
+        `).join('');
+      }
+      lucide.createIcons();
+    }
+
+    window.openQueueDrawer = () => {
+      document.getElementById('queue-drawer-backdrop').classList.remove('hidden');
+      document.getElementById('queue-drawer').classList.remove('translate-x-full');
+      updateQueueUI();
+    };
+    window.closeQueueDrawer = () => {
+      document.getElementById('queue-drawer-backdrop').classList.add('hidden');
+      document.getElementById('queue-drawer').classList.add('translate-x-full');
+    };
+
+    // =========================================================================
+    // 10. Detail Modal + PNG Memo Card Generator + Comments
+    // =========================================================================
+    window.openDetailModal = (id) => {
+      const item = allItems.find((i) => i.id === id);
+      if (!item) return;
+      currentDetailItemId = id;
+      const isAuthor = currentUser && item.authorUid && item.authorUid === currentUser.uid;
+      const body = document.getElementById('detail-modal-body');
+
+      body.innerHTML = `
+        <div class="grid md:grid-cols-12 gap-6 items-start">
+          <!-- Left Image / QR Switch -->
+          <div class="md:col-span-6 space-y-3">
+            ${item.qrUrl ? `
+              <div class="flex gap-2 p-1 rounded-xl theme-soft">
+                <button onclick="switchModalMedia('preview')" id="mm-btn-preview" class="flex-1 py-1.5 rounded-lg text-xs font-bold bg-white shadow-sm">預覽圖</button>
+                <button onclick="switchModalMedia('qr')" id="mm-btn-qr" class="flex-1 py-1.5 rounded-lg text-xs font-bold opacity-70">ibon QR Code</button>
+              </div>` : ''}
+            <div class="rounded-2xl overflow-hidden bg-gray-100 border" style="border-color: var(--border-subtle);">
+              <img id="modal-media-preview" src="${item.imageUrl || SVG_VER1_GREEN}" class="w-full h-auto max-h-[420px] object-contain mx-auto" />
+              ${item.qrUrl ? `
+                <div id="modal-media-qr" class="hidden p-6 bg-white text-center space-y-3">
+                  <img src="${item.qrUrl}" onclick="openQrLightbox('${item.qrUrl}', '${escapeHtml(item.ibonCode)}')" class="max-h-64 mx-auto cursor-zoom-in border rounded-xl p-2" />
+                  <p class="text-xs font-semibold text-[#128050]">點擊 QR Code 可全螢幕放大方便機台掃描</p>
+                </div>` : ''}
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              <button onclick="downloadMemoCard('${item.id}')" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-bold border inline-flex items-center justify-center gap-1.5 bg-white hover:bg-gray-50" style="border-color: var(--border-subtle); color: var(--secondary);">
+                <i data-lucide="smartphone" class="w-4 h-4" style="color: var(--primary);"></i>
+                下載 7-11 存圖備忘卡 (PNG)
+              </button>
+              ${item.allowDownload ? `
+                <a href="${item.imageUrl}" download="${escapeHtml(item.fileName || item.title)}.png" class="py-2.5 px-4 rounded-xl text-xs font-bold btn-secondary inline-flex items-center gap-1.5">
+                  <i data-lucide="download" class="w-4 h-4"></i>
+                  下載原圖
+                </a>` : ''}
+            </div>
+          </div>
+
+          <!-- Right Info -->
+          <div class="md:col-span-6 space-y-4">
+            <div class="flex flex-wrap gap-1.5">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-bold" style="background-color: var(--primary-soft); color: var(--primary);">${escapeHtml(item.category)}</span>
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold theme-soft">${escapeHtml(item.session || '高雄場')}</span>
+              ${item.version ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-gray-100">${escapeHtml(item.version)}</span>` : ''}
+              ${item.badgeNote ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">${escapeHtml(item.badgeNote)}</span>` : ''}
+            </div>
+
+            <div>
+              <h2 class="font-serif-tc text-xl sm:text-2xl font-bold leading-snug" style="color: var(--secondary);">${escapeHtml(item.title)}</h2>
+              <p class="text-xs mt-1" style="color: var(--text-muted);">
+                創作者：<strong>${escapeHtml(item.creator)}</strong> ${item.handle ? `(${escapeHtml(item.handle)})` : ''}
+              </p>
+            </div>
+
+            ${item.shareMode === 'ibon' && item.ibonCode ? `
+              <div class="rounded-2xl p-4 border-2 space-y-2" style="background-color: var(--ibon-soft); border-color: var(--ibon-green);">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-[#128050]">7-ELEVEN ibon 取件編號</span>
+                  <span class="text-[11px] font-bold text-white bg-[#128050] px-2 py-0.5 rounded-full">${item.expiryMode === 'unlimited' ? '無期限' : `期限 ${escapeHtml(item.expiryDate)}`}</span>
+                </div>
+                <div class="font-mono-code text-2xl sm:text-3xl font-extrabold text-[#0D5C39] break-all">${escapeHtml(item.ibonCode)}</div>
+                ${item.fileName ? `<div class="text-[11px] text-gray-600">檔案資訊：${escapeHtml(item.fileName)}</div>` : ''}
+                <button onclick="copyIbonCode('${item.id}', '${escapeHtml(item.ibonCode)}')" class="w-full py-2.5 rounded-xl text-sm font-bold text-white bg-[#128050] hover:opacity-95 transition">
+                  一鍵複製取件編號
+                </button>
+              </div>` : ''}
+
+            <!-- Print Warning Box -->
+            <div class="rounded-2xl p-4 bg-amber-50 border border-amber-200 space-y-2">
+              <div class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                <i data-lucide="alert-circle" class="w-4 h-4"></i>
+                重要！建議列印設定
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${(item.settings || []).map((s) => `<span class="px-2.5 py-1 rounded-lg bg-white border border-amber-200 text-xs font-bold text-amber-900">${escapeHtml(s)}</span>`).join('')}
+              </div>
+              <p class="text-xs leading-relaxed text-amber-950/85 whitespace-pre-line pt-1">${escapeHtml(item.notes || '')}</p>
+            </div>
+
+            ${isAuthor ? `
+              <button onclick="deleteWork('${item.id}')" class="text-xs font-bold text-red-600 hover:underline inline-flex items-center gap-1">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> 刪除我的作品
+              </button>` : ''}
+
+            <!-- Comments / Fan Check-in -->
+            <div class="pt-4 border-t space-y-3" style="border-color: var(--border-subtle);">
+              <h4 class="font-serif-tc font-bold text-sm" style="color: var(--secondary);">返圖／感謝留言區</h4>
+              <div id="modal-comments-list" class="space-y-2 max-h-48 overflow-y-auto pr-1">
+                <p class="text-xs" style="color: var(--text-muted);">載入留言中...</p>
+              </div>
+              <form onsubmit="submitComment(event, '${item.id}')" class="flex gap-2">
+                <input id="comment-input" type="text" required placeholder="謝謝太太！已去印出來超有質感 💛" class="flex-1 px-3 py-2 rounded-xl text-xs border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+                <button type="submit" class="btn-primary px-4 py-2 rounded-xl text-xs font-bold shrink-0">送出</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('detail-modal').classList.remove('hidden');
+      lucide.createIcons();
+      loadComments(id);
+    };
+
+    window.closeDetailModal = () => {
+      document.getElementById('detail-modal').classList.add('hidden');
+      currentDetailItemId = null;
+    };
+
+    window.switchModalMedia = (mode) => {
+      const p = document.getElementById('modal-media-preview');
+      const q = document.getElementById('modal-media-qr');
+      const bp = document.getElementById('mm-btn-preview');
+      const bq = document.getElementById('mm-btn-qr');
+      if (!q) return;
+      if (mode === 'qr') {
+        p.classList.add('hidden'); q.classList.remove('hidden');
+        bq.classList.add('bg-white', 'shadow-sm'); bq.classList.remove('opacity-70');
+        bp.classList.remove('bg-white', 'shadow-sm'); bp.classList.add('opacity-70');
+      } else {
+        q.classList.add('hidden'); p.classList.remove('hidden');
+        bp.classList.add('bg-white', 'shadow-sm'); bp.classList.remove('opacity-70');
+        bq.classList.remove('bg-white', 'shadow-sm'); bq.classList.add('opacity-70');
+      }
+    };
+
+    window.openQrLightbox = (url, code) => {
+      document.getElementById('qr-lightbox-img').src = url;
+      document.getElementById('qr-lightbox-code').textContent = code || '';
+      document.getElementById('qr-lightbox').classList.remove('hidden');
+    };
+    window.closeQrLightbox = () => {
+      document.getElementById('qr-lightbox').classList.add('hidden');
+    };
+
+    // Canvas 7-11 Memo Card Generator
+    window.downloadMemoCard = (id) => {
+      const item = allItems.find((i) => i.id === id);
+      if (!item) return;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 720;
+      canvas.height = 1080;
+      const ctx = canvas.getContext('2d');
+
+      // Background
+      ctx.fillStyle = '#FAF6F0';
+      ctx.fillRect(0, 0, 720, 1080);
+
+      // Border card
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.roundRect(40, 40, 640, 1000, 36);
+      ctx.fill();
+      ctx.strokeStyle = '#E5DDD0';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // Header text
+      ctx.fillStyle = '#C35E2C';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('2027 IU WORLD TOUR CONCERT', 360, 105);
+
+      ctx.fillStyle = '#1E3526';
+      ctx.font = 'bold 34px serif';
+      ctx.fillText('〈A Known Person〉高雄場', 360, 152);
+
+      // Title
+      ctx.fillStyle = '#2D2620';
+      ctx.font = 'bold 24px sans-serif';
+      const titleText = (item.title || '').slice(0, 26);
+      ctx.fillText(titleText, 360, 640);
+
+      ctx.fillStyle = '#6C5F54';
+      ctx.font = '18px sans-serif';
+      ctx.fillText(`創作者：${item.creator || 'UAENA'}`, 360, 678);
+
+      // ibon code box
+      ctx.fillStyle = 'rgba(18, 128, 80, 0.1)';
+      ctx.beginPath();
+      ctx.roundRect(85, 718, 550, 130, 24);
+      ctx.fill();
+      ctx.strokeStyle = '#128050';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.fillStyle = '#128050';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillText('7-ELEVEN ibon 取件編號', 360, 758);
+
+      ctx.fillStyle = '#0D5C39';
+      ctx.font = 'bold 46px monospace';
+      ctx.fillText(item.ibonCode || '請下載原圖自印', 360, 818);
+
+      // Print settings
+      ctx.fillStyle = '#2D2620';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillText(`列印設定：${(item.settings || []).join(' / ')}`, 360, 910);
+
+      ctx.fillStyle = '#6C5F54';
+      ctx.font = '16px sans-serif';
+      ctx.fillText('2027.02.13 – 02.14 高雄國家體育場 · 應援 ibon 共享站', 360, 990);
+
+      // Draw image preview
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(90, 185, 540, 405, 24);
+        ctx.clip();
+        ctx.drawImage(img, 90, 185, 540, 405);
+        ctx.restore();
+
+        const link = document.createElement('a');
+        link.download = `IU2027_ibon備忘卡_${item.ibonCode || 'card'}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        showToast('已下載 7-11 存圖備忘卡 PNG！', 'success');
+      };
+      img.onerror = () => {
+        const link = document.createElement('a');
+        link.download = `IU2027_ibon備忘卡_${item.ibonCode || 'card'}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        showToast('已下載 7-11 存圖備忘卡 PNG！', 'success');
+      };
+      img.src = item.imageUrl || SVG_VER1_GREEN;
+    };
+
+    // Comments
+    function loadComments(workId) {
+      const list = document.getElementById('modal-comments-list');
+      if (!list) return;
+
+      if (firebaseReady) {
+        const cRef = collection(db, 'artifacts', appId, 'public', 'data', `iu_comments_${workId}`);
+        onSnapshot(cRef, (snap) => {
+          const items = [];
+          snap.forEach((d) => items.push({ id: d.id, ...d.data() }));
+          items.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+          renderComments(items);
+        }, () => {
+          renderComments([]);
+        });
+      } else {
+        const all = getLS(LS_KEYS.fallbackComments, {});
+        renderComments(all[workId] || []);
+      }
+    }
+
+    function renderComments(comments) {
+      const list = document.getElementById('modal-comments-list');
+      if (!list) return;
+      if (comments.length === 0) {
+        list.innerHTML = `<p class="text-xs py-2" style="color: var(--text-muted);">還沒有留言，快來留下一句感謝給創作者吧！</p>`;
+        return;
+      }
+      list.innerHTML = comments.map((c) => `
+        <div class="rounded-xl px-3 py-2 theme-soft text-xs space-y-0.5">
+          <div class="font-bold" style="color: var(--secondary);">${escapeHtml(c.author || 'UAENA')}</div>
+          <div style="color: var(--text-main);">${escapeHtml(c.text)}</div>
+        </div>
+      `).join('');
+    }
+
+    window.submitComment = async (e, workId) => {
+      e.preventDefault();
+      const input = document.getElementById('comment-input');
+      const text = (input.value || '').trim();
+      if (!text) return;
+      input.value = '';
+
+      const payload = { author: 'UAENA', text, createdAtMs: Date.now() };
+      if (firebaseReady) {
+        try {
+          await addDoc(collection(db, 'artifacts', appId, 'public', 'data', `iu_comments_${workId}`), payload);
+          showToast('感謝留言已送出！', 'success');
+        } catch {
+          showToast('留言送出失敗，請稍後再試');
+        }
+      } else {
+        const all = getLS(LS_KEYS.fallbackComments, {});
+        all[workId] = [payload, ...(all[workId] || [])];
+        setLS(LS_KEYS.fallbackComments, all);
+        renderComments(all[workId]);
+        showToast('已送出留言（本機模式）', 'success');
+      }
+    };
+
+    window.deleteWork = async (id) => {
+      if (!firebaseReady) return;
+      try {
+        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'iu_ibon_works', id));
+        closeDetailModal();
+        showToast('已刪除作品');
+      } catch {
+        showToast('刪除失敗');
+      }
+    };
+
+    // =========================================================================
+    // 11. Upload Form, Image Compression & Live Preview
+    // =========================================================================
+    function compressImage(file, maxWidth, quality) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const scale = Math.min(1, maxWidth / img.width);
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            let dataUrl = canvas.toDataURL('image/jpeg', quality);
+            if (dataUrl.length > 750000) {
+              dataUrl = canvas.toDataURL('image/jpeg', Math.max(0.45, quality - 0.25));
+            }
+            resolve(dataUrl);
+          };
+          img.onerror = reject;
+          img.src = ev.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    window.handleImageFile = async (event, type) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try {
+        const maxW = type === 'main' ? 960 : 600;
+        const dataUrl = await compressImage(file, maxW, 0.78);
+        if (type === 'main') {
+          uploadMainBase64 = dataUrl;
+          document.getElementById('main-upload-placeholder').classList.add('hidden');
+          document.getElementById('main-upload-preview-wrap').classList.remove('hidden');
+          document.getElementById('main-upload-thumb').src = dataUrl;
+          updateLivePreview();
+        } else {
+          uploadQrBase64 = dataUrl;
+          document.getElementById('qr-upload-status').textContent = `已上傳 (${file.name})`;
+          document.getElementById('qr-upload-status').style.color = 'var(--ibon-green)';
+        }
+        showToast('圖片最佳化處理完成！', 'success');
+      } catch {
+        showToast('圖片讀取失敗，請更換其他 JPG/PNG 檔案');
+      }
+    };
+
+    window.toggleShareMode = () => {
+      const mode = document.querySelector('input[name="shareMode"]:checked').value;
+      document.getElementById('ibon-fields-wrap').classList.toggle('hidden', mode !== 'ibon');
+      updateLivePreview();
+    };
+
+    window.toggleExpiryMode = () => {
+      const mode = document.querySelector('input[name="expiryMode"]:checked').value;
+      document.getElementById('f-expiry-date').classList.toggle('hidden', mode !== 'date');
+      updateLivePreview();
+    };
+
+    function getCheckedSettings() {
+      return [...document.querySelectorAll('.setting-chip input:checked')].map((el) => el.value);
+    }
+
+    window.updateLivePreview = () => {
+      const shareMode = document.querySelector('input[name="shareMode"]:checked').value;
+      const expiryMode = document.querySelector('input[name="expiryMode"]:checked').value;
+      const mockItem = {
+        id: 'preview',
+        title: document.getElementById('f-title').value || '〈A Known Person〉高雄場應援票夾',
+        creator: document.getElementById('f-creator').value || 'UAENA 創作者',
+        handle: document.getElementById('f-handle').value || '',
+        category: document.getElementById('f-category').value,
+        session: document.getElementById('f-session').value,
+        version: document.getElementById('f-version').value,
+        shareMode,
+        ibonCode: document.getElementById('f-ibon-code').value || (shareMode === 'ibon' ? 'XXXXXXXXXXXX' : ''),
+        expiryMode,
+        expiryDate: document.getElementById('f-expiry-date').value || '',
+        settings: getCheckedSettings(),
+        notes: document.getElementById('f-notes').value || '填寫列印提醒與設計理念，會顯示在這裡喔！',
+        imageUrl: uploadMainBase64 || SVG_VER1_GREEN,
+        likes: 0,
+        copies: 0
+      };
+      document.getElementById('live-preview-container').innerHTML = buildCardHTML(mockItem, true);
+      lucide.createIcons();
+    };
+
+    window.handleUploadSubmit = async (e) => {
+      e.preventDefault();
+      if (!uploadMainBase64) {
+        showToast('請先上傳作品主視覺圖片！');
+        return;
+      }
+      const shareMode = document.querySelector('input[name="shareMode"]:checked').value;
+      const ibonCode = document.getElementById('f-ibon-code').value.trim().toUpperCase();
+      if (shareMode === 'ibon' && !ibonCode) {
+        showToast('請填寫 ibon 取件編號，或切換為「僅提供原圖下載自印」');
+        return;
+      }
+
+      const btn = document.getElementById('submit-upload-btn');
+      btn.disabled = true;
+      btn.innerHTML = '發布中...';
+
+      const newWork = {
+        title: document.getElementById('f-title').value.trim(),
+        creator: document.getElementById('f-creator').value.trim(),
+        handle: document.getElementById('f-handle').value.trim(),
+        category: document.getElementById('f-category').value,
+        session: document.getElementById('f-session').value,
+        version: document.getElementById('f-version').value.trim(),
+        shareMode,
+        ibonCode: shareMode === 'ibon' ? ibonCode : '',
+        fileName: document.getElementById('f-filename').value.trim(),
+        expiryMode: document.querySelector('input[name="expiryMode"]:checked').value,
+        expiryDate: document.getElementById('f-expiry-date').value,
+        settings: getCheckedSettings(),
+        notes: document.getElementById('f-notes').value.trim(),
+        allowDownload: document.getElementById('f-allow-download').checked,
+        imageUrl: uploadMainBase64,
+        qrUrl: shareMode === 'ibon' ? uploadQrBase64 : '',
+        likes: 0,
+        copies: 0,
+        authorUid: currentUser?.uid || 'local',
+        createdAtMs: Date.now()
+      };
+
+      try {
+        if (firebaseReady) {
+          await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'iu_ibon_works'), {
+            ...newWork,
+            createdAt: serverTimestamp()
+          });
+        } else {
+          const localList = getLS(LS_KEYS.fallbackItems, []);
+          localList.unshift({ id: `local-${Date.now()}`, ...newWork });
+          setLS(LS_KEYS.fallbackItems, localList);
+          remoteItems = localList;
+          mergeAndRender();
+        }
+
+        // Reset form
+        document.getElementById('upload-form').reset();
+        uploadMainBase64 = '';
+        uploadQrBase64 = '';
+        document.getElementById('main-upload-placeholder').classList.remove('hidden');
+        document.getElementById('main-upload-preview-wrap').classList.add('hidden');
+        document.getElementById('qr-upload-status').textContent = '尚未上傳';
+        showToast('作品發布成功！感謝你為 UAENA 的應援 💛', 'success');
+        switchTab('gallery');
+      } catch (err) {
+        console.error(err);
+        showToast('發布失敗，可能是圖片體積過大，請換張較小的圖片再試');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<i data-lucide="send" class="w-4 h-4"></i> 發布至應援共享牆`;
+        lucide.createIcons();
+      }
+    };
+
+    // =========================================================================
+    // 12. Toast Notifications
+    // =========================================================================
+    window.showToast = (message, type = 'info') => {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const bg = type === 'success' ? '#128050' : '#2D2620';
+      el.className = 'toast-enter px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold text-white shadow-lg flex items-center gap-2 whitespace-nowrap';
+      el.style.backgroundColor = bg;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 260);
+      }, 2400);
+    };
+
+    // =========================================================================
+    // 13. Bootstrap
+    // =========================================================================
+    applyTheme(getLS(LS_KEYS.theme, 'green'));
+    renderCategoryPills();
+    updateCountdown();
+    setInterval(updateCountdown, 1000);
+    mergeAndRender();
+    switchTab('gallery');
+    initFirebase();
+    lucide.createIcons();
+
+    // =========================================================================
+    // 14. UAENA Discussion Forum (Dcard-inspired)
+    // =========================================================================
+    const FORUM_BOARDS = [
+      { id: 'all', name: '全部文章', icon: 'layers', color: '#1E3526' },
+      { id: 'saved', name: '我的收藏', icon: 'bookmark', color: '#C35E2C' },
+      { id: '應援物討論', name: '應援物討論', icon: 'palette', color: '#C35E2C' },
+      { id: '世運交通住宿', name: '世運交通住宿', icon: 'train-front', color: '#128050' },
+      { id: '現場認親揪團', name: '現場認親揪團', icon: 'users', color: '#8A5A44' },
+      { id: '歌單閒聊', name: '歌單閒聊', icon: 'music-2', color: '#6B5F40' },
+      { id: '新手發問', name: '新手發問', icon: 'help-circle', color: '#3E483C' },
+      { id: '票務交流', name: '票務交流', icon: 'ticket', color: '#B45309' }
+    ];
+
+    const HOT_TAGS = ['世運主場館', '情人節場', 'A4特殊用紙', '求票避雷', '手燈', '左營高鐵'];
+
+    const nowMs = Date.now();
+    const SEED_FORUM_POSTS = [
+      {
+        id: 'fp-seed-1',
+        isSeed: true,
+        board: '應援物討論',
+        title: '實測 7-11 A4 特殊用紙印 Ver.1 Green 票夾的色差與折法心得！',
+        content: '剛衝去樓下小七印了共享牆的 Ver.1 Green 票夾～\n跟大家分享一下實測結果：\n1. 紙張一定要選「A4 特殊用紙」，磅數夠厚折存根聯的時候超挺，不會軟趴趴！\n2. 橘棕色背景在機台印出來比手機螢幕稍微暖一點點，但反而更有韓系海報的復古紙質感。\n3. 裁切時建議用美工刀配鐵尺，虛線先用沒水的原子筆輕輕壓過再折，邊角會漂亮很多！\n\n大家印出來都放進哪一款卡冊呢？',
+        authorName: '匿名 UAENA',
+        isAnonymous: true,
+        session: '兩天全勤',
+        tags: ['A4特殊用紙', '應援物', '世運主場館'],
+        imageUrl: SVG_VER1_GREEN,
+        likes: 86,
+        commentCount: 4,
+        createdAtMs: nowMs - 1000 * 60 * 35
+      },
+      {
+        id: 'fp-seed-2',
+        isSeed: true,
+        board: '世運交通住宿',
+        title: '2/13、2/14 高雄世運散場回左營高鐵攻略整理',
+        content: '整理之前去高雄國家體育場（世運主場館）看演唱會的散場經驗給外縣市 UAENA：\n\n• 捷運紅線「世運站」往左營方向只要 1 站就到高鐵左營站，通常散場會啟動人潮管制與加班車。\n• 建議出門前先加值好悠遊卡／一卡通（或準備好雙向搭車金額），省去排隊買單程票的時間。\n• 如果趕末班高鐵，散場記得先往 1 號出口方向順著引導走，不要逗留拍場外燈箱。\n\n※ 實際交通管制與末班車加開時間，請以當日高雄捷運與主辦單位公告為準喔！',
+        authorName: '高雄在地小知恩',
+        isAnonymous: false,
+        session: '2/13場',
+        tags: ['世運主場館', '左營高鐵'],
+        imageUrl: '',
+        likes: 142,
+        commentCount: 3,
+        createdAtMs: nowMs - 1000 * 60 * 140
+      },
+      {
+        id: 'fp-seed-3',
+        isSeed: true,
+        board: '現場認親揪團',
+        title: '2/14 情人節場有人要一起在世運大道領小卡、大合照嗎？',
+        content: '一個人看 2/14 情人節場有點害羞，想揪也是獨自前往或想認識新朋友的 UAENA 們！\n\n預計集合時間：2/14（日）下午 15:00 左右\n地點：世運大道入口處（當天會在留言更新穿著與識別物）\n活動：一起晃應援攤位、互領小卡、幫彼此跟場外主視覺合照～\n\n有興趣的歡迎留言＋1，大家一起開開心心過情人節💛',
+        authorName: '匿名 UAENA',
+        isAnonymous: true,
+        session: '2/14場',
+        tags: ['情人節場', '世運主場館'],
+        imageUrl: SVG_BANNER_SAMPLE,
+        likes: 64,
+        commentCount: 3,
+        createdAtMs: nowMs - 1000 * 60 * 260
+      },
+      {
+        id: 'fp-seed-4',
+        isSeed: true,
+        board: '歌單閒聊',
+        title: '〈A Known Person〉大家最希望安可唱哪一首？私心許願夜信＋Love wins all',
+        content: '每天上班都在單曲循環倒數高雄場了～\n真的好期待在世運主場館這種萬人戶外場地聽到全場大合唱！\n\n我自己的前三名許願：\n1. Through the Night（夜信）\n2. Love wins all\n3. Good Day（三段高音現場一定起雞皮疙瘩）\n\n大家的必聽清單有哪些？快來許願看看有沒有同好！',
+        authorName: '聽夜信會哭',
+        isAnonymous: false,
+        session: '兩天全勤',
+        tags: ['情人節場'],
+        imageUrl: '',
+        likes: 95,
+        commentCount: 2,
+        createdAtMs: nowMs - 1000 * 60 * 420
+      },
+      {
+        id: 'fp-seed-5',
+        isSeed: true,
+        board: '新手發問',
+        title: '第一次看 IU 演唱會，請問手燈要買哪一代？進場前有哪些必帶物品？',
+        content: '終於搶到票要第一次去見知恩本人了！緊張到現在就開始列行李清單🤣\n想請問有經驗的前輩們：\n1. I-KE 手燈現在建議直接買最新一代嗎？現場中控需要提前下載 App 配對嗎？\n2. 2 月高雄晚上在世運會不會很冷？需要帶薄外套或行動電源嗎？\n\n先謝謝各位溫暖的 UAENA 們！',
+        authorName: '匿名 UAENA',
+        isAnonymous: true,
+        session: '2/13場',
+        tags: ['手燈', '世運主場館'],
+        imageUrl: '',
+        likes: 53,
+        commentCount: 3,
+        createdAtMs: nowMs - 1000 * 60 * 60 * 14
+      },
+      {
+        id: 'fp-seed-6',
+        isSeed: true,
+        board: '票務交流',
+        title: '【防詐宣導】求票／換票常見 3 大假截圖破綻，請 UAENA 們保護好荷包！',
+        content: '近期看到不少人還在社團求高雄場的票，提醒大家務必提高警覺：\n\n1. 字體與間距異常：假訂單截圖的場次日期、金額字體粗細常跟官方系統不一樣。\n2. 催促先匯訂金：一直強調「後面很多人排隊」「先匯一半幫你保留」幾乎都是詐騙。\n3. 拒絕實名/面交核對：只願意寄不明超商連結或要求加奇怪通訊軟體。\n\n希望大家都能平平安安進場看知恩，有疑慮就先停下來查證！',
+        authorName: '反詐小幫手',
+        isAnonymous: false,
+        session: '高雄市',
+        tags: ['求票避雷'],
+        imageUrl: '',
+        likes: 178,
+        commentCount: 2,
+        createdAtMs: nowMs - 1000 * 60 * 60 * 22
+      },
+      {
+        id: 'fp-seed-7',
+        isSeed: true,
+        board: '應援物討論',
+        title: '剛印完 Ver.2 White 覺得米白橄欖色也太韓系有質感了',
+        content: '本來只想印 Ver.1 Green，結果看到共享牆的 Ver.2 White 越看越喜歡，忍不住兩版都印了！\n米白色搭配拍立得拼貼真的超級溫柔，跟專輯設計風格超搭，已經準備好放進 2027 演唱會專屬卡冊收藏了～',
+        authorName: '匿名 UAENA',
+        isAnonymous: true,
+        session: '2/14場',
+        tags: ['A4特殊用紙'],
+        imageUrl: SVG_VER2_WHITE,
+        likes: 71,
+        commentCount: 2,
+        createdAtMs: nowMs - 1000 * 60 * 60 * 30
+      }
+    ];
+
+    const SEED_FORUM_COMMENTS = {
+      'fp-seed-1': [
+        { id: 'fc-1-1', floor: 1, authorName: '卡冊控', isOp: false, session: '2/13場', text: '特殊用紙真的差很多！我之前偷懶印一般紙結果折起來超皺哈哈', likes: 19, createdAtMs: nowMs - 1000 * 60 * 30 },
+        { id: 'fc-1-2', floor: 2, authorName: '匿名 UAENA', isOp: true, session: '兩天全勤', text: 'B1 真的！特殊用紙印出來手感直接升級成官方周邊等級', likes: 11, createdAtMs: nowMs - 1000 * 60 * 25 },
+        { id: 'fc-1-3', floor: 3, authorName: '小星星', isOp: false, session: '2/14場', text: '感謝實測！明天馬上去小七印來折，想問折完放標準 A5 卡冊會不會太緊？', likes: 8, createdAtMs: nowMs - 1000 * 60 * 18 },
+        { id: 'fc-1-4', floor: 4, authorName: '匿名 UAENA', isOp: true, session: '兩天全勤', text: 'B3 我放標準 A5 一格票券內頁剛剛好喔～不會凸出來！', likes: 14, createdAtMs: nowMs - 1000 * 60 * 12 }
+      ],
+      'fp-seed-2': [
+        { id: 'fc-2-1', floor: 1, authorName: '台南北漂', isOp: false, session: '2/13場', text: '太實用已收藏！請問世運站走去高鐵大概要抓多久比較保險呢？', likes: 24, createdAtMs: nowMs - 1000 * 60 * 120 },
+        { id: 'fc-2-2', floor: 2, authorName: '高雄在地小知恩', isOp: true, session: '2/13場', text: 'B1 如果含散場排隊進站，建議至少抓 40～50 分鐘比較安心喔！', likes: 31, createdAtMs: nowMs - 1000 * 60 * 100 },
+        { id: 'fc-2-3', floor: 3, authorName: '匿名 UAENA', isOp: false, session: '2/14場', text: '提前儲值交通卡真的超重要，推原PO細心整理💛', likes: 9, createdAtMs: nowMs - 1000 * 60 * 70 }
+      ],
+      'fp-seed-3': [
+        { id: 'fc-3-1', floor: 1, authorName: '匿名 UAENA', isOp: false, session: '2/14場', text: '+1！我也是一個人去情人節場，很想認識新朋友', likes: 15, createdAtMs: nowMs - 1000 * 60 * 210 },
+        { id: 'fc-3-2', floor: 2, authorName: '橘子汽水', isOp: false, session: '兩天全勤', text: '有準備自己畫的貼紙，當天可以過去跟大家交換應援～', likes: 12, createdAtMs: nowMs - 1000 * 60 * 190 },
+        { id: 'fc-3-3', floor: 3, authorName: '匿名 UAENA', isOp: true, session: '2/14場', text: '太棒了！到時候大家一起拍美照💛', likes: 7, createdAtMs: nowMs - 1000 * 60 * 160 }
+      ],
+      'fp-seed-4': [
+        { id: 'fc-4-1', floor: 1, authorName: '匿名 UAENA', isOp: false, session: '兩天全勤', text: '私心許願 Palette 跟 Blueming，現場氣氛一定嗨到炸', likes: 21, createdAtMs: nowMs - 1000 * 60 * 380 },
+        { id: 'fc-4-2', floor: 2, authorName: '聽夜信會哭', isOp: true, session: '兩天全勤', text: 'B1 Blueming 必須要有的！全場一起唱應援口號超感動', likes: 10, createdAtMs: nowMs - 1000 * 60 * 350 }
+      ],
+      'fp-seed-5': [
+        { id: 'fc-5-1', floor: 1, authorName: '資深 UAENA', isOp: false, session: '兩天全勤', text: '建議準備行動電源＋薄外套，高雄 2 月傍晚吹風還是會有點涼意喔！', likes: 28, createdAtMs: nowMs - 1000 * 60 * 60 * 12 },
+        { id: 'fc-5-2', floor: 2, authorName: '匿名 UAENA', isOp: false, session: '2/13場', text: '手燈記得先買全新鹼性電池，不要等到進場才發現沒電！', likes: 16, createdAtMs: nowMs - 1000 * 60 * 60 * 11 },
+        { id: 'fc-5-3', floor: 3, authorName: '匿名 UAENA', isOp: true, session: '2/13場', text: '謝謝 B1 B2 好詳細～馬上把電池跟外套記進備忘錄', likes: 5, createdAtMs: nowMs - 1000 * 60 * 60 * 10 }
+      ],
+      'fp-seed-6': [
+        { id: 'fc-6-1', floor: 1, authorName: '匿名 UAENA', isOp: false, session: '路過應援', text: '幫高調！大家真的不要急著匯訂金給陌生人', likes: 42, createdAtMs: nowMs - 1000 * 60 * 60 * 20 },
+        { id: 'fc-6-2', floor: 2, authorName: '知恩守護隊', isOp: false, session: '2/14場', text: '推整理，求票還是走官方讓票或熟人面交最安全', likes: 19, createdAtMs: nowMs - 1000 * 60 * 60 * 18 }
+      ],
+      'fp-seed-7': [
+        { id: 'fc-7-1', floor: 1, authorName: '匿名 UAENA', isOp: false, session: '2/14場', text: 'Ver.2 White 配色真的很溫柔，我也打算兩版全收！', likes: 13, createdAtMs: nowMs - 1000 * 60 * 60 * 26 },
+        { id: 'fc-7-2', floor: 2, authorName: '紙質感中毒', isOp: false, session: '兩天全勤', text: '如果用特殊用紙印完再加上霧面書套應該更美', likes: 17, createdAtMs: nowMs - 1000 * 60 * 60 * 24 }
+      ]
+    };
+
+    let forumBoard = 'all';
+    let forumTag = '';
+    let forumSort = 'hot';
+    let forumCommentSort = 'hot';
+    let forumRemotePosts = [];
+    let forumAllPosts = [...SEED_FORUM_POSTS];
+    let currentPostId = null;
+    let currentPostComments = [];
+    let pendingDeletePostId = null;
+
+    let forumLikedPosts = new Set(getLS(LS_KEYS.forumLikedPosts, []));
+    let forumSavedPosts = new Set(getLS(LS_KEYS.forumSavedPosts, []));
+    let forumLikedComments = new Set(getLS(LS_KEYS.forumLikedComments, []));
+
+    let composeTags = [];
+    let composeImageBase64 = '';
+
+    function formatRelativeTime(ms) {
+      const diffSec = Math.max(0, Math.floor((Date.now() - (ms || Date.now())) / 1000));
+      if (diffSec < 60) return '剛剛';
+      const min = Math.floor(diffSec / 60);
+      if (min < 60) return `${min} 分鐘前`;
+      const hr = Math.floor(min / 60);
+      if (hr < 24) return `${hr} 小時前`;
+      const day = Math.floor(hr / 24);
+      if (day < 30) return `${day} 天前`;
+      const d = new Date(ms);
+      return `${d.getMonth() + 1}/${d.getDate()}`;
+    }
+
+    function initForumFallback() {
+      forumRemotePosts = getLS(LS_KEYS.forumFallbackPosts, []);
+      forumAllPosts = [...forumRemotePosts, ...SEED_FORUM_POSTS];
+      if (currentTab === 'forum') {
+        renderForumBoards();
+        renderForumFeed();
+      }
+    }
+
+    function listenToForumPosts() {
+      if (!firebaseReady || !currentUser) return;
+      const pRef = collection(db, 'artifacts', appId, 'public', 'data', 'discussionPosts');
+      onSnapshot(pRef, (snap) => {
+        forumRemotePosts = [];
+        snap.forEach((d) => {
+          const data = d.data();
+          forumRemotePosts.push({
+            id: d.id,
+            ...data,
+            createdAtMs: data.createdAt?.toMillis ? data.createdAt.toMillis() : (data.createdAtMs || Date.now())
+          });
+        });
+        forumAllPosts = [...forumRemotePosts, ...SEED_FORUM_POSTS];
+        if (currentTab === 'forum') {
+          renderForumBoards();
+          renderForumFeed();
+        }
+      }, (err) => {
+        console.warn('Forum listen error:', err);
+      });
+    }
+
+    function renderForumBoards() {
+      const counts = {
+        all: forumAllPosts.length,
+        saved: forumAllPosts.filter((p) => forumSavedPosts.has(p.id)).length
+      };
+      forumAllPosts.forEach((p) => {
+        counts[p.board] = (counts[p.board] || 0) + 1;
+      });
+
+      const desk = document.getElementById('forum-desktop-boards');
+      if (desk) {
+        desk.innerHTML = FORUM_BOARDS.map((b) => {
+          const active = forumBoard === b.id && !forumTag;
+          return `
+            <button onclick="setForumBoard('${b.id}')" class="w-full px-3 py-2 rounded-xl flex items-center justify-between transition ${active ? 'board-item-active' : 'hover:bg-black/5'}" style="${active ? '' : 'color: var(--text-main);'}">
+              <span class="flex items-center gap-2.5 truncate">
+                <i data-lucide="${b.icon}" class="w-4 h-4 shrink-0" style="color: ${active ? 'var(--primary)' : b.color};"></i>
+                <span class="truncate">${b.name}</span>
+              </span>
+              <span class="text-[11px] font-mono-code opacity-70">${counts[b.id] || 0}</span>
+            </button>
+          `;
+        }).join('');
+      }
+
+      const mob = document.getElementById('forum-mobile-boards');
+      if (mob) {
+        mob.innerHTML = FORUM_BOARDS.map((b) => {
+          const active = forumBoard === b.id && !forumTag;
+          return `
+            <button onclick="setForumBoard('${b.id}')" class="shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border transition ${active ? 'pill-active' : 'bg-white'}" style="${active ? '' : 'border-color: var(--border-subtle); color: var(--text-main);'}">
+              ${b.name}
+            </button>
+          `;
+        }).join('');
+      }
+
+      const tagsWrap = document.getElementById('forum-hot-tags');
+      if (tagsWrap) {
+        tagsWrap.innerHTML = HOT_TAGS.map((t) => {
+          const active = forumTag === t;
+          return `
+            <button onclick="setForumTag('${t}')" class="px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${active ? 'pill-active' : 'hover:opacity-80'}" style="${active ? '' : 'background-color: var(--bg-paper); border-color: var(--border-subtle); color: var(--secondary);'}">
+              #${t}
+            </button>
+          `;
+        }).join('');
+      }
+      lucide.createIcons();
+    }
+
+    window.setForumBoard = (boardId) => {
+      forumBoard = boardId;
+      forumTag = '';
+      renderForumBoards();
+      renderForumFeed();
+    };
+
+    window.setForumTag = (tag) => {
+      forumTag = forumTag === tag ? '' : tag;
+      renderForumBoards();
+      renderForumFeed();
+    };
+
+    window.setForumSort = (sort) => {
+      forumSort = sort;
+      const hotBtn = document.getElementById('forum-sort-hot');
+      const latestBtn = document.getElementById('forum-sort-latest');
+      if (sort === 'hot') {
+        hotBtn.classList.add('forum-tab-active'); hotBtn.style.color = '';
+        latestBtn.classList.remove('forum-tab-active'); latestBtn.style.color = 'var(--text-muted)';
+      } else {
+        latestBtn.classList.add('forum-tab-active'); latestBtn.style.color = '';
+        hotBtn.classList.remove('forum-tab-active'); hotBtn.style.color = 'var(--text-muted)';
+      }
+      renderForumFeed();
+    };
+
+    window.resetForumFilters = () => {
+      forumBoard = 'all';
+      forumTag = '';
+      const si = document.getElementById('forum-search-input');
+      if (si) si.value = '';
+      renderForumBoards();
+      renderForumFeed();
+    };
+
+    window.renderForumFeed = () => {
+      const q = (document.getElementById('forum-search-input')?.value || '').trim().toLowerCase();
+      let list = forumAllPosts.filter((p) => {
+        if (forumBoard === 'saved' && !forumSavedPosts.has(p.id)) return false;
+        if (forumBoard !== 'all' && forumBoard !== 'saved' && p.board !== forumBoard) return false;
+        if (forumTag && !(p.tags || []).includes(forumTag)) return false;
+        if (q) {
+          const hay = [p.title, p.content, p.authorName, p.board, ...(p.tags || [])].join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (forumSort === 'hot') {
+        list.sort((a, b) => ((b.likes || 0) + (b.commentCount || 0) * 2) - ((a.likes || 0) + (a.commentCount || 0) * 2));
+      } else {
+        list.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+      }
+
+      const clearBtn = document.getElementById('forum-clear-filter-btn');
+      const filterBar = document.getElementById('forum-active-filter-bar');
+      const hasFilter = forumBoard !== 'all' || forumTag || q;
+      if (clearBtn) clearBtn.classList.toggle('hidden', !hasFilter);
+      if (filterBar) {
+        if (hasFilter) {
+          filterBar.classList.remove('hidden');
+          filterBar.innerHTML = `
+            <span>篩選中：</span>
+            ${forumBoard !== 'all' ? `<span class="px-2 py-0.5 rounded-full bg-white border font-semibold" style="border-color: var(--border-subtle);">${forumBoard === 'saved' ? '我的收藏' : escapeHtml(forumBoard)}</span>` : ''}
+            ${forumTag ? `<span class="px-2 py-0.5 rounded-full font-semibold" style="background-color: var(--primary-soft); color: var(--primary);">#${escapeHtml(forumTag)}</span>` : ''}
+            <span class="ml-auto">共 ${list.length} 篇</span>
+          `;
+        } else {
+          filterBar.classList.add('hidden');
+        }
+      }
+
+      const container = document.getElementById('forum-post-list');
+      const empty = document.getElementById('forum-empty-state');
+      if (!container || !empty) return;
+
+      if (list.length === 0) {
+        container.innerHTML = '';
+        container.classList.add('hidden');
+        empty.classList.remove('hidden');
+      } else {
+        container.classList.remove('hidden');
+        empty.classList.add('hidden');
+        container.innerHTML = list.map((p) => {
+          const liked = forumLikedPosts.has(p.id);
+          const saved = forumSavedPosts.has(p.id);
+          const avatarBg = p.isAnonymous ? 'var(--secondary)' : 'var(--primary)';
+          const avatarTxt = (p.authorName || 'U').slice(0, 1).toUpperCase();
+          return `
+            <article onclick="openPostModal('${p.id}')" class="p-4 sm:p-5 bg-white hover:bg-[#FAF6F0]/60 transition cursor-pointer">
+              <!-- Top meta -->
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <div class="flex items-center gap-2 min-w-0 text-xs">
+                  <div class="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold text-white shrink-0" style="background-color: ${avatarBg};">${escapeHtml(avatarTxt)}</div>
+                  <span class="font-semibold truncate" style="color: var(--text-main);">${escapeHtml(p.authorName || '匿名 UAENA')}</span>
+                  ${p.session ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0" style="background-color: var(--bg-soft); color: var(--secondary);">${escapeHtml(p.session)}</span>` : ''}
+                  <span class="opacity-40">·</span>
+                  <span class="truncate" style="color: var(--text-muted);">${escapeHtml(p.board)}</span>
+                </div>
+                <span class="text-[11px] shrink-0" style="color: var(--text-muted);">${formatRelativeTime(p.createdAtMs)}</span>
+              </div>
+
+              <!-- Middle: Title + Excerpt + Optional Right Square Thumb -->
+              <div class="flex gap-3 sm:gap-4 items-start">
+                <div class="flex-1 min-w-0 space-y-1">
+                  <h3 class="font-bold text-[15px] sm:text-base leading-snug" style="color: var(--secondary);">${escapeHtml(p.title)}</h3>
+                  <p class="text-xs sm:text-sm line-clamp-2 leading-relaxed" style="color: var(--text-muted);">${escapeHtml((p.content || '').replace(/\n+/g, ' '))}</p>
+                </div>
+                ${p.imageUrl ? `
+                  <img src="${p.imageUrl}" alt="附圖縮圖" class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl object-cover shrink-0 border" style="border-color: var(--border-subtle);" loading="lazy" />
+                ` : ''}
+              </div>
+
+              <!-- Bottom action bar -->
+              <div class="mt-3 flex items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-3.5">
+                  <button type="button" onclick="event.stopPropagation(); toggleForumPostLike('${p.id}')" class="inline-flex items-center gap-1 font-semibold transition ${liked ? 'text-rose-500' : ''}" style="${liked ? '' : 'color: var(--text-muted);'}">
+                    <i data-lucide="heart" class="w-4 h-4 ${liked ? 'fill-rose-500' : ''}"></i>
+                    <span>${p.likes || 0}</span>
+                  </button>
+                  <span class="inline-flex items-center gap-1" style="color: var(--text-muted);">
+                    <i data-lucide="message-circle" class="w-4 h-4"></i>
+                    <span>${p.commentCount || 0}</span>
+                  </span>
+                  <button type="button" onclick="event.stopPropagation(); toggleForumPostSave('${p.id}')" class="inline-flex items-center gap-1 transition" style="${saved ? 'color: var(--primary);' : 'color: var(--text-muted);'}" title="收藏文章">
+                    <i data-lucide="bookmark" class="w-4 h-4 ${saved ? 'fill-current' : ''}"></i>
+                  </button>
+                </div>
+                <div class="flex items-center gap-1 overflow-hidden">
+                  ${(p.tags || []).slice(0, 2).map((t) => `
+                    <button type="button" onclick="event.stopPropagation(); setForumTag('${escapeHtml(t)}')" class="px-2 py-0.5 rounded-full text-[10px] font-semibold hover:opacity-80 truncate" style="background-color: var(--primary-soft); color: var(--primary);">#${escapeHtml(t)}</button>
+                  `).join('')}
+                </div>
+              </div>
+            </article>
+          `;
+        }).join('');
+      }
+      lucide.createIcons();
+    };
+
+    window.toggleForumPostLike = async (postId) => {
+      const p = forumAllPosts.find((x) => x.id === postId);
+      if (!p) return;
+      const already = forumLikedPosts.has(postId);
+      if (already) {
+        forumLikedPosts.delete(postId);
+        p.likes = Math.max(0, (p.likes || 0) - 1);
+      } else {
+        forumLikedPosts.add(postId);
+        p.likes = (p.likes || 0) + 1;
+      }
+      setLS(LS_KEYS.forumLikedPosts, [...forumLikedPosts]);
+      renderForumFeed();
+      if (currentPostId === postId) renderPostModalContent(p);
+
+      if (firebaseReady && !p.isSeed) {
+        try {
+          await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'discussionPosts', postId), {
+            likes: increment(already ? -1 : 1)
+          });
+        } catch {}
+      }
+    };
+
+    window.toggleForumPostSave = (postId) => {
+      if (forumSavedPosts.has(postId)) {
+        forumSavedPosts.delete(postId);
+        showToast('已取消收藏文章');
+      } else {
+        forumSavedPosts.add(postId);
+        showToast('已加入「我的收藏」', 'success');
+      }
+      setLS(LS_KEYS.forumSavedPosts, [...forumSavedPosts]);
+      renderForumBoards();
+      renderForumFeed();
+      if (currentPostId === postId) {
+        const p = forumAllPosts.find((x) => x.id === postId);
+        if (p) renderPostModalContent(p);
+      }
+    };
+
+    // Post Detail Modal & Dcard Comments
+    window.openPostModal = (postId) => {
+      const p = forumAllPosts.find((x) => x.id === postId);
+      if (!p) return;
+      currentPostId = postId;
+      forumCommentSort = 'hot';
+
+      // Prefill saved nickname if any
+      const savedNick = getLS(LS_KEYS.forumUserNick, '');
+      const cmNick = document.getElementById('cm-nickname');
+      if (cmNick && savedNick) cmNick.value = savedNick;
+
+      document.getElementById('pm-header-board').textContent = p.board;
+      document.getElementById('post-detail-modal').classList.remove('hidden');
+      renderPostModalContent(p);
+      loadForumComments(postId);
+    };
+
+    window.closePostModal = () => {
+      document.getElementById('post-detail-modal').classList.add('hidden');
+      currentPostId = null;
+    };
+
+    window.shareCurrentPost = async () => {
+      const url = `${window.location.origin}${window.location.pathname}#post=${currentPostId}`;
+      try {
+        if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(url);
+        else fallbackCopy(url);
+      } catch {
+        fallbackCopy(url);
+      }
+      showToast('已複製討論串分享連結！', 'success');
+    };
+
+    function renderPostModalContent(p) {
+      const liked = forumLikedPosts.has(p.id);
+      const saved = forumSavedPosts.has(p.id);
+      const isAuthor = currentUser && p.authorUid && p.authorUid === currentUser.uid;
+      const body = document.getElementById('pm-scroll-body');
+      const avatarBg = p.isAnonymous ? 'var(--secondary)' : 'var(--primary)';
+
+      body.innerHTML = `
+        <div class="space-y-4">
+          <!-- Author Meta -->
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold text-white" style="background-color: ${avatarBg};">
+                ${escapeHtml((p.authorName || 'U').slice(0, 1).toUpperCase())}
+              </div>
+              <div>
+                <div class="flex items-center gap-1.5 text-sm font-bold" style="color: var(--secondary);">
+                  <span>${escapeHtml(p.authorName || '匿名 UAENA')}</span>
+                  ${p.session ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold" style="background-color: var(--bg-soft); color: var(--secondary);">${escapeHtml(p.session)}</span>` : ''}
+                </div>
+                <div class="text-xs" style="color: var(--text-muted);">${escapeHtml(p.board)} · ${formatRelativeTime(p.createdAtMs)}</div>
+              </div>
+            </div>
+            ${isAuthor ? `
+              <button onclick="openConfirmDelete('${p.id}')" class="text-xs font-semibold text-red-600 hover:underline inline-flex items-center gap-1">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> 刪除文章
+              </button>` : ''}
+          </div>
+
+          <!-- Title & Body -->
+          <h2 class="font-serif-tc text-xl sm:text-2xl font-bold leading-snug" style="color: var(--secondary);">${escapeHtml(p.title)}</h2>
+          <div class="text-sm sm:text-[15px] leading-relaxed whitespace-pre-line" style="color: var(--text-main);">${escapeHtml(p.content)}</div>
+
+          ${p.imageUrl ? `
+            <div class="rounded-2xl overflow-hidden border bg-gray-50" style="border-color: var(--border-subtle);">
+              <img src="${p.imageUrl}" onclick="openForumImgLightbox('${p.imageUrl}')" class="w-full max-h-[420px] object-contain mx-auto cursor-zoom-in" />
+            </div>` : ''}
+
+          <!-- Hashtags -->
+          ${(p.tags || []).length ? `
+            <div class="flex flex-wrap gap-1.5 pt-1">
+              ${p.tags.map((t) => `<button onclick="closePostModal(); setForumTag('${escapeHtml(t)}')" class="px-3 py-1 rounded-full text-xs font-semibold hover:opacity-80" style="background-color: var(--primary-soft); color: var(--primary);">#${escapeHtml(t)}</button>`).join('')}
+            </div>` : ''}
+
+          <!-- Action Bar -->
+          <div class="py-3 border-y flex items-center justify-between" style="border-color: var(--border-subtle);">
+            <div class="flex items-center gap-4">
+              <button onclick="toggleForumPostLike('${p.id}')" class="inline-flex items-center gap-1.5 text-sm font-bold ${liked ? 'text-rose-500' : ''}" style="${liked ? '' : 'color: var(--text-muted);'}">
+                <i data-lucide="heart" class="w-5 h-5 ${liked ? 'fill-rose-500' : ''}"></i>
+                <span>${p.likes || 0}</span>
+              </button>
+              <span class="inline-flex items-center gap-1.5 text-sm font-semibold" style="color: var(--text-muted);">
+                <i data-lucide="message-circle" class="w-5 h-5"></i>
+                <span id="pm-comment-count">${p.commentCount || currentPostComments.length}</span>
+              </span>
+            </div>
+            <button onclick="toggleForumPostSave('${p.id}')" class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full border transition" style="${saved ? 'background-color: var(--primary-soft); border-color: var(--primary); color: var(--primary);' : 'border-color: var(--border-subtle); color: var(--text-muted);'}">
+              <i data-lucide="bookmark" class="w-4 h-4 ${saved ? 'fill-current' : ''}"></i>
+              <span>${saved ? '已收藏' : '收藏'}</span>
+            </button>
+          </div>
+
+          <!-- Comments Header & Sort -->
+          <div class="flex items-center justify-between">
+            <h3 class="font-serif-tc font-bold text-sm" style="color: var(--secondary);">全部留言</h3>
+            <div class="flex items-center gap-1 text-xs">
+              <button onclick="setForumCommentSort('hot')" class="px-2.5 py-1 rounded-full ${forumCommentSort === 'hot' ? 'pill-active font-bold' : 'theme-soft'}">熱門留言</button>
+              <button onclick="setForumCommentSort('old')" class="px-2.5 py-1 rounded-full ${forumCommentSort === 'old' ? 'pill-active font-bold' : 'theme-soft'}">由舊到新</button>
+              <button onclick="setForumCommentSort('new')" class="px-2.5 py-1 rounded-full ${forumCommentSort === 'new' ? 'pill-active font-bold' : 'theme-soft'}">由新到舊</button>
+            </div>
+          </div>
+
+          <!-- Comments Container -->
+          <div id="pm-comments-list" class="divide-y" style="border-color: var(--border-subtle);">
+            <!-- Populated by renderForumComments -->
+          </div>
+        </div>
+      `;
+      renderForumComments();
+      lucide.createIcons();
+    }
+
+    window.setForumCommentSort = (sort) => {
+      forumCommentSort = sort;
+      const p = forumAllPosts.find((x) => x.id === currentPostId);
+      if (p) renderPostModalContent(p);
+    };
+
+    function loadForumComments(postId) {
+      const seed = SEED_FORUM_COMMENTS[postId] || [];
+      if (firebaseReady && !postId.startsWith('fp-seed-')) {
+        const cRef = collection(db, 'artifacts', appId, 'public', 'data', `discussionComments_${postId}`);
+        onSnapshot(cRef, (snap) => {
+          currentPostComments = [];
+          snap.forEach((d) => currentPostComments.push({ id: d.id, ...d.data() }));
+          renderForumComments();
+        }, () => {
+          currentPostComments = [...seed];
+          renderForumComments();
+        });
+      } else {
+        const allLocal = getLS(LS_KEYS.forumFallbackComments, {});
+        currentPostComments = [...seed, ...(allLocal[postId] || [])];
+        renderForumComments();
+      }
+    }
+
+    function renderForumComments(highlightFloor = null) {
+      const wrap = document.getElementById('pm-comments-list');
+      if (!wrap) return;
+      const countEl = document.getElementById('pm-comment-count');
+      if (countEl) countEl.textContent = currentPostComments.length;
+
+      if (currentPostComments.length === 0) {
+        wrap.innerHTML = `<p class="text-xs py-6 text-center" style="color: var(--text-muted);">目前還沒有留言，快來搶頭香成為 B1 吧！</p>`;
+        return;
+      }
+
+      // Identify top hot comment (max likes >= 15)
+      const maxLikes = Math.max(...currentPostComments.map((c) => c.likes || 0));
+      let sorted = [...currentPostComments];
+      if (forumCommentSort === 'hot') sorted.sort((a, b) => (b.likes || 0) - (a.likes || 0));
+      else if (forumCommentSort === 'new') sorted.sort((a, b) => (b.floor || 0) - (a.floor || 0));
+      else sorted.sort((a, b) => (a.floor || 0) - (b.floor || 0));
+
+      wrap.innerHTML = sorted.map((c) => {
+        const liked = forumLikedComments.has(c.id);
+        const isHot = maxLikes >= 15 && (c.likes || 0) === maxLikes;
+        const fl = highlightFloor === c.floor ? 'floor-highlight' : '';
+        return `
+          <div id="comment-floor-${c.floor}" class="py-3.5 space-y-1.5 ${fl}">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 flex-wrap text-xs">
+                <span class="font-bold" style="color: var(--secondary);">${escapeHtml(c.authorName || '匿名 UAENA')}</span>
+                ${c.isOp ? `<span class="op-badge px-1.5 py-0.5 rounded text-[10px] font-bold">原PO</span>` : ''}
+                ${isHot ? `<span class="hot-badge px-1.5 py-0.5 rounded text-[10px] font-bold">熱門</span>` : ''}
+                ${c.session ? `<span class="px-1.5 py-0.5 rounded text-[10px]" style="background-color: var(--bg-soft); color: var(--text-muted);">${escapeHtml(c.session)}</span>` : ''}
+              </div>
+              <div class="flex items-center gap-2 text-xs">
+                <button onclick="toggleCommentLike('${c.id}')" class="inline-flex items-center gap-1 ${liked ? 'text-rose-500 font-bold' : ''}" style="${liked ? '' : 'color: var(--text-muted);'}">
+                  <i data-lucide="heart" class="w-3.5 h-3.5 ${liked ? 'fill-rose-500' : ''}"></i>
+                  <span>${c.likes || 0}</span>
+                </button>
+              </div>
+            </div>
+            <p class="text-sm leading-relaxed whitespace-pre-line" style="color: var(--text-main);">${escapeHtml(c.text)}</p>
+            <div class="flex items-center gap-3 text-[11px]" style="color: var(--text-muted);">
+              <span class="font-mono-code font-bold" style="color: var(--primary);">B${c.floor}</span>
+              <span>${formatRelativeTime(c.createdAtMs)}</span>
+              <button onclick="replyToFloor(${c.floor})" class="font-semibold hover:underline" style="color: var(--secondary);">回覆</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    window.toggleCommentIdentity = () => {
+      const isAnon = document.getElementById('cm-anon-toggle').checked;
+      document.getElementById('cm-nickname').classList.toggle('hidden', isAnon);
+    };
+
+    window.replyToFloor = (floor) => {
+      const ta = document.getElementById('cm-text');
+      const prefix = `B${floor} `;
+      if (!ta.value.startsWith(prefix)) ta.value = prefix + ta.value;
+      ta.focus();
+    };
+
+    window.toggleCommentLike = async (commentId) => {
+      const c = currentPostComments.find((x) => x.id === commentId);
+      if (!c) return;
+      const already = forumLikedComments.has(commentId);
+      if (already) {
+        forumLikedComments.delete(commentId);
+        c.likes = Math.max(0, (c.likes || 0) - 1);
+      } else {
+        forumLikedComments.add(commentId);
+        c.likes = (c.likes || 0) + 1;
+      }
+      setLS(LS_KEYS.forumLikedComments, [...forumLikedComments]);
+      renderForumComments();
+
+      if (firebaseReady && currentPostId && !currentPostId.startsWith('fp-seed-') && !commentId.startsWith('fc-')) {
+        try {
+          await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', `discussionComments_${currentPostId}`, commentId), {
+            likes: increment(already ? -1 : 1)
+          });
+        } catch {}
+      }
+    };
+
+    window.submitForumComment = async (e) => {
+      e.preventDefault();
+      if (!currentPostId) return;
+      const ta = document.getElementById('cm-text');
+      const text = (ta.value || '').trim();
+      if (!text) return;
+
+      const isAnon = document.getElementById('cm-anon-toggle').checked;
+      const nickInput = document.getElementById('cm-nickname').value.trim();
+      if (!isAnon && nickInput) setLS(LS_KEYS.forumUserNick, nickInput);
+
+      const post = forumAllPosts.find((p) => p.id === currentPostId);
+      const isOpManual = document.getElementById('cm-as-op').checked;
+      const isOp = isOpManual || (currentUser && post?.authorUid && post.authorUid === currentUser.uid);
+
+      const nextFloor = currentPostComments.reduce((m, c) => Math.max(m, c.floor || 0), 0) + 1;
+      const newComment = {
+        id: `fc-local-${Date.now()}`,
+        floor: nextFloor,
+        authorName: isAnon ? '匿名 UAENA' : (nickInput || 'UAENA'),
+        isOp: Boolean(isOp),
+        session: document.getElementById('cm-session').value || '',
+        text,
+        likes: 0,
+        createdAtMs: Date.now()
+      };
+
+      ta.value = '';
+      ta.style.height = 'auto';
+
+      if (firebaseReady && !currentPostId.startsWith('fp-seed-')) {
+        try {
+          await addDoc(collection(db, 'artifacts', appId, 'public', 'data', `discussionComments_${currentPostId}`), {
+            ...newComment,
+            authorUid: currentUser?.uid || 'local'
+          });
+          await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'discussionPosts', currentPostId), {
+            commentCount: increment(1)
+          });
+        } catch {}
+      } else {
+        const allLocal = getLS(LS_KEYS.forumFallbackComments, {});
+        allLocal[currentPostId] = [...(allLocal[currentPostId] || []), newComment];
+        setLS(LS_KEYS.forumFallbackComments, allLocal);
+        currentPostComments.push(newComment);
+      }
+
+      if (post) post.commentCount = (post.commentCount || 0) + 1;
+      renderForumComments(nextFloor);
+      renderForumFeed();
+      showToast(`已留言至 B${nextFloor}！`, 'success');
+      setTimeout(() => {
+        const el = document.getElementById(`comment-floor-${nextFloor}`);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 120);
+    };
+
+    window.openForumImgLightbox = (url) => {
+      document.getElementById('forum-img-lightbox-src').src = url;
+      document.getElementById('forum-img-lightbox').classList.remove('hidden');
+    };
+
+    // Compose Post Modal
+    window.openComposeModal = () => {
+      const savedNick = getLS(LS_KEYS.forumUserNick, '');
+      const cpNick = document.getElementById('cp-nickname');
+      if (cpNick && savedNick) cpNick.value = savedNick;
+      document.getElementById('compose-modal').classList.remove('hidden');
+      lucide.createIcons();
+    };
+    window.closeComposeModal = () => {
+      document.getElementById('compose-modal').classList.add('hidden');
+    };
+
+    window.toggleComposeIdentity = () => {
+      const val = document.querySelector('input[name="cpIdentity"]:checked').value;
+      document.getElementById('cp-nickname').classList.toggle('hidden', val !== 'card');
+    };
+
+    window.insertTemplate = (type) => {
+      const ta = document.getElementById('cp-content');
+      const map = {
+        review: '【列印設定】彩色 / 單面 / A4 特殊用紙\n【色差與紙質心得】\n【裁切與折法小撇步】\n【卡冊收納尺寸實測】',
+        meetup: '【場次】2/13 或 2/14\n【預計集合時間】\n【地點與識別物】\n【預計行程】領小卡 / 大合照 / 聊天',
+        safety: '【溫馨提醒】\n換票／讓票請務必確認對方訂單真偽，建議官方管道或當面確認，切勿提前匯款！'
+      };
+      ta.value = map[type] || '';
+      ta.focus();
+    };
+
+    window.handleTagInputKey = (e) => {
+      if (e.key === 'Enter' || e.key === ',') {
+        e.preventDefault();
+        const input = e.target;
+        const val = input.value.replace(/[#,\s]/g, '').trim();
+        if (!val) return;
+        if (composeTags.length >= 5) {
+          showToast('最多只能新增 5 個標籤喔');
+          return;
+        }
+        if (!composeTags.includes(val)) {
+          composeTags.push(val);
+          renderComposeTags();
+        }
+        input.value = '';
+      }
+    };
+
+    window.removeComposeTag = (idx) => {
+      composeTags.splice(idx, 1);
+      renderComposeTags();
+    };
+
+    function renderComposeTags() {
+      const wrap = document.getElementById('cp-tags-list');
+      wrap.innerHTML = composeTags.map((t, i) => `
+        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold" style="background-color: var(--primary-soft); color: var(--primary);">
+          #${escapeHtml(t)}
+          <button type="button" onclick="removeComposeTag(${i})" class="hover:opacity-70">×</button>
+        </span>
+      `).join('');
+    }
+
+    window.handleForumImageUpload = async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        composeImageBase64 = await compressImage(file, 960, 0.78);
+        document.getElementById('cp-image-preview').src = composeImageBase64;
+        document.getElementById('cp-image-preview-wrap').classList.remove('hidden');
+      } catch {
+        showToast('圖片處理失敗，請更換檔案');
+      }
+    };
+    window.clearForumImage = () => {
+      composeImageBase64 = '';
+      document.getElementById('cp-image-input').value = '';
+      document.getElementById('cp-image-preview-wrap').classList.add('hidden');
+    };
+
+    window.submitNewPost = async (e) => {
+      e.preventDefault();
+      const title = document.getElementById('cp-title').value.trim();
+      const content = document.getElementById('cp-content').value.trim();
+      if (!title || !content) return;
+
+      const idMode = document.querySelector('input[name="cpIdentity"]:checked').value;
+      const nick = document.getElementById('cp-nickname').value.trim();
+      if (idMode === 'card' && nick) setLS(LS_KEYS.forumUserNick, nick);
+
+      const newPost = {
+        board: document.getElementById('cp-board').value,
+        title,
+        content,
+        authorName: idMode === 'anon' ? '匿名 UAENA' : (nick || 'UAENA'),
+        isAnonymous: idMode === 'anon',
+        session: document.getElementById('cp-session').value,
+        tags: [...composeTags],
+        imageUrl: composeImageBase64 || '',
+        likes: 0,
+        commentCount: 0,
+        authorUid: currentUser?.uid || 'local',
+        createdAtMs: Date.now()
+      };
+
+      const btn = document.getElementById('cp-submit-btn');
+      btn.disabled = true;
+      btn.textContent = '發布中...';
+
+      try {
+        if (firebaseReady) {
+          await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'discussionPosts'), {
+            ...newPost,
+            createdAt: serverTimestamp()
+          });
+        } else {
+          const localList = getLS(LS_KEYS.forumFallbackPosts, []);
+          localList.unshift({ id: `fp-local-${Date.now()}`, ...newPost });
+          setLS(LS_KEYS.forumFallbackPosts, localList);
+          forumRemotePosts = localList;
+          forumAllPosts = [...forumRemotePosts, ...SEED_FORUM_POSTS];
+        }
+
+        document.getElementById('compose-form').reset();
+        composeTags = [];
+        renderComposeTags();
+        clearForumImage();
+        document.getElementById('cp-title-count').textContent = '0 / 50';
+        closeComposeModal();
+        setForumSort('latest');
+        renderForumBoards();
+        renderForumFeed();
+        showToast('文章已發布至討論區！💛', 'success');
+      } catch {
+        showToast('發布失敗，請稍後再試');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '發布文章至討論區';
+      }
+    };
+
+    // Delete Post Confirm Modal
+    window.openConfirmDelete = (id) => {
+      pendingDeletePostId = id;
+      document.getElementById('confirm-delete-modal').classList.remove('hidden');
+      lucide.createIcons();
+    };
+    window.closeConfirmDelete = () => {
+      pendingDeletePostId = null;
+      document.getElementById('confirm-delete-modal').classList.add('hidden');
+    };
+    window.executeDeletePost = async () => {
+      if (!pendingDeletePostId) return;
+      const targetId = pendingDeletePostId;
+      closeConfirmDelete();
+      closePostModal();
+
+      if (firebaseReady && !targetId.startsWith('fp-local-')) {
+        try {
+          await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'discussionPosts', targetId));
+        } catch {}
+      } else {
+        const localList = getLS(LS_KEYS.forumFallbackPosts, []).filter((p) => p.id !== targetId);
+        setLS(LS_KEYS.forumFallbackPosts, localList);
+        forumRemotePosts = localList;
+        forumAllPosts = [...forumRemotePosts, ...SEED_FORUM_POSTS];
+        renderForumBoards();
+        renderForumFeed();
+      }
+      showToast('已刪除文章');
+    };
+  </script>
+</body>
+</html>

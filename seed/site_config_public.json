@@ -1,0 +1,12 @@
+{
+  "announcement": "歡迎來到 2027 IU〈A Known Person〉高雄場應援 ibon 共享站！列印前記得確認 7-11 機台特殊用紙設定，切勿私下匯款交易。",
+  "announcementEnabled": true,
+  "uploadsPaused": false,
+  "eventTitle": "2027 IU WORLD TOUR CONCERT〈A Known Person〉IN KAOHSIUNG",
+  "eventDates": [
+    "2027-02-13T18:30:00+08:00",
+    "2027-02-14T18:30:00+08:00"
+  ],
+  "venue": "高雄國家體育場（世運主場館）",
+  "note": "請在 Firestore Console 手動建立集合 site_config，文件 ID 設為 public，再依上述欄位建立（或直接使用站長管理後台儲存公告自動建立）。"
+}

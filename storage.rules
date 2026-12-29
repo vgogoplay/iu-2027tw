@@ -1,0 +1,54 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // 把下方引號換成你在 Firebase Console -> Authentication -> Users 複製的站長 User UID
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.uid in [
+          'REPLACE_WITH_ADMIN_UID'
+        ];
+    }
+
+    // 限制單檔 < 5 MB 且僅允許常見圖片格式
+    function isValidImage() {
+      return request.resource != null
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp|gif)');
+    }
+
+    match /works/{allPaths=**} {
+      allow read: if true;
+      allow create: if isSignedIn() && isValidImage();
+      allow update, delete: if isAdmin();
+    }
+
+    match /qrcodes/{allPaths=**} {
+      allow read: if true;
+      allow create: if isSignedIn() && isValidImage();
+      allow update, delete: if isAdmin();
+    }
+
+    match /posts/{allPaths=**} {
+      allow read: if true;
+      allow create: if isSignedIn() && isValidImage();
+      allow update, delete: if isAdmin();
+    }
+
+    match /ibon/{allPaths=**} {
+      allow read: if true;
+      allow create: if isSignedIn() && isValidImage();
+      allow update, delete: if isAdmin();
+    }
+
+    // 未列出的路徑一律拒絕
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
