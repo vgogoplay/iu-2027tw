@@ -6,7 +6,7 @@
   'use strict';
   const _mods = (window.IU_MODULES = window.IU_MODULES || {});
   const { FORUM_BOARDS } = _mods.seedData;
-  const { state, LS_KEYS, SITE_OPTIONS, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, isMemberLoggedIn, isOwnerOfRecord, copyText, refreshIcons, formatRelativeTime, getPostCommentCount, validateNickname, checkNicknameInput, showToast, compressImage, isUploadsBlocked, checkCooldown, recordCooldown, openConfirmModal, removeLocalPostComments } = _mods.state;
+  const { state, LS_KEYS, SITE_OPTIONS, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, isMemberLoggedIn, isOwnerOfRecord, copyText, refreshIcons, formatRelativeTime, getPostCommentCount, showToast, compressImage, isUploadsBlocked, checkCooldown, recordCooldown, openConfirmModal, removeLocalPostComments } = _mods.state;
   const { adjustDocCounter, listenPostComments, createPostDoc, createPostCommentDoc, ownerUpdateDoc, uploadImageIfEnabled } = _mods.firebase;
   const { requireMemberLogin } = _mods.member;
 
@@ -272,9 +272,8 @@ function openPostModal(postId) {
   state.currentPostId = postId;
   state.forumCommentSort = 'hot';
 
-  const savedNick = getLS(LS_KEYS.forumUserNick, '');
-  const cmNick = document.getElementById('cm-nickname');
-  if (cmNick && savedNick) cmNick.value = savedNick;
+  const cmNickDisp = document.getElementById('cm-nickname-display');
+  if (cmNickDisp) cmNickDisp.textContent = state.memberProfile?.name || '--';
 
   const hb = document.getElementById('pm-header-board');
   if (hb) hb.textContent = p.board;
@@ -331,6 +330,8 @@ function renderPostModalContent(p) {
     cmGuest.classList.toggle('hidden', loggedIn);
     cmForm.classList.toggle('hidden', !loggedIn);
   }
+  const cmNickDisp = document.getElementById('cm-nickname-display');
+  if (cmNickDisp) cmNickDisp.textContent = state.memberProfile?.name || '--';
   const avatarBg = p.isAnonymous ? 'var(--secondary)' : 'var(--primary)';
   const safeId = escapeAttrJs(p.id);
   const imgSrc = safeUrl(p.imageUrl, '');
@@ -487,13 +488,6 @@ function renderForumComments(highlightFloor = null) {
   refreshIcons();
 }
 
-function toggleCommentIdentity() {
-  const isAnon = Boolean(document.getElementById('cm-anon-toggle')?.checked);
-  document.getElementById('cm-nickname')?.classList.toggle('hidden', isAnon);
-  document.getElementById('cm-nickname-hint')?.classList.toggle('hidden', isAnon);
-  if (!isAnon) checkNicknameInput('cm-nickname', 'cm-nickname-hint', true);
-}
-
 function replyToFloor(floor) {
   if (!requireMemberLogin('回覆留言')) return;
   const ta = document.getElementById('cm-text');
@@ -553,25 +547,11 @@ async function submitForumComment(e) {
   const text = (ta?.value || '').trim();
   if (!text) return;
 
-  const isAnon = Boolean(document.getElementById('cm-anon-toggle')?.checked);
-  const rawNick = (document.getElementById('cm-nickname')?.value || '').trim();
-  if (!isAnon) {
-    const nickCheck = validateNickname(rawNick, { required: false, label: '暱稱' });
-    if (!nickCheck.ok) {
-      showToast(nickCheck.message, 'error');
-      checkNicknameInput('cm-nickname', 'cm-nickname-hint', true);
-      document.getElementById('cm-nickname')?.focus();
-      return;
-    }
-  }
-  const nickInput = isAnon ? '' : rawNick;
-  if (!isAnon && nickInput) setLS(LS_KEYS.forumUserNick, nickInput);
-
   const post = state.forumAllPosts.find((p) => p.id === state.currentPostId);
   const isOp = Boolean(post && isOwnerOfRecord(post)) || Boolean(state.currentUser && post?.authorUid && post.authorUid === state.currentUser.uid);
 
   const nextFloor = state.currentPostComments.reduce((m, c) => Math.max(m, Number(c.floor || 0)), 0) + 1;
-  const authorName = isAnon ? '匿名 UAENA' : (nickInput || state.memberProfile?.name || 'UAENA');
+  const authorName = state.memberProfile?.name || 'UAENA';
   const session = '';
   const isCloudPost = state.firebaseReady && !String(state.currentPostId).startsWith('fp-seed-') && !String(state.currentPostId).startsWith('fp-local-');
 
@@ -658,10 +638,8 @@ function openComposeModal() {
   const sb = document.getElementById('cp-submit-btn');
   if (sb) sb.textContent = '發布文章至討論區';
 
-  const savedNick = getLS(LS_KEYS.forumUserNick, '') || state.memberProfile?.name || '';
   const cpNick = document.getElementById('cp-nickname');
-  if (cpNick) cpNick.value = savedNick;
-  checkNicknameInput('cp-nickname', 'cp-nickname-hint');
+  if (cpNick) cpNick.value = state.memberProfile?.name || 'UAENA';
   const tc = document.getElementById('cp-title-count');
   if (tc) tc.textContent = '0 / 50';
   document.getElementById('compose-modal')?.classList.remove('hidden');
@@ -686,8 +664,8 @@ function openEditOwnPost(postId) {
 
   document.getElementById('cp-board').value = p.board || '應援物討論';
   document.getElementById('cp-session').value = p.session || '兩天全勤';
-  document.getElementById('cp-nickname').value = p.authorName || state.memberProfile?.name || '';
-  checkNicknameInput('cp-nickname', 'cp-nickname-hint');
+  const cpNick = document.getElementById('cp-nickname');
+  if (cpNick) cpNick.value = state.memberProfile?.name || p.authorName || 'UAENA';
   document.getElementById('cp-title').value = p.title || '';
   document.getElementById('cp-content').value = p.content || '';
   const tc = document.getElementById('cp-title-count');
@@ -759,16 +737,7 @@ async function submitNewPost(e) {
   const content = (document.getElementById('cp-content')?.value || '').trim();
   if (!title || !content) return;
 
-  const nickCheck = validateNickname(document.getElementById('cp-nickname')?.value || '', { required: false, label: '暱稱' });
-  if (!nickCheck.ok) {
-    showToast(nickCheck.message, 'error');
-    checkNicknameInput('cp-nickname', 'cp-nickname-hint');
-    document.getElementById('cp-nickname')?.focus();
-    return;
-  }
-  const nick = nickCheck.value;
-  if (nick) setLS(LS_KEYS.forumUserNick, nick);
-  const authorName = nick || state.memberProfile?.name || 'UAENA';
+  const authorName = state.memberProfile?.name || 'UAENA';
 
   const btn = document.getElementById('cp-submit-btn');
   if (btn) {
@@ -922,7 +891,6 @@ window.openPostModal = openPostModal;
 window.closePostModal = closePostModal;
 window.shareCurrentPost = shareCurrentPost;
 window.setForumCommentSort = setForumCommentSort;
-window.toggleCommentIdentity = toggleCommentIdentity;
 window.replyToFloor = replyToFloor;
 window.toggleCommentLike = toggleCommentLike;
 window.submitForumComment = submitForumComment;
@@ -935,5 +903,5 @@ window.clearForumImage = clearForumImage;
 window.submitNewPost = submitNewPost;
 window.openConfirmDelete = openConfirmDelete;
 
-  _mods.forum = { refreshForumAll, renderForumBoards, setForumBoard, setForumTag, setForumSort, resetForumFilters, renderForumFeed, toggleForumPostLike, toggleForumPostSave, openPostModal, closePostModal, shareCurrentPost, setForumCommentSort, toggleCommentIdentity, replyToFloor, toggleCommentLike, submitForumComment, openForumImgLightbox, openComposeModal, openEditOwnPost, closeComposeModal, handleForumImageUpload, clearForumImage, submitNewPost, openConfirmDelete, renderCurrentPostModal };
+  _mods.forum = { refreshForumAll, renderForumBoards, setForumBoard, setForumTag, setForumSort, resetForumFilters, renderForumFeed, toggleForumPostLike, toggleForumPostSave, openPostModal, closePostModal, shareCurrentPost, setForumCommentSort, replyToFloor, toggleCommentLike, submitForumComment, openForumImgLightbox, openComposeModal, openEditOwnPost, closeComposeModal, handleForumImageUpload, clearForumImage, submitNewPost, openConfirmDelete, renderCurrentPostModal };
 })();

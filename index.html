@@ -640,13 +640,9 @@
           <button type="button" onclick="openMemberAuthModal('register')" class="shrink-0 btn-primary px-3.5 py-1.5 rounded-xl font-bold">登入 / 註冊</button>
         </div>
         <div id="pm-comment-fields" class="space-y-2">
-          <div class="flex flex-wrap items-center gap-2 text-xs">
-            <label class="inline-flex items-center gap-1 cursor-pointer px-2 py-1 rounded-lg bg-white border" style="border-color: var(--border-subtle);">
-              <input id="cm-anon-toggle" type="checkbox" checked onchange="toggleCommentIdentity()" class="accent-[#935B90]" />
-              <span>匿名留言</span>
-            </label>
-            <input id="cm-nickname" type="text" maxlength="10" placeholder="暱稱" title="中文最多 6 字、英文最多 10 字" oninput="checkNicknameInput('cm-nickname', 'cm-nickname-hint', true)" class="hidden px-2.5 py-1 rounded-lg bg-white border text-xs outline-none w-28" style="border-color: var(--border-subtle);" />
-            <span id="cm-nickname-hint" class="hidden text-[10px]" style="color: var(--text-muted);">中6/英10</span>
+          <div class="flex items-center gap-2 text-xs">
+            <span style="color: var(--text-muted);">留言暱稱：</span>
+            <span id="cm-nickname-display" class="px-2.5 py-1 rounded-lg border font-bold inline-flex items-center" style="background-color: var(--bg-soft); border-color: var(--border-subtle); color: var(--secondary);">--</span>
           </div>
           <div class="flex items-end gap-2">
             <textarea id="cm-text" rows="1" required maxlength="600" placeholder="留言給原PO或回覆樓層..." class="flex-1 px-3.5 py-2.5 rounded-2xl bg-white border text-sm outline-none resize-none max-h-24" style="border-color: var(--border-subtle);" oninput="this.style.height='auto'; this.style.height=Math.min(96, this.scrollHeight)+'px';"></textarea>
@@ -681,9 +677,11 @@
           </div>
         </div>
         <div>
-          <label class="block text-xs font-bold mb-1">暱稱</label>
-          <input id="cp-nickname" type="text" maxlength="10" placeholder="自行填寫暱稱（留空則顯示會員名稱）" oninput="checkNicknameInput('cp-nickname', 'cp-nickname-hint')" class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
-          <p id="cp-nickname-hint" class="text-[11px] mt-1" style="color: var(--text-muted);">中文最多 6 字、英文最多 10 字</p>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-xs font-bold">暱稱</label>
+            <span class="text-[11px]" style="color: var(--text-muted);">自動帶入會員名稱，不可修改</span>
+          </div>
+          <input id="cp-nickname" type="text" readonly tabindex="-1" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-semibold border outline-none cursor-not-allowed" style="background-color: var(--bg-soft); border-color: var(--border-subtle); color: var(--secondary);" />
         </div>
         <div>
           <div class="flex items-center justify-between mb-1">
@@ -961,7 +959,7 @@
           <input id="reg-name" type="text" required maxlength="10" placeholder="例如：知恩小星星 / IU_Uaena" oninput="checkNicknameInput('reg-name', 'reg-name-hint')" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
           <p id="reg-name-hint" class="text-[11px] mt-1" style="color: var(--text-muted);">中文最多 6 字、英文最多 10 字</p>
         </div>
-        <p class="text-[11px] leading-relaxed" style="color: var(--text-muted);">註冊只需填寫名稱，點保存後系統會自動生成 <strong>5 碼備用碼</strong>（可重複登入，之後也可在「會員中心」直接查看）。</p>
+        <p class="text-[11px] leading-relaxed" style="color: var(--text-muted);">註冊後名稱<strong>不可修改</strong>；點保存後系統會自動生成 <strong>5 碼備用碼</strong>（可重複登入，之後可在「會員中心」查看與複製）。</p>
         <button id="reg-submit-btn" type="submit" class="w-full btn-primary py-3 rounded-2xl text-sm font-bold shadow-sm disabled:opacity-50">保存並生成 5 碼備用碼</button>
       </form>
 
@@ -971,7 +969,7 @@
           <label class="block text-xs font-bold mb-1.5">備用碼 <span class="text-red-500">*</span></label>
           <input id="login-backup-code" type="text" required maxlength="12" placeholder="例如：A7K9P" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9-]/g, '');" class="w-full px-4 py-2.5 rounded-xl text-sm font-mono-code font-bold tracking-widest border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
         </div>
-        <p class="text-[11px] leading-relaxed" style="color: var(--text-muted);">輸入註冊時自動生成的 5 碼備用碼即可登入（可重複使用，亦相容舊版備用碼）；登入後可在「會員中心」隨時查看或重新產生。</p>
+        <p class="text-[11px] leading-relaxed" style="color: var(--text-muted);">輸入註冊時自動生成的 5 碼備用碼即可登入（可重複使用）；登入後可在「會員中心」查看與複製。</p>
         <button id="login-submit-btn" type="submit" class="w-full btn-secondary py-3 rounded-2xl text-sm font-bold shadow-sm disabled:opacity-50">驗證並登入</button>
       </form>
 
@@ -1005,21 +1003,20 @@
       <div class="flex items-start justify-between">
         <div>
           <h3 class="font-serif-tc text-xl font-bold" style="color: var(--secondary);">會員中心</h3>
-          <p class="text-xs mt-0.5" style="color: var(--text-muted);">管理名稱、備用碼與我發布的內容</p>
+          <p class="text-xs mt-0.5" style="color: var(--text-muted);">查看名稱、備用碼與我發布的內容</p>
         </div>
         <button type="button" onclick="closeMemberCenterModal()" class="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
 
-      <form onsubmit="saveMemberDisplayName(event)" class="space-y-2">
-        <label class="block text-xs font-bold">顯示名稱</label>
-        <div class="flex gap-2">
-          <input id="mc-edit-name" type="text" required maxlength="10" oninput="checkNicknameInput('mc-edit-name', 'mc-edit-name-hint')" class="flex-1 px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
-          <button type="submit" class="shrink-0 btn-primary px-4 py-2 rounded-xl text-xs font-bold">更新</button>
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-bold">顯示名稱</span>
+          <span class="text-[11px]" style="color: var(--text-muted);">註冊後不可修改</span>
         </div>
-        <p id="mc-edit-name-hint" class="text-[11px]" style="color: var(--text-muted);">中文最多 6 字、英文最多 10 字</p>
-      </form>
+        <div id="mc-display-name" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-bold border select-all" style="background-color: var(--bg-soft); border-color: var(--border-subtle); color: var(--secondary);">--</div>
+      </div>
 
-      <div class="p-4 rounded-2xl theme-soft space-y-2.5">
+      <div class="p-4 rounded-2xl theme-soft">
         <div class="flex items-center justify-between gap-2 text-xs">
           <span class="font-bold shrink-0" style="color: var(--secondary);">備用碼狀態</span>
           <div class="flex items-center gap-2 min-w-0">
@@ -1029,8 +1026,6 @@
             </button>
           </div>
         </div>
-        <p class="text-[11px]" style="color: var(--text-muted);">這組 5 碼備用碼可重複用於登入或換裝置；如需更換，可點擊下方按鈕重新產生（舊碼將同步失效）。</p>
-        <button type="button" onclick="confirmRegenerateBackupCodes()" class="w-full py-2 rounded-xl text-xs font-bold bg-white border hover:bg-gray-50" style="border-color: var(--border-subtle); color: var(--secondary);">重新產生 5 碼備用碼</button>
       </div>
 
       <div class="space-y-2">

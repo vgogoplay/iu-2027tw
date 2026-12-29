@@ -19,16 +19,13 @@
     isMemberLoggedIn,
     isOwnerOfRecord,
     validateNickname,
-    checkNicknameInput,
-    openConfirmModal
+    checkNicknameInput
   } = _mods.state;
   const {
     checkMemberCodeExistsCloud,
     createMemberCloud,
     loginMemberWithCodeCloud,
-    getMemberCloud,
-    updateMemberNameCloud,
-    regenerateMemberCodesCloud
+    getMemberCloud
   } = _mods.firebase;
 
   const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -241,12 +238,16 @@
       upGrid.classList.toggle('hidden', !logged);
     }
 
-    // 討論區留言列：訪客隱藏輸入框並顯示提示
+    // 討論區留言列：訪客隱藏輸入框並顯示提示；會員固定帶入自身名稱（不可修改、不匿名）
     const cmGuest = document.getElementById('pm-comment-guest-bar');
     const cmForm = document.getElementById('pm-comment-fields');
     if (cmGuest && cmForm) {
       cmGuest.classList.toggle('hidden', logged);
       cmForm.classList.toggle('hidden', !logged);
+    }
+    const cmNickDisp = document.getElementById('cm-nickname-display');
+    if (cmNickDisp) {
+      cmNickDisp.textContent = state.memberProfile?.name || '--';
     }
 
     refreshIcons();
@@ -475,7 +476,7 @@
 
   function downloadBackupCodesTxt() {
     if (!latestIssuedCode) return;
-    const text = `2027 IU〈A Known Person〉高雄場 · 應援 ibon 共享站\n會員名稱：${latestIssuedName}\n產生時間：${new Date().toLocaleString('zh-TW')}\n\n你的 5 碼備用碼（可重複使用）：\n${latestIssuedCode}\n\n請妥善保存此檔案。之後也可在「會員中心 → 備用碼狀態」隨時查看或重新產生。\n`;
+    const text = `2027 IU〈A Known Person〉高雄場 · 應援 ibon 共享站\n會員名稱：${latestIssuedName}\n產生時間：${new Date().toLocaleString('zh-TW')}\n\n你的 5 碼備用碼（可重複使用）：\n${latestIssuedCode}\n\n請妥善保存此檔案。之後也可在「會員中心 → 備用碼狀態」查看與複製。\n`;
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -514,20 +515,14 @@
   function renderMemberCenter() {
     const p = state.memberProfile;
     if (!p) return;
-    const nameInput = document.getElementById('mc-edit-name');
-    if (nameInput) nameInput.value = p.name || '';
-    checkNicknameInput('mc-edit-name', 'mc-edit-name-hint');
+    const nameDisplay = document.getElementById('mc-display-name');
+    if (nameDisplay) nameDisplay.textContent = p.name || '--';
     const codeText = String(p.backupCode || '').trim();
     const remainEl = document.getElementById('mc-remaining-codes');
     const copyCurrentBtn = document.getElementById('mc-copy-current-code-btn');
     if (remainEl) {
-      if (codeText) {
-        remainEl.textContent = codeText;
-        remainEl.className = 'font-mono-code text-base font-extrabold tracking-widest text-[#128050]';
-      } else {
-        remainEl.textContent = '尚未紀錄（可按下方重新產生）';
-        remainEl.className = 'text-xs font-semibold text-amber-700';
-      }
+      remainEl.textContent = codeText || '--';
+      remainEl.className = 'font-mono-code text-base font-extrabold tracking-widest text-[#128050]';
     }
     copyCurrentBtn?.classList.toggle('hidden', !codeText);
 
@@ -562,88 +557,6 @@
           </div>
         `).join('');
     }
-  }
-
-  async function saveMemberDisplayName(e) {
-    e.preventDefault();
-    if (!state.memberProfile) return;
-    const nameCheck = validateNickname(document.getElementById('mc-edit-name')?.value || '', { required: true, label: '顯示名稱' });
-    if (!nameCheck.ok) {
-      showToast(nameCheck.message, 'error');
-      checkNicknameInput('mc-edit-name', 'mc-edit-name-hint');
-      document.getElementById('mc-edit-name')?.focus();
-      return;
-    }
-    const newName = nameCheck.value;
-
-    try {
-      if (isCloudMemberMode()) {
-        await updateMemberNameCloud(state.memberProfile.id, newName);
-      } else {
-        const members = getLS(LS_KEYS.membersLocal, []);
-        const target = members.find((m) => m.id === state.memberProfile.id);
-        if (target) {
-          target.name = newName;
-          target.updatedAtMs = Date.now();
-          setLS(LS_KEYS.membersLocal, members);
-        }
-      }
-      saveMemberSession({ ...state.memberProfile, name: newName });
-      syncMemberUI();
-      showToast('已更新會員名稱！', 'success');
-    } catch (err) {
-      console.error(err);
-      showToast('更新名稱失敗，請稍後再試', 'error');
-    }
-  }
-
-  function confirmRegenerateBackupCodes() {
-    if (!state.memberProfile) return;
-    openConfirmModal({
-      title: '重新產生 5 碼備用碼？',
-      message: '產生新的 5 碼備用碼後，原本那組舊備用碼將立即失效，請記下新產生的一組。',
-      confirmText: '確認更換',
-      onConfirm: async () => {
-        try {
-          let code;
-          let codeHash;
-          const nextGen = Number(state.memberProfile.codeGen || 1) + 1;
-
-          if (isCloudMemberMode()) {
-            const gen = await generateUniqueCloudCode();
-            code = gen.code;
-            codeHash = gen.codeHash;
-            await regenerateMemberCodesCloud({
-              memberId: state.memberProfile.id,
-              nextCodeGen: nextGen,
-              backupCode: code,
-              codeHash
-            });
-          } else {
-            code = generateUniqueLocalCode();
-            codeHash = hashBackupCode(code);
-            const members = getLS(LS_KEYS.membersLocal, []);
-            const target = members.find((m) => m.id === state.memberProfile.id);
-            if (target) {
-              target.backupCode = code;
-              target.codeHash = codeHash;
-              delete target.codeHashes;
-              target.totalCodes = 1;
-              target.codeGen = nextGen;
-              target.updatedAtMs = Date.now();
-              setLS(LS_KEYS.membersLocal, members);
-            }
-          }
-
-          saveMemberSession({ ...state.memberProfile, backupCode: code, totalCodes: 1, codeGen: nextGen });
-          showIssuedBackupCodes(code, state.memberProfile.name, '已重新產生 5 碼備用碼');
-          showToast(`舊備用碼已失效，新備用碼：${code}`, 'success');
-        } catch (err) {
-          console.error(err);
-          showToast('重新產生失敗，請稍後再試', 'error');
-        }
-      }
-    });
   }
 
   function logoutMember() {
@@ -681,8 +594,6 @@
   window.finishBackupCodesStep = finishBackupCodesStep;
   window.openMemberCenterModal = openMemberCenterModal;
   window.closeMemberCenterModal = closeMemberCenterModal;
-  window.saveMemberDisplayName = saveMemberDisplayName;
-  window.confirmRegenerateBackupCodes = confirmRegenerateBackupCodes;
   window.logoutMember = logoutMember;
 
   _mods.member = {

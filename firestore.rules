@@ -207,12 +207,6 @@ service cloud.firestore {
 
       allow update: if isAdmin() || (
         isSignedIn()
-        && resource.data.authUid == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name', 'backupCode', 'codeHash', 'totalCodes', 'codeGen', 'updatedAt'
-        ])
-      ) || (
-        isSignedIn()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'authUid', 'lastLoginCodeHash', 'updatedAt'
         ])
