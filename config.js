@@ -14,10 +14,11 @@
  * - 若未啟用 Storage（不想升級 Blaze 方案），請同時到 index.html 將 USE_STORAGE 設為 false。
  */
 window.IU_FIREBASE_CONFIG = {
-  apiKey: "填入你的 apiKey",
-  authDomain: "填入你的 projectId.firebaseapp.com",
-  projectId: "填入你的 projectId",
-  storageBucket: "填入你的 storageBucket（以 Firebase 控制台顯示為準）",
-  messagingSenderId: "填入你的 messagingSenderId",
-  appId: "填入你的 appId"
+  apiKey: "AIzaSyA_aJ5RC8YTjdp19POK30y8qIzNpknY1oI",
+  authDomain: "iu-2027-kh-ibon.firebaseapp.com",
+  projectId: "iu-2027-kh-ibon",
+  storageBucket: "iu-2027-kh-ibon.firebasestorage.app",
+  messagingSenderId: "929523793067",
+  appId: "1:929523793067:web:2a2aaa110621ef032d0bee",
+  measurementId: "G-Y4CCGG7CR7"
 };
