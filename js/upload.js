@@ -1,22 +1,14 @@
 // =========================================================================
 // 上傳作品表單、圖片拖曳與壓縮最佳化、即時卡片預覽與防洗版冷卻
 // =========================================================================
-import { EMPTY_IMAGE_PLACEHOLDER } from './seed-data.js';
-import {
-  state,
-  LS_KEYS,
-  SITE_OPTIONS,
-  getLS,
-  setLS,
-  showToast,
-  compressImage,
-  isUploadsBlocked,
-  checkCooldown,
-  recordCooldown,
-  refreshIcons
-} from './state.js';
-import { createWorkDoc, uploadImageIfEnabled } from './firebase.js';
-import { buildCardHTML, mergeAndRender } from './gallery.js';
+(function () {
+  'use strict';
+  const _mods = (window.IU_MODULES = window.IU_MODULES || {});
+  const { EMPTY_IMAGE_PLACEHOLDER } = _mods.seedData;
+  const { state, LS_KEYS, SITE_OPTIONS, getLS, setLS, showToast, compressImage, isUploadsBlocked, checkCooldown, recordCooldown, refreshIcons, safeHttpUrl } = _mods.state;
+  const { requireMemberLogin } = _mods.member;
+  const { createWorkDoc, uploadImageIfEnabled } = _mods.firebase;
+  const { buildCardHTML, mergeAndRender } = _mods.gallery;
 
 let uploadMainBase64 = '';
 let uploadQrBase64 = '';
@@ -61,12 +53,12 @@ async function processSelectedFile(file, type) {
   }
 }
 
-export async function handleImageFile(event, type) {
+async function handleImageFile(event, type) {
   const file = event.target?.files?.[0];
   await processSelectedFile(file, type);
 }
 
-export function initUploadDropzone() {
+function initUploadDropzone() {
   const dz = document.getElementById('dropzone-main');
   if (!dz || dz.dataset.bound === '1') return;
   dz.dataset.bound = '1';
@@ -93,19 +85,19 @@ export function initUploadDropzone() {
   });
 }
 
-export function toggleShareMode() {
+function toggleShareMode() {
   const mode = document.querySelector('input[name="shareMode"]:checked')?.value || 'ibon';
   document.getElementById('ibon-fields-wrap')?.classList.toggle('hidden', mode !== 'ibon');
   updateLivePreview();
 }
 
-export function toggleExpiryMode() {
+function toggleExpiryMode() {
   const mode = document.querySelector('input[name="expiryMode"]:checked')?.value || 'unlimited';
   document.getElementById('f-expiry-date')?.classList.toggle('hidden', mode !== 'date');
   updateLivePreview();
 }
 
-export function updateLivePreview() {
+function updateLivePreview() {
   const container = document.getElementById('live-preview-container');
   if (!container) return;
 
@@ -114,7 +106,7 @@ export function updateLivePreview() {
   const mockItem = {
     id: 'preview',
     title: document.getElementById('f-title')?.value || '未命名應援作品',
-    creator: document.getElementById('f-creator')?.value || '匿名 UAENA',
+    creator: document.getElementById('f-creator')?.value || state.memberProfile?.name || '匿名 UAENA',
     handle: document.getElementById('f-handle')?.value || '',
     category: document.getElementById('f-category')?.value || '票夾',
     session: document.getElementById('f-session')?.value || '高雄雙日通用',
@@ -125,6 +117,7 @@ export function updateLivePreview() {
     expiryDate: document.getElementById('f-expiry-date')?.value || '',
     settings: getCheckedSettings(),
     notes: document.getElementById('f-notes')?.value || '尚未填寫備註說明',
+    promoUrl: safeHttpUrl(document.getElementById('f-promo-url')?.value || ''),
     imageUrl: uploadMainBase64 || EMPTY_IMAGE_PLACEHOLDER,
     likes: 0,
     copies: 0
@@ -133,8 +126,10 @@ export function updateLivePreview() {
   refreshIcons();
 }
 
-export async function handleUploadSubmit(e) {
+async function handleUploadSubmit(e) {
   e.preventDefault();
+
+  if (!requireMemberLogin('上傳作品')) return;
 
   if (isUploadsBlocked()) {
     showToast('站長目前已暫停開放新增作品，請稍後再試', 'error');
@@ -180,6 +175,8 @@ export async function handleUploadSubmit(e) {
       expiryDate: shareMode === 'ibon' && expiryMode === 'date' ? expiryDate : '',
       settings: getCheckedSettings(),
       notes: (document.getElementById('f-notes')?.value || '').trim(),
+      promoUrl: safeHttpUrl(document.getElementById('f-promo-url')?.value || ''),
+      memberId: state.memberProfile?.id || '',
       allowDownload: true,
       imageUrl: finalImageUrl,
       qrUrl: finalQrUrl
@@ -201,7 +198,9 @@ export async function handleUploadSubmit(e) {
         authorUid: 'local',
         createdAtMs: Date.now()
       });
-      setLS(LS_KEYS.fallbackItems, localList);
+      if (!setLS(LS_KEYS.fallbackItems, localList)) {
+        throw new Error('瀏覽器本地儲存空間已滿，請先點「清空本地資料」或換較小的圖片');
+      }
       state.remoteItems = localList;
       mergeAndRender();
     }
@@ -243,3 +242,6 @@ window.toggleShareMode = toggleShareMode;
 window.toggleExpiryMode = toggleExpiryMode;
 window.updateLivePreview = updateLivePreview;
 window.handleUploadSubmit = handleUploadSubmit;
+
+  _mods.upload = { handleImageFile, initUploadDropzone, toggleShareMode, toggleExpiryMode, updateLivePreview, handleUploadSubmit };
+})();

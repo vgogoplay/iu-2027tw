@@ -1,43 +1,33 @@
 // =========================================================================
 // Firebase 11.6.1 初始化、登入驗證、頂層 6 集合封裝與選用 Storage 上傳
 // 完全對齊 firestore.rules：works, work_comments, posts, post_comments, reports, site_config
+// 本地測試模式（IS_LOCAL_MODE）下：完全不載入 Firebase SDK、不發送任何雲端請求
 // =========================================================================
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
-import {
-  getAuth,
-  signInAnonymously,
-  signInWithEmailAndPassword,
-  signOut,
-  onAuthStateChanged
-} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
-import {
-  getFirestore,
-  collection,
-  doc,
-  getDoc,
-  addDoc,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  getDocs,
-  onSnapshot,
-  query,
-  where,
-  limit,
-  runTransaction,
-  serverTimestamp
-} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+(function () {
+  'use strict';
+  const _mods = (window.IU_MODULES = window.IU_MODULES || {});
+  const { state, SITE_OPTIONS, IS_LOCAL_MODE, dataUrlToBlob } = _mods.state;
 
-import { state, SITE_OPTIONS, dataUrlToBlob } from './state.js';
-
+const FIREBASE_APP_URL = 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+const FIREBASE_AUTH_URL = 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+const FIREBASE_FS_URL = 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 const FIREBASE_STORAGE_URL = 'https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js';
 
 let app = null;
 let auth = null;
 let db = null;
+let sdkApp = null;
+let sdkAuth = null;
+let sdkFs = null;
 let storageModulePromise = null;
 
-export function isValidFirebaseConfig(cfg) {
+function ensureCloudReady() {
+  if (IS_LOCAL_MODE || !db || !sdkFs) {
+    throw new Error('目前為本地測試模式（純本地儲存），已封鎖所有雲端寫入。');
+  }
+}
+
+function isValidFirebaseConfig(cfg) {
   if (!cfg || typeof cfg !== 'object') return false;
   const required = ['apiKey', 'authDomain', 'projectId', 'appId'];
   return required.every((k) => {
@@ -52,32 +42,43 @@ function setDbIndicator(mode, label) {
   if (mode === 'cloud') {
     el.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#128050]"></span> ${label || '雲端同步中'}`;
   } else if (mode === 'local') {
-    el.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span> ${label || '本機展示模式'}`;
+    el.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span> ${label || '🧪 本地測試模式'}`;
   } else {
     el.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span> ${label || '連線中...'}`;
   }
 }
 
-export function getDb() {
+function getDb() {
   return db;
 }
 
-export function getAuthInstance() {
+function getAuthInstance() {
   return auth;
 }
 
 // 透過實際讀取僅限站長可讀的 reports 集合，向 Firestore 驗證此 UID 是否在 isAdmin() 名單內
-export async function verifyAdminPermission() {
-  if (!db || !auth?.currentUser || auth.currentUser.isAnonymous) return false;
+async function verifyAdminPermission() {
+  if (IS_LOCAL_MODE || !db || !sdkFs || !auth?.currentUser || auth.currentUser.isAnonymous) return false;
   try {
-    await getDocs(query(collection(db, 'reports'), limit(1)));
+    await sdkFs.getDocs(sdkFs.query(sdkFs.collection(db, 'reports'), sdkFs.limit(1)));
     return true;
   } catch {
     return false;
   }
 }
 
-export async function initFirebase({ onWorks, onPosts, onSiteConfig, onAuthUpdate, onFallback }) {
+async function initFirebase({ onWorks, onPosts, onSiteConfig, onAuthUpdate, onFallback }) {
+  // 本地測試模式：完全跳過 Firebase SDK 載入與所有網路連線，100% 隔離正式環境
+  if (IS_LOCAL_MODE) {
+    state.isLocalMode = true;
+    state.firebaseReady = false;
+    state.firebaseInitError = '';
+    setDbIndicator('local', '🧪 本地測試模式');
+    if (onFallback) onFallback();
+    if (onAuthUpdate) onAuthUpdate();
+    return false;
+  }
+
   setDbIndicator('loading', '連線中...');
   const cfg = typeof window !== 'undefined' ? window.IU_FIREBASE_CONFIG : null;
 
@@ -86,17 +87,27 @@ export async function initFirebase({ onWorks, onPosts, onSiteConfig, onAuthUpdat
     state.firebaseInitError = '尚未填妥 config.js 的 Firebase 連線設定，已自動切換為本機展示模式。';
     setDbIndicator('local', '本機模式');
     if (onFallback) onFallback();
+    if (onAuthUpdate) onAuthUpdate();
     return false;
   }
 
   try {
-    app = initializeApp(cfg);
-    auth = getAuth(app);
-    db = getFirestore(app);
+    const [appMod, authMod, fsMod] = await Promise.all([
+      import(FIREBASE_APP_URL),
+      import(FIREBASE_AUTH_URL),
+      import(FIREBASE_FS_URL)
+    ]);
+    sdkApp = appMod;
+    sdkAuth = authMod;
+    sdkFs = fsMod;
+
+    app = sdkApp.initializeApp(cfg);
+    auth = sdkAuth.getAuth(app);
+    db = sdkFs.getFirestore(app);
 
     // 等待初次登入狀態還原（若已登入站長帳號則保留，否則匿名登入）
     const initialUser = await new Promise((resolve) => {
-      const unsub = onAuthStateChanged(auth, (u) => {
+      const unsub = sdkAuth.onAuthStateChanged(auth, (u) => {
         unsub();
         resolve(u);
       });
@@ -105,7 +116,7 @@ export async function initFirebase({ onWorks, onPosts, onSiteConfig, onAuthUpdat
     if (initialUser) {
       state.currentUser = initialUser;
     } else {
-      const cred = await signInAnonymously(auth);
+      const cred = await sdkAuth.signInAnonymously(auth);
       state.currentUser = cred.user;
     }
 
@@ -115,9 +126,7 @@ export async function initFirebase({ onWorks, onPosts, onSiteConfig, onAuthUpdat
       const ok = await verifyAdminPermission();
       state.isAdmin = ok;
       state.adminEmail = ok ? (state.currentUser.email || '') : '';
-      if (!ok) {
-        state.isAdmin = false;
-      }
+      if (!ok) state.isAdmin = false;
     } else {
       state.isAdmin = false;
       state.adminEmail = '';
@@ -126,16 +135,13 @@ export async function initFirebase({ onWorks, onPosts, onSiteConfig, onAuthUpdat
     setDbIndicator('cloud', SITE_OPTIONS.USE_STORAGE ? '雲端同步（含 Storage）' : '雲端同步中');
     if (onAuthUpdate) onAuthUpdate();
 
-    // 訂閱頂層集合：site_config/public, works, posts（不依賴複合索引，避免尚未部署索引時報錯）
+    // 訂閱頂層集合：site_config/public, works, posts（不依賴複合索引）
     listenSiteConfig(onSiteConfig);
     listenWorks(onWorks);
     listenPosts(onPosts);
 
-    // 後續登入狀態變化（例如登入站長或登出切回匿名）
-    onAuthStateChanged(auth, (u) => {
-      if (u) {
-        state.currentUser = u;
-      }
+    sdkAuth.onAuthStateChanged(auth, (u) => {
+      if (u) state.currentUser = u;
     });
 
     return true;
@@ -145,13 +151,14 @@ export async function initFirebase({ onWorks, onPosts, onSiteConfig, onAuthUpdat
     state.firebaseInitError = err?.message || String(err);
     setDbIndicator('local', '本機模式');
     if (onFallback) onFallback();
+    if (onAuthUpdate) onAuthUpdate();
     return false;
   }
 }
 
-export function listenSiteConfig(cb) {
-  if (!db) return () => {};
-  return onSnapshot(doc(db, 'site_config', 'public'), (snap) => {
+function listenSiteConfig(cb) {
+  if (IS_LOCAL_MODE || !db || !sdkFs) return () => {};
+  return sdkFs.onSnapshot(sdkFs.doc(db, 'site_config', 'public'), (snap) => {
     state.siteConfigExists = snap.exists();
     if (snap.exists() && cb) cb(snap.data());
   }, (err) => {
@@ -159,10 +166,10 @@ export function listenSiteConfig(cb) {
   });
 }
 
-export async function checkSiteConfigExists() {
-  if (!db) return { exists: false, data: null };
+async function checkSiteConfigExists() {
+  if (IS_LOCAL_MODE || !db || !sdkFs) return { exists: false, data: null };
   try {
-    const snap = await getDoc(doc(db, 'site_config', 'public'));
+    const snap = await sdkFs.getDoc(sdkFs.doc(db, 'site_config', 'public'));
     state.siteConfigExists = snap.exists();
     return { exists: snap.exists(), data: snap.exists() ? snap.data() : null };
   } catch (err) {
@@ -170,9 +177,9 @@ export async function checkSiteConfigExists() {
   }
 }
 
-export function listenAllWorkComments(cb, onErr) {
-  if (!db) return () => {};
-  return onSnapshot(collection(db, 'work_comments'), (snap) => {
+function listenAllWorkComments(cb, onErr) {
+  if (IS_LOCAL_MODE || !db || !sdkFs) return () => {};
+  return sdkFs.onSnapshot(sdkFs.collection(db, 'work_comments'), (snap) => {
     const items = [];
     snap.forEach((d) => {
       const data = d.data();
@@ -190,9 +197,9 @@ export function listenAllWorkComments(cb, onErr) {
   });
 }
 
-export function listenAllPostComments(cb, onErr) {
-  if (!db) return () => {};
-  return onSnapshot(collection(db, 'post_comments'), (snap) => {
+function listenAllPostComments(cb, onErr) {
+  if (IS_LOCAL_MODE || !db || !sdkFs) return () => {};
+  return sdkFs.onSnapshot(sdkFs.collection(db, 'post_comments'), (snap) => {
     const items = [];
     snap.forEach((d) => {
       const data = d.data();
@@ -210,18 +217,19 @@ export function listenAllPostComments(cb, onErr) {
   });
 }
 
-export async function adminDeleteSingleWorkComment(commentId, workId) {
-  await deleteDoc(doc(db, 'work_comments', commentId));
+async function adminDeleteSingleWorkComment(commentId, workId) {
+  ensureCloudReady();
+  await sdkFs.deleteDoc(sdkFs.doc(db, 'work_comments', commentId));
   if (workId) {
     try {
-      await runTransaction(db, async (tx) => {
-        const ref = doc(db, 'works', workId);
+      await sdkFs.runTransaction(db, async (tx) => {
+        const ref = sdkFs.doc(db, 'works', workId);
         const snap = await tx.get(ref);
         if (!snap.exists()) return;
         const d = snap.data();
         const cur = Number.isInteger(d.commentsCount) ? d.commentsCount : Number.isInteger(d.commentCount) ? d.commentCount : 0;
         const next = Math.max(0, cur - 1);
-        const patch = { commentsCount: next, updatedAt: serverTimestamp() };
+        const patch = { commentsCount: next, updatedAt: sdkFs.serverTimestamp() };
         if ('commentCount' in d) patch.commentCount = next;
         tx.update(ref, patch);
       });
@@ -229,18 +237,19 @@ export async function adminDeleteSingleWorkComment(commentId, workId) {
   }
 }
 
-export async function adminDeleteSinglePostComment(commentId, postId) {
-  await deleteDoc(doc(db, 'post_comments', commentId));
+async function adminDeleteSinglePostComment(commentId, postId) {
+  ensureCloudReady();
+  await sdkFs.deleteDoc(sdkFs.doc(db, 'post_comments', commentId));
   if (postId) {
     try {
-      await runTransaction(db, async (tx) => {
-        const ref = doc(db, 'posts', postId);
+      await sdkFs.runTransaction(db, async (tx) => {
+        const ref = sdkFs.doc(db, 'posts', postId);
         const snap = await tx.get(ref);
         if (!snap.exists()) return;
         const d = snap.data();
         const cur = Number.isInteger(d.commentsCount) ? d.commentsCount : Number.isInteger(d.commentCount) ? d.commentCount : 0;
         const next = Math.max(0, cur - 1);
-        const patch = { commentsCount: next, updatedAt: serverTimestamp() };
+        const patch = { commentsCount: next, updatedAt: sdkFs.serverTimestamp() };
         if ('commentCount' in d) patch.commentCount = next;
         tx.update(ref, patch);
       });
@@ -248,9 +257,9 @@ export async function adminDeleteSinglePostComment(commentId, postId) {
   }
 }
 
-export function listenWorks(cb) {
-  if (!db) return () => {};
-  return onSnapshot(collection(db, 'works'), (snap) => {
+function listenWorks(cb) {
+  if (IS_LOCAL_MODE || !db || !sdkFs) return () => {};
+  return sdkFs.onSnapshot(sdkFs.collection(db, 'works'), (snap) => {
     const items = [];
     snap.forEach((d) => {
       const data = d.data();
@@ -267,9 +276,9 @@ export function listenWorks(cb) {
   });
 }
 
-export function listenPosts(cb) {
-  if (!db) return () => {};
-  return onSnapshot(collection(db, 'posts'), (snap) => {
+function listenPosts(cb) {
+  if (IS_LOCAL_MODE || !db || !sdkFs) return () => {};
+  return sdkFs.onSnapshot(sdkFs.collection(db, 'posts'), (snap) => {
     const items = [];
     snap.forEach((d) => {
       const data = d.data();
@@ -286,10 +295,10 @@ export function listenPosts(cb) {
   });
 }
 
-export function listenWorkComments(workId, cb) {
-  if (!db) return () => {};
-  const q = query(collection(db, 'work_comments'), where('workId', '==', workId));
-  return onSnapshot(q, (snap) => {
+function listenWorkComments(workId, cb) {
+  if (IS_LOCAL_MODE || !db || !sdkFs) return () => {};
+  const q = sdkFs.query(sdkFs.collection(db, 'work_comments'), sdkFs.where('workId', '==', workId));
+  return sdkFs.onSnapshot(q, (snap) => {
     const items = [];
     snap.forEach((d) => {
       const data = d.data();
@@ -307,10 +316,10 @@ export function listenWorkComments(workId, cb) {
   });
 }
 
-export function listenPostComments(postId, cb) {
-  if (!db) return () => {};
-  const q = query(collection(db, 'post_comments'), where('postId', '==', postId));
-  return onSnapshot(q, (snap) => {
+function listenPostComments(postId, cb) {
+  if (IS_LOCAL_MODE || !db || !sdkFs) return () => {};
+  const q = sdkFs.query(sdkFs.collection(db, 'post_comments'), sdkFs.where('postId', '==', postId));
+  return sdkFs.onSnapshot(q, (snap) => {
     const items = [];
     snap.forEach((d) => {
       const data = d.data();
@@ -328,9 +337,9 @@ export function listenPostComments(postId, cb) {
   });
 }
 
-export function listenReports(cb, onErr) {
-  if (!db) return () => {};
-  return onSnapshot(collection(db, 'reports'), (snap) => {
+function listenReports(cb, onErr) {
+  if (IS_LOCAL_MODE || !db || !sdkFs) return () => {};
+  return sdkFs.onSnapshot(sdkFs.collection(db, 'reports'), (snap) => {
     const items = [];
     snap.forEach((d) => {
       const data = d.data();
@@ -349,11 +358,11 @@ export function listenReports(cb, onErr) {
 }
 
 // 使用 Transaction 確保計數欄位皆為 int >= 0 且每次變動幅度 <= 1（嚴格符合 firestore.rules validStepDelta）
-export async function adjustDocCounter(colName, docId, field, delta) {
-  if (!db || !state.firebaseReady) return;
+async function adjustDocCounter(colName, docId, field, delta) {
+  if (IS_LOCAL_MODE || !db || !sdkFs || !state.firebaseReady) return;
   const step = delta >= 0 ? 1 : -1;
-  const ref = doc(db, colName, docId);
-  await runTransaction(db, async (tx) => {
+  const ref = sdkFs.doc(db, colName, docId);
+  await sdkFs.runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists()) return;
     const rawPrev = snap.data()[field];
@@ -362,15 +371,15 @@ export async function adjustDocCounter(colName, docId, field, delta) {
     if (next === prev && rawPrev !== null && rawPrev !== undefined) return;
     tx.update(ref, {
       [field]: next,
-      updatedAt: serverTimestamp()
+      updatedAt: sdkFs.serverTimestamp()
     });
   });
 }
 
-// 選用 Storage 圖片上傳（USE_STORAGE 為 false 時直接回傳壓縮後的 Data URL）
-export async function uploadImageIfEnabled(dataUrl, folder, prefix = 'img') {
+// 選用 Storage 圖片上傳（USE_STORAGE 為 false 或本地測試模式時直接回傳壓縮後的 Data URL）
+async function uploadImageIfEnabled(dataUrl, folder, prefix = 'img') {
   if (!dataUrl) return '';
-  if (!SITE_OPTIONS.USE_STORAGE || !state.firebaseReady || !app || !dataUrl.startsWith('data:image/')) {
+  if (IS_LOCAL_MODE || !SITE_OPTIONS.USE_STORAGE || !state.firebaseReady || !app || !dataUrl.startsWith('data:image/')) {
     return dataUrl;
   }
   const allowedFolders = ['works', 'qrcodes', 'posts', 'ibon'];
@@ -392,8 +401,9 @@ export async function uploadImageIfEnabled(dataUrl, folder, prefix = 'img') {
 }
 
 // 新增資料（嚴格遵守欄位上限與 pinned: false）
-export async function createWorkDoc(payload) {
-  const ref = await addDoc(collection(db, 'works'), {
+async function createWorkDoc(payload) {
+  ensureCloudReady();
+  const ref = await sdkFs.addDoc(sdkFs.collection(db, 'works'), {
     ...payload,
     pinned: false,
     expired: false,
@@ -402,28 +412,30 @@ export async function createWorkDoc(payload) {
     commentsCount: 0,
     reports: 0,
     authorUid: state.currentUser?.uid || 'anon',
-    createdAt: serverTimestamp(),
+    createdAt: sdkFs.serverTimestamp(),
     createdAtMs: Date.now(),
-    updatedAt: serverTimestamp()
+    updatedAt: sdkFs.serverTimestamp()
   });
   return ref.id;
 }
 
-export async function createWorkCommentDoc({ workId, author, text }) {
-  const ref = await addDoc(collection(db, 'work_comments'), {
+async function createWorkCommentDoc({ workId, author, text }) {
+  ensureCloudReady();
+  const ref = await sdkFs.addDoc(sdkFs.collection(db, 'work_comments'), {
     workId,
     author,
     authorUid: state.currentUser?.uid || 'anon',
     text,
     likes: 0,
-    createdAt: serverTimestamp(),
+    createdAt: sdkFs.serverTimestamp(),
     createdAtMs: Date.now()
   });
   return ref.id;
 }
 
-export async function createPostDoc(payload) {
-  const ref = await addDoc(collection(db, 'posts'), {
+async function createPostDoc(payload) {
+  ensureCloudReady();
+  const ref = await sdkFs.addDoc(sdkFs.collection(db, 'posts'), {
     ...payload,
     pinned: false,
     likes: 0,
@@ -431,26 +443,28 @@ export async function createPostDoc(payload) {
     views: 0,
     reports: 0,
     authorUid: state.currentUser?.uid || 'anon',
-    createdAt: serverTimestamp(),
+    createdAt: sdkFs.serverTimestamp(),
     createdAtMs: Date.now(),
-    updatedAt: serverTimestamp()
+    updatedAt: sdkFs.serverTimestamp()
   });
   return ref.id;
 }
 
-export async function createPostCommentDoc(payload) {
-  const ref = await addDoc(collection(db, 'post_comments'), {
+async function createPostCommentDoc(payload) {
+  ensureCloudReady();
+  const ref = await sdkFs.addDoc(sdkFs.collection(db, 'post_comments'), {
     ...payload,
     authorUid: state.currentUser?.uid || 'anon',
     likes: 0,
-    createdAt: serverTimestamp(),
+    createdAt: sdkFs.serverTimestamp(),
     createdAtMs: Date.now()
   });
   return ref.id;
 }
 
-export async function createReportDoc({ targetType, targetId, targetTitle, reason, detail }) {
-  const ref = await addDoc(collection(db, 'reports'), {
+async function createReportDoc({ targetType, targetId, targetTitle, reason, detail }) {
+  ensureCloudReady();
+  const ref = await sdkFs.addDoc(sdkFs.collection(db, 'reports'), {
     targetType,
     targetId,
     targetTitle: String(targetTitle || '').slice(0, 100),
@@ -458,43 +472,47 @@ export async function createReportDoc({ targetType, targetId, targetTitle, reaso
     detail: String(detail || '').slice(0, 300),
     reporterUid: state.currentUser?.uid || 'anon',
     status: 'open',
-    createdAt: serverTimestamp(),
+    createdAt: sdkFs.serverTimestamp(),
     createdAtMs: Date.now()
   });
   return ref.id;
 }
 
 // 站長權限寫入／管理操作
-export async function adminUpdateDoc(colName, docId, patch) {
-  await updateDoc(doc(db, colName, docId), {
+async function adminUpdateDoc(colName, docId, patch) {
+  ensureCloudReady();
+  await sdkFs.updateDoc(sdkFs.doc(db, colName, docId), {
     ...patch,
-    updatedAt: serverTimestamp()
+    updatedAt: sdkFs.serverTimestamp()
   });
 }
 
-export async function adminDeleteWorkCascade(workId) {
-  // 先刪該作品的返圖留言，再刪作品本身
-  const snap = await getDocs(query(collection(db, 'work_comments'), where('workId', '==', workId)));
+async function adminDeleteWorkCascade(workId) {
+  ensureCloudReady();
+  const snap = await sdkFs.getDocs(sdkFs.query(sdkFs.collection(db, 'work_comments'), sdkFs.where('workId', '==', workId)));
   const jobs = [];
-  snap.forEach((d) => jobs.push(deleteDoc(doc(db, 'work_comments', d.id))));
+  snap.forEach((d) => jobs.push(sdkFs.deleteDoc(sdkFs.doc(db, 'work_comments', d.id))));
   await Promise.all(jobs);
-  await deleteDoc(doc(db, 'works', workId));
+  await sdkFs.deleteDoc(sdkFs.doc(db, 'works', workId));
 }
 
-export async function adminDeletePostCascade(postId) {
-  const snap = await getDocs(query(collection(db, 'post_comments'), where('postId', '==', postId)));
+async function adminDeletePostCascade(postId) {
+  ensureCloudReady();
+  const snap = await sdkFs.getDocs(sdkFs.query(sdkFs.collection(db, 'post_comments'), sdkFs.where('postId', '==', postId)));
   const jobs = [];
-  snap.forEach((d) => jobs.push(deleteDoc(doc(db, 'post_comments', d.id))));
+  snap.forEach((d) => jobs.push(sdkFs.deleteDoc(sdkFs.doc(db, 'post_comments', d.id))));
   await Promise.all(jobs);
-  await deleteDoc(doc(db, 'posts', postId));
+  await sdkFs.deleteDoc(sdkFs.doc(db, 'posts', postId));
 }
 
-export async function adminDeleteDoc(colName, docId) {
-  await deleteDoc(doc(db, colName, docId));
+async function adminDeleteDoc(colName, docId) {
+  ensureCloudReady();
+  await sdkFs.deleteDoc(sdkFs.doc(db, colName, docId));
 }
 
-export async function adminSaveSiteConfig(cfg) {
-  await setDoc(doc(db, 'site_config', 'public'), {
+async function adminSaveSiteConfig(cfg) {
+  ensureCloudReady();
+  await sdkFs.setDoc(sdkFs.doc(db, 'site_config', 'public'), {
     announcement: String(cfg.announcement || ''),
     announcementEnabled: Boolean(cfg.announcementEnabled),
     uploadsPaused: Boolean(cfg.uploadsPaused),
@@ -503,21 +521,24 @@ export async function adminSaveSiteConfig(cfg) {
     venue: String(cfg.venue || '高雄國家體育場（世運主場館）'),
     showSeedWorks: false,
     showSeedPosts: false,
-    updatedAt: serverTimestamp(),
+    updatedAt: sdkFs.serverTimestamp(),
     updatedBy: state.currentUser?.email || state.currentUser?.uid || 'admin'
   }, { merge: true });
 }
 
-export async function adminLoginWithEmail(email, password) {
-  if (!auth) throw new Error('目前為本機模式（尚未設定有效的 Firebase config.js），無法進行雲端站長登入。');
-  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+async function adminLoginWithEmail(email, password) {
+  if (IS_LOCAL_MODE) {
+    throw new Error('目前為本地測試模式（純本地儲存），不連線 Firebase Authentication。');
+  }
+  if (!auth || !sdkAuth) throw new Error('目前為本機模式（尚未設定有效的 Firebase config.js），無法進行雲端站長登入。');
+  const cred = await sdkAuth.signInWithEmailAndPassword(auth, email.trim(), password);
   state.currentUser = cred.user;
   const ok = await verifyAdminPermission();
   if (!ok) {
     const uid = cred.user.uid;
-    await signOut(auth);
+    await sdkAuth.signOut(auth);
     try {
-      const anon = await signInAnonymously(auth);
+      const anon = await sdkAuth.signInAnonymously(auth);
       state.currentUser = anon.user;
     } catch {}
     state.isAdmin = false;
@@ -531,11 +552,11 @@ export async function adminLoginWithEmail(email, password) {
   return cred.user;
 }
 
-export async function adminLogoutToAnon() {
-  if (auth) {
-    await signOut(auth);
+async function adminLogoutToAnon() {
+  if (!IS_LOCAL_MODE && auth && sdkAuth) {
+    await sdkAuth.signOut(auth);
     try {
-      const anon = await signInAnonymously(auth);
+      const anon = await sdkAuth.signInAnonymously(auth);
       state.currentUser = anon.user;
     } catch {}
   }
@@ -543,13 +564,149 @@ export async function adminLogoutToAnon() {
   state.adminEmail = '';
 }
 
-export async function fetchAllForBackup() {
-  if (!db) return null;
+// 會員註冊／備用碼登入／更新／重新產生備用碼（雲端 Firestore：members + member_codes）
+async function createMemberCloud({ memberId, name, codeHashes }) {
+  ensureCloudReady();
+  const nowMs = Date.now();
+  const batch = sdkFs.writeBatch(db);
+  batch.set(sdkFs.doc(db, 'members', memberId), {
+    name,
+    remainingCodes: codeHashes.length,
+    totalCodes: codeHashes.length,
+    codeGen: 1,
+    authUid: state.currentUser?.uid || 'anon',
+    createdAt: sdkFs.serverTimestamp(),
+    createdAtMs: nowMs,
+    updatedAt: sdkFs.serverTimestamp()
+  });
+  codeHashes.forEach((h) => {
+    batch.set(sdkFs.doc(db, 'member_codes', h), {
+      memberId,
+      codeGen: 1,
+      used: false,
+      createdAt: sdkFs.serverTimestamp(),
+      createdAtMs: nowMs
+    });
+  });
+  await batch.commit();
+  return { id: memberId, name, remainingCodes: codeHashes.length, totalCodes: codeHashes.length, codeGen: 1, createdAtMs: nowMs };
+}
+
+async function loginMemberWithCodeCloud(codeHash) {
+  ensureCloudReady();
+  const codeRef = sdkFs.doc(db, 'member_codes', codeHash);
+  const codeSnap = await sdkFs.getDoc(codeRef);
+  if (!codeSnap.exists()) {
+    throw new Error('找不到此備用碼，請確認輸入是否正確。');
+  }
+  const codeData = codeSnap.data();
+  if (codeData.used === true) {
+    throw new Error('此備用碼已經使用過了，請改用另一組備用碼。');
+  }
+  const memberId = codeData.memberId;
+  const memRef = sdkFs.doc(db, 'members', memberId);
+  const memSnap = await sdkFs.getDoc(memRef);
+  if (!memSnap.exists()) {
+    throw new Error('此備用碼對應的會員資料已不存在。');
+  }
+  const mem = memSnap.data();
+  if (Number(codeData.codeGen || 1) !== Number(mem.codeGen || 1)) {
+    throw new Error('此組備用碼已失效（已重新產生過新備用碼）。');
+  }
+  const nextRemaining = Math.max(0, Number(mem.remainingCodes || 0) - 1);
+  const batch = sdkFs.writeBatch(db);
+  batch.update(memRef, {
+    authUid: state.currentUser?.uid || 'anon',
+    remainingCodes: nextRemaining,
+    lastLoginCodeHash: codeHash,
+    updatedAt: sdkFs.serverTimestamp()
+  });
+  batch.update(codeRef, {
+    used: true,
+    usedAt: sdkFs.serverTimestamp()
+  });
+  await batch.commit();
+  return {
+    id: memberId,
+    name: mem.name,
+    remainingCodes: nextRemaining,
+    totalCodes: Number(mem.totalCodes || 5),
+    codeGen: Number(mem.codeGen || 1),
+    createdAtMs: Number(mem.createdAtMs || Date.now())
+  };
+}
+
+async function getMemberCloud(memberId) {
+  if (IS_LOCAL_MODE || !db || !sdkFs || !memberId) return null;
+  try {
+    const snap = await sdkFs.getDoc(sdkFs.doc(db, 'members', memberId));
+    if (!snap.exists()) return null;
+    const d = snap.data();
+    return {
+      id: memberId,
+      name: d.name,
+      remainingCodes: Number(d.remainingCodes ?? 0),
+      totalCodes: Number(d.totalCodes ?? 5),
+      codeGen: Number(d.codeGen ?? 1),
+      createdAtMs: Number(d.createdAtMs || Date.now())
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function updateMemberNameCloud(memberId, newName) {
+  ensureCloudReady();
+  await sdkFs.updateDoc(sdkFs.doc(db, 'members', memberId), {
+    name: newName,
+    updatedAt: sdkFs.serverTimestamp()
+  });
+}
+
+async function regenerateMemberCodesCloud({ memberId, nextCodeGen, codeHashes }) {
+  ensureCloudReady();
+  const nowMs = Date.now();
+  const batch = sdkFs.writeBatch(db);
+  batch.update(sdkFs.doc(db, 'members', memberId), {
+    remainingCodes: codeHashes.length,
+    totalCodes: codeHashes.length,
+    codeGen: nextCodeGen,
+    updatedAt: sdkFs.serverTimestamp()
+  });
+  codeHashes.forEach((h) => {
+    batch.set(sdkFs.doc(db, 'member_codes', h), {
+      memberId,
+      codeGen: nextCodeGen,
+      used: false,
+      createdAt: sdkFs.serverTimestamp(),
+      createdAtMs: nowMs
+    });
+  });
+  await batch.commit();
+}
+
+async function ownerUpdateDoc(colName, docId, patch) {
+  ensureCloudReady();
+  await sdkFs.updateDoc(sdkFs.doc(db, colName, docId), {
+    ...patch,
+    updatedAt: sdkFs.serverTimestamp()
+  });
+}
+
+async function fetchAllForBackup() {
+  ensureCloudReady();
   const names = ['works', 'work_comments', 'posts', 'post_comments', 'reports', 'site_config'];
   const result = {};
   for (const name of names) {
-    const snap = await getDocs(collection(db, name));
+    const snap = await sdkFs.getDocs(sdkFs.collection(db, name));
     result[name] = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   }
+  try {
+    const ms = await sdkFs.getDocs(sdkFs.collection(db, 'members'));
+    result.members = ms.docs.map((d) => ({ id: d.id, ...d.data() }));
+  } catch {}
   return result;
 }
+
+  _mods.firebase = { isValidFirebaseConfig, getDb, getAuthInstance, verifyAdminPermission, initFirebase, listenSiteConfig, checkSiteConfigExists, listenAllWorkComments, listenAllPostComments, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, listenWorks, listenPosts, listenWorkComments, listenPostComments, listenReports, adjustDocCounter, uploadImageIfEnabled, createWorkDoc, createWorkCommentDoc, createPostDoc, createPostCommentDoc, createReportDoc, adminUpdateDoc, ownerUpdateDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteDoc, adminSaveSiteConfig, adminLoginWithEmail, adminLogoutToAnon, fetchAllForBackup, createMemberCloud, loginMemberWithCodeCloud, getMemberCloud, updateMemberNameCloud, regenerateMemberCodesCloud };
+})();

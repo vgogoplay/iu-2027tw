@@ -1,9 +1,12 @@
 // =========================================================================
 // 共用狀態管理、LocalStorage、安全跳脫、Toast、圖片壓縮與冷卻防洗版
 // =========================================================================
-import { SEED_ITEMS, SEED_FORUM_POSTS, DEFAULT_SITE_CONFIG } from './seed-data.js';
+(function () {
+  'use strict';
+  const _mods = (window.IU_MODULES = window.IU_MODULES || {});
+  const { SEED_ITEMS, SEED_FORUM_POSTS, DEFAULT_SITE_CONFIG } = _mods.seedData;
 
-export const LS_KEYS = {
+const LS_KEYS = {
   theme: 'iu_ibon_theme_v1',
   queue: 'iu_ibon_queue_v1',
   likes: 'iu_ibon_likes_v1',
@@ -18,10 +21,76 @@ export const LS_KEYS = {
   cooldown: 'iu_cooldown_v1',
   siteConfigLocal: 'iu_site_config_local_v1',
   reportsLocal: 'iu_reports_local_v1',
-  dismissedNotice: 'iu_dismissed_notice_v1'
+  dismissedNotice: 'iu_dismissed_notice_v1',
+  localAdminSession: 'iu_local_admin_session_v1',
+  membersLocal: 'iu_members_local_v1',
+  memberSessionLocal: 'iu_member_session_local_v1',
+  memberSessionCloud: 'iu_member_session_cloud_v1'
 };
 
-export function getLS(key, fallback) {
+function detectLocalTestMode() {
+  if (typeof window === 'undefined') return false;
+  const rawMode = String(window.IU_SITE_OPTIONS?.ENV_MODE || 'auto').toLowerCase();
+  try {
+    const params = new URLSearchParams(window.location.search || '');
+    const envParam = String(params.get('env') || '').toLowerCase();
+    if (envParam === 'local' || params.get('local') === '1') return true;
+    if (envParam === 'cloud' && rawMode !== 'local') return false;
+  } catch {}
+  if (rawMode === 'local') return true;
+  if (rawMode === 'cloud') return false;
+
+  const proto = String(window.location.protocol || '').toLowerCase();
+  const host = String(window.location.hostname || '').toLowerCase();
+  if (proto === 'file:') return true;
+  if (!host || host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '0.0.0.0') return true;
+  if (host.endsWith('.local') || host.endsWith('.localhost')) return true;
+  if (/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(host)) return true;
+  return false;
+}
+
+const IS_LOCAL_MODE = detectLocalTestMode();
+
+function clearAllLocalTestData() {
+  const dataKeys = [
+    LS_KEYS.queue,
+    LS_KEYS.likes,
+    LS_KEYS.fallbackItems,
+    LS_KEYS.fallbackComments,
+    LS_KEYS.forumLikedPosts,
+    LS_KEYS.forumSavedPosts,
+    LS_KEYS.forumLikedComments,
+    LS_KEYS.forumFallbackPosts,
+    LS_KEYS.forumFallbackComments,
+    LS_KEYS.cooldown,
+    LS_KEYS.siteConfigLocal,
+    LS_KEYS.reportsLocal,
+    LS_KEYS.dismissedNotice,
+    LS_KEYS.membersLocal,
+    LS_KEYS.memberSessionLocal
+  ];
+  dataKeys.forEach((k) => {
+    try { localStorage.removeItem(k); } catch {}
+  });
+}
+
+function removeLocalWorkComments(workId) {
+  const all = getLS(LS_KEYS.fallbackComments, {});
+  if (workId in all) {
+    delete all[workId];
+    setLS(LS_KEYS.fallbackComments, all);
+  }
+}
+
+function removeLocalPostComments(postId) {
+  const all = getLS(LS_KEYS.forumFallbackComments, {});
+  if (postId in all) {
+    delete all[postId];
+    setLS(LS_KEYS.forumFallbackComments, all);
+  }
+}
+
+function getLS(key, fallback) {
   try {
     const raw = localStorage.getItem(key);
     return raw ? JSON.parse(raw) : fallback;
@@ -30,17 +99,19 @@ export function getLS(key, fallback) {
   }
 }
 
-export function setLS(key, val) {
+function setLS(key, val) {
   try {
     localStorage.setItem(key, JSON.stringify(val));
     return true;
-  } catch {
+  } catch (err) {
+    console.warn('localStorage write failed:', key, err);
     return false;
   }
 }
 
 const rawOpts = (typeof window !== 'undefined' && window.IU_SITE_OPTIONS) || {};
-export const SITE_OPTIONS = {
+const SITE_OPTIONS = {
+  ENV_MODE: String(rawOpts.ENV_MODE || 'auto'),
   USE_STORAGE: Boolean(rawOpts.USE_STORAGE),
   COOLDOWN_WORK_SEC: Number.isFinite(rawOpts.COOLDOWN_WORK_SEC) ? rawOpts.COOLDOWN_WORK_SEC : 30,
   COOLDOWN_POST_SEC: Number.isFinite(rawOpts.COOLDOWN_POST_SEC) ? rawOpts.COOLDOWN_POST_SEC : 20,
@@ -48,14 +119,16 @@ export const SITE_OPTIONS = {
   COOLDOWN_REPORT_SEC: Number.isFinite(rawOpts.COOLDOWN_REPORT_SEC) ? rawOpts.COOLDOWN_REPORT_SEC : 10
 };
 
-export const state = {
+const state = {
   currentTab: 'gallery',
   activeCategory: '全部',
+  isLocalMode: IS_LOCAL_MODE,
   firebaseReady: false,
   firebaseInitError: '',
   currentUser: null,
   isAdmin: false,
   adminEmail: '',
+  memberProfile: null,
 
   remoteItems: [],
   allItems: [...SEED_ITEMS],
@@ -80,7 +153,7 @@ export const state = {
   reportsList: []
 };
 
-export function escapeHtml(str) {
+function escapeHtml(str) {
   return String(str ?? '').replace(/[&<>"']/g, (s) => ({
     '&': '&amp;',
     '<': '&lt;',
@@ -90,7 +163,7 @@ export function escapeHtml(str) {
   }[s]));
 }
 
-export function safeUrl(url, fallback = '') {
+function safeUrl(url, fallback = '') {
   const s = String(url ?? '').trim();
   if (!s) return fallback;
   if (s.startsWith('data:image/')) {
@@ -100,17 +173,45 @@ export function safeUrl(url, fallback = '') {
   }
   if (s.startsWith('./') || s.startsWith('../')) return s;
   try {
-    const parsed = new URL(s, window.location.origin);
+    const parsed = /^https?:/i.test(window.location.href)
+      ? new URL(s, window.location.href)
+      : new URL(s);
     if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.href;
   } catch {}
   return fallback;
 }
 
-export function escapeAttrJs(str) {
+function safeHttpUrl(url) {
+  let s = String(url ?? '').trim();
+  if (!s) return '';
+  if (!/^https?:\/\//i.test(s) && /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/|$)/i.test(s)) {
+    s = 'https://' + s;
+  }
+  try {
+    const parsed = new URL(s);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.href;
+  } catch {}
+  return '';
+}
+
+function isMemberLoggedIn() {
+  return Boolean(state.memberProfile || state.isAdmin);
+}
+
+function isOwnerOfRecord(rec) {
+  if (!rec) return false;
+  if (state.isAdmin) return true;
+  if (!state.memberProfile) return false;
+  if (rec.memberId && state.memberProfile.id && rec.memberId === state.memberProfile.id) return true;
+  if (!rec.memberId && rec.authorUid && state.currentUser && rec.authorUid === state.currentUser.uid) return true;
+  return false;
+}
+
+function escapeAttrJs(str) {
   return escapeHtml(String(str ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, ' '));
 }
 
-export function fallbackCopy(text) {
+function fallbackCopy(text) {
   const ta = document.createElement('textarea');
   ta.value = text;
   ta.style.position = 'fixed';
@@ -121,7 +222,7 @@ export function fallbackCopy(text) {
   document.body.removeChild(ta);
 }
 
-export async function copyText(text) {
+async function copyText(text) {
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       await navigator.clipboard.writeText(text);
@@ -135,13 +236,13 @@ export async function copyText(text) {
   }
 }
 
-export function refreshIcons() {
+function refreshIcons() {
   if (typeof window !== 'undefined' && window.lucide && typeof window.lucide.createIcons === 'function') {
     window.lucide.createIcons();
   }
 }
 
-export function formatRelativeTime(ms) {
+function formatRelativeTime(ms) {
   const diffSec = Math.max(0, Math.floor((Date.now() - (ms || Date.now())) / 1000));
   if (diffSec < 60) return '剛剛';
   const min = Math.floor(diffSec / 60);
@@ -154,7 +255,7 @@ export function formatRelativeTime(ms) {
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
-export function formatDateTime(ms) {
+function formatDateTime(ms) {
   if (!ms) return '--';
   try {
     return new Intl.DateTimeFormat('zh-TW', {
@@ -171,7 +272,7 @@ export function formatDateTime(ms) {
   }
 }
 
-export function getTaiwanTodayStr() {
+function getTaiwanTodayStr() {
   try {
     const parts = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Taipei',
@@ -185,7 +286,7 @@ export function getTaiwanTodayStr() {
   }
 }
 
-export function isExpiredItem(item) {
+function isExpiredItem(item) {
   if (!item) return false;
   if (item.expired === true || item.isExpired === true) return true;
   if (item.shareMode === 'ibon' && item.expiryMode === 'date' && item.expiryDate) {
@@ -194,12 +295,12 @@ export function isExpiredItem(item) {
   return false;
 }
 
-export function getPostCommentCount(p) {
+function getPostCommentCount(p) {
   if (!p) return 0;
   return Number(p.commentsCount ?? p.commentCount ?? 0);
 }
 
-export function showToast(message, type = 'info') {
+function showToast(message, type = 'info') {
   const container = document.getElementById('toast-container');
   if (!container) return;
   const el = document.createElement('div');
@@ -215,7 +316,7 @@ export function showToast(message, type = 'info') {
   }, 2600);
 }
 
-export function compressImage(file, maxWidth = 960, quality = 0.78, maxChars = 560000) {
+function compressImage(file, maxWidth = 960, quality = 0.78, maxChars = 560000) {
   return new Promise((resolve, reject) => {
     if (!file || !file.type.startsWith('image/')) {
       reject(new Error('Invalid image file'));
@@ -261,7 +362,7 @@ export function compressImage(file, maxWidth = 960, quality = 0.78, maxChars = 5
   });
 }
 
-export function dataUrlToBlob(dataUrl) {
+function dataUrlToBlob(dataUrl) {
   const [meta, b64] = dataUrl.split(',');
   const mimeMatch = meta.match(/:(.*?);/);
   const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
@@ -272,7 +373,7 @@ export function dataUrlToBlob(dataUrl) {
 }
 
 // 防洗版冷卻檢查（站長登入後不受限制）
-export function checkCooldown(actionKey, seconds) {
+function checkCooldown(actionKey, seconds) {
   if (state.isAdmin || seconds <= 0) return { allowed: true, remaining: 0 };
   const map = getLS(LS_KEYS.cooldown, {});
   const last = Number(map[actionKey] || 0);
@@ -283,19 +384,19 @@ export function checkCooldown(actionKey, seconds) {
   return { allowed: true, remaining: 0 };
 }
 
-export function recordCooldown(actionKey) {
+function recordCooldown(actionKey) {
   const map = getLS(LS_KEYS.cooldown, {});
   map[actionKey] = Date.now();
   setLS(LS_KEYS.cooldown, map);
 }
 
 // 緊急暫停判斷（站長仍可操作）
-export function isUploadsBlocked() {
+function isUploadsBlocked() {
   return state.siteConfig?.uploadsPaused === true && !state.isAdmin;
 }
 
 // 套用 site_config/public 至全站 UI
-export function applySiteConfigUI() {
+function applySiteConfigUI() {
   const cfg = state.siteConfig || DEFAULT_SITE_CONFIG;
   const bar = document.getElementById('site-announcement-bar');
   const textEl = document.getElementById('site-announcement-text');
@@ -328,7 +429,7 @@ export function applySiteConfigUI() {
   refreshIcons();
 }
 
-export function dismissAnnouncement() {
+function dismissAnnouncement() {
   const msg = String(state.siteConfig?.announcement || '').trim();
   if (msg) setLS(LS_KEYS.dismissedNotice, msg);
   document.getElementById('site-announcement-bar')?.classList.add('hidden');
@@ -337,7 +438,7 @@ export function dismissAnnouncement() {
 // 通用自訂確認彈窗（取代原生 confirm()）
 let pendingConfirmFn = null;
 
-export function openConfirmModal({ title, message, confirmText = '確認刪除', onConfirm }) {
+function openConfirmModal({ title, message, confirmText = '確認刪除', onConfirm }) {
   pendingConfirmFn = typeof onConfirm === 'function' ? onConfirm : null;
   const titleEl = document.getElementById('confirm-modal-title');
   const msgEl = document.getElementById('confirm-modal-message');
@@ -349,12 +450,12 @@ export function openConfirmModal({ title, message, confirmText = '確認刪除',
   refreshIcons();
 }
 
-export function closeConfirmModal() {
+function closeConfirmModal() {
   pendingConfirmFn = null;
   document.getElementById('confirm-action-modal')?.classList.add('hidden');
 }
 
-export async function runConfirmAction() {
+async function runConfirmAction() {
   const fn = pendingConfirmFn;
   closeConfirmModal();
   if (fn) await fn();
@@ -365,3 +466,6 @@ window.showToast = showToast;
 window.dismissAnnouncement = dismissAnnouncement;
 window.closeConfirmModal = closeConfirmModal;
 window.runConfirmAction = runConfirmAction;
+
+  _mods.state = { LS_KEYS, detectLocalTestMode, IS_LOCAL_MODE, clearAllLocalTestData, removeLocalWorkComments, removeLocalPostComments, getLS, setLS, SITE_OPTIONS, state, escapeHtml, safeUrl, safeHttpUrl, isMemberLoggedIn, isOwnerOfRecord, escapeAttrJs, fallbackCopy, copyText, refreshIcons, formatRelativeTime, formatDateTime, getTaiwanTodayStr, isExpiredItem, getPostCommentCount, showToast, compressImage, dataUrlToBlob, checkCooldown, recordCooldown, isUploadsBlocked, applySiteConfigUI, dismissAnnouncement, openConfirmModal, closeConfirmModal, runConfirmAction };
+})();

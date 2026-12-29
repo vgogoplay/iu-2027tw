@@ -1,100 +1,26 @@
 // =========================================================================
-// 主程式入口：雙主題切換、2027-02-13 倒數計時、分頁路由、Hash 分享連結與啟動
+// 主程式入口：固定配色、分頁路由、會員狀態、Hash 分享連結與啟動
 // =========================================================================
-import { DEFAULT_SITE_CONFIG } from './seed-data.js';
-import {
-  state,
-  LS_KEYS,
-  getLS,
-  setLS,
-  showToast,
-  refreshIcons,
-  applySiteConfigUI,
-  closeConfirmModal
-} from './state.js';
-import { initFirebase } from './firebase.js';
-import {
-  renderCategoryPills,
-  mergeAndRender,
-  closeDetailModal,
-  closeQrLightbox,
-  closeQueueDrawer
-} from './gallery.js';
-import { initUploadDropzone, updateLivePreview } from './upload.js';
-import {
-  refreshForumAll,
-  renderForumBoards,
-  renderForumFeed,
-  openPostModal,
-  closePostModal,
-  closeComposeModal
-} from './forum.js';
-import {
-  syncAdminState,
-  renderAdminAll,
-  openAdminLoginModal,
-  closeAdminLoginModal,
-  closeReportModal
-} from './admin.js';
+(function () {
+  'use strict';
+  const _mods = (window.IU_MODULES = window.IU_MODULES || {});
+  const { DEFAULT_SITE_CONFIG } = _mods.seedData;
+  const { state, LS_KEYS, IS_LOCAL_MODE, getLS, setLS, showToast, refreshIcons, applySiteConfigUI, openConfirmModal, closeConfirmModal, clearAllLocalTestData } = _mods.state;
+  const { initFirebase } = _mods.firebase;
+  const { renderCategoryPills, mergeAndRender, closeDetailModal, closeQrLightbox, closeQueueDrawer } = _mods.gallery;
+  const { initUploadDropzone, updateLivePreview } = _mods.upload;
+  const { refreshForumAll, renderForumBoards, renderForumFeed, openPostModal, closePostModal, closeComposeModal } = _mods.forum;
+  const { syncAdminState, renderAdminAll, openAdminLoginModal, closeAdminLoginModal, closeReportModal } = _mods.admin;
+  const { loadMemberSession, refreshMemberSessionFromStore, syncMemberUI, closeMemberAuthModal, closeMemberCenterModal } = _mods.member;
+  const { closeUserEditWorkModal } = _mods.gallery;
 
-// 1. 雙主題切換（Ver.1 Green / Ver.2 White）
-function applyTheme(theme) {
-  const safeTheme = theme === 'white' ? 'white' : 'green';
-  document.documentElement.setAttribute('data-theme', safeTheme);
-  setLS(LS_KEYS.theme, safeTheme);
-  const label = document.getElementById('theme-label');
-  const dot = document.getElementById('theme-dot');
-  if (safeTheme === 'green') {
-    if (label) label.textContent = 'Ver.1 Green';
-    if (dot) dot.style.backgroundColor = '#C35E2C';
-  } else {
-    if (label) label.textContent = 'Ver.2 White';
-    if (dot) dot.style.backgroundColor = '#6B5F40';
-  }
-}
-
-export function toggleTheme() {
-  const cur = document.documentElement.getAttribute('data-theme') || 'green';
-  const next = cur === 'green' ? 'white' : 'green';
-  applyTheme(next);
-  showToast(next === 'green' ? '已切換至 Ver.1 Green 橘棕森林' : '已切換至 Ver.2 White 橄欖米白');
-}
-
-// 2. 倒數計時（2027-02-13T18:30:00+08:00 台灣時間）
-const TARGET_TIME = new Date('2027-02-13T18:30:00+08:00').getTime();
-
-function updateCountdown() {
-  const now = Date.now();
-  let diff = Math.max(0, TARGET_TIME - now);
-  const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-  diff -= days * 1000 * 60 * 60 * 24;
-  const hours = Math.floor(diff / (1000 * 60 * 60));
-  diff -= hours * 1000 * 60 * 60;
-  const mins = Math.floor(diff / (1000 * 60));
-  diff -= mins * 1000 * 60;
-  const secs = Math.floor(diff / 1000);
-
-  const dEl = document.getElementById('cd-days');
-  const hEl = document.getElementById('cd-hours');
-  const mEl = document.getElementById('cd-mins');
-  const sEl = document.getElementById('cd-secs');
-  if (dEl) dEl.textContent = String(days);
-  if (hEl) hEl.textContent = String(hours).padStart(2, '0');
-  if (mEl) mEl.textContent = String(mins).padStart(2, '0');
-  if (sEl) sEl.textContent = String(secs).padStart(2, '0');
-
-  const fDays = document.getElementById('forum-cd-days');
-  if (fDays) {
-    fDays.textContent = String(days);
-    const fH = document.getElementById('forum-cd-hours');
-    const fM = document.getElementById('forum-cd-mins');
-    if (fH) fH.textContent = String(hours).padStart(2, '0');
-    if (fM) fM.textContent = String(mins).padStart(2, '0');
-  }
+// 固定預設配色（已移除 Ver.1 Green / Ver.2 White 主題切換）
+function applyDefaultTheme() {
+  document.documentElement.setAttribute('data-theme', 'green');
 }
 
 // 3. 分頁切換
-export function switchTab(tab) {
+function switchTab(tab) {
   if (tab === 'admin' && !state.isAdmin) {
     openAdminLoginModal();
     return;
@@ -121,6 +47,7 @@ export function switchTab(tab) {
 
   window.scrollTo({ top: 0, behavior: 'smooth' });
   if (tab === 'upload') {
+    syncMemberUI();
     initUploadDropzone();
     updateLivePreview();
     applySiteConfigUI();
@@ -170,6 +97,9 @@ document.addEventListener('keydown', (e) => {
     return el && !el.classList.contains('hidden');
   };
   if (isVisible('confirm-action-modal')) closeConfirmModal();
+  else if (isVisible('member-auth-modal')) { if (!isVisible('member-codes-view')) closeMemberAuthModal(); }
+  else if (isVisible('member-center-modal')) closeMemberCenterModal();
+  else if (isVisible('user-edit-work-modal')) closeUserEditWorkModal();
   else if (isVisible('qr-lightbox')) closeQrLightbox();
   else if (isVisible('forum-img-lightbox')) document.getElementById('forum-img-lightbox')?.classList.add('hidden');
   else if (isVisible('admin-login-modal')) closeAdminLoginModal();
@@ -180,15 +110,83 @@ document.addEventListener('keydown', (e) => {
   else if (isVisible('queue-drawer-backdrop')) closeQueueDrawer();
 });
 
-window.toggleTheme = toggleTheme;
+function confirmResetLocalData() {
+  if (!IS_LOCAL_MODE) return;
+  openConfirmModal({
+    title: '清空所有本地測試資料？',
+    message: '這會清除本機瀏覽器內的所有測試作品、文章、留言、回報與公告設定，不會影響正式雲端環境。',
+    confirmText: '確認清空',
+    onConfirm: () => {
+      clearAllLocalTestData();
+      state.remoteItems = [];
+      state.forumRemotePosts = [];
+      state.reportsList = [];
+      state.likedIds = new Set();
+      state.printQueue = [];
+      state.forumLikedPosts = new Set();
+      state.forumSavedPosts = new Set();
+      state.forumLikedComments = new Set();
+      state.memberProfile = null;
+      state.siteConfig = { ...DEFAULT_SITE_CONFIG };
+      syncMemberUI();
+      applySiteConfigUI();
+      mergeAndRender();
+      refreshForumAll();
+      if (state.isAdmin) renderAdminAll();
+      showToast('已清空所有本地測試資料與會員帳號', 'success');
+    }
+  });
+}
+
+function hydrateLocalData() {
+  state.remoteItems = getLS(LS_KEYS.fallbackItems, []);
+  state.forumRemotePosts = getLS(LS_KEYS.forumFallbackPosts, []);
+  state.reportsList = getLS(LS_KEYS.reportsLocal, []);
+  state.siteConfig = { ...DEFAULT_SITE_CONFIG, ...getLS(LS_KEYS.siteConfigLocal, {}) };
+  state.printQueue = getLS(LS_KEYS.queue, []);
+  state.likedIds = new Set(getLS(LS_KEYS.likes, []));
+  state.forumLikedPosts = new Set(getLS(LS_KEYS.forumLikedPosts, []));
+  state.forumSavedPosts = new Set(getLS(LS_KEYS.forumSavedPosts, []));
+  state.forumLikedComments = new Set(getLS(LS_KEYS.forumLikedComments, []));
+  mergeAndRender();
+  refreshForumAll();
+  applySiteConfigUI();
+  if (state.isAdmin) renderAdminAll();
+}
+
 window.switchTab = switchTab;
+window.confirmResetLocalData = confirmResetLocalData;
+
+// 本地測試模式：顯示頂部測試條，並監聽跨分頁 localStorage 同步（前台 ↔ admin.html 即時更新）
+if (IS_LOCAL_MODE) {
+  document.getElementById('local-test-banner')?.classList.remove('hidden');
+  document.title = `[本地測試] ${document.title}`;
+  if (getLS(LS_KEYS.localAdminSession, false)) {
+    state.isAdmin = true;
+    state.adminEmail = 'local-admin@test';
+  }
+  window.addEventListener('storage', (ev) => {
+    if (!ev.key) {
+      hydrateLocalData();
+      return;
+    }
+    if (ev.key === LS_KEYS.localAdminSession) {
+      const nextAdm = getLS(LS_KEYS.localAdminSession, false);
+      state.isAdmin = Boolean(nextAdm);
+      state.adminEmail = nextAdm ? 'local-admin@test' : '';
+      syncAdminState();
+      return;
+    }
+    hydrateLocalData();
+  });
+}
 
 // 6. 啟動應用程式
-applyTheme(getLS(LS_KEYS.theme, 'green'));
+applyDefaultTheme();
+loadMemberSession();
 renderCategoryPills();
-updateCountdown();
-setInterval(updateCountdown, 1000);
 mergeAndRender();
+syncMemberUI();
 applySiteConfigUI();
 switchTab('gallery');
 initUploadDropzone();
@@ -214,18 +212,17 @@ initFirebase({
     handleInitialHash();
     if (state.currentTab === 'admin' && state.isAdmin) renderAdminAll();
   },
-  onAuthUpdate: () => {
+  onAuthUpdate: async () => {
+    await refreshMemberSessionFromStore();
+    syncMemberUI();
     syncAdminState();
     if (state.isAdmin && state.currentTab === 'admin') renderAdminAll();
   },
   onFallback: () => {
-    state.remoteItems = getLS(LS_KEYS.fallbackItems, []);
-    state.forumRemotePosts = getLS(LS_KEYS.forumFallbackPosts, []);
-    state.reportsList = getLS(LS_KEYS.reportsLocal, []);
-    state.siteConfig = { ...DEFAULT_SITE_CONFIG, ...getLS(LS_KEYS.siteConfigLocal, {}) };
-    mergeAndRender();
-    refreshForumAll();
-    applySiteConfigUI();
+    hydrateLocalData();
     handleInitialHash();
   }
 });
+
+  _mods.main = { switchTab, confirmResetLocalData };
+})();

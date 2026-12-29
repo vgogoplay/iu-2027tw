@@ -1,40 +1,15 @@
 // =========================================================================
 // 檢舉／失效回報（reports）、站長登入驗證、管理後台 4 子分頁與一鍵 JSON 備份
 // =========================================================================
-import { DEFAULT_SITE_CONFIG } from './seed-data.js';
-import {
-  state,
-  LS_KEYS,
-  SITE_OPTIONS,
-  getLS,
-  setLS,
-  escapeHtml,
-  escapeAttrJs,
-  formatDateTime,
-  isExpiredItem,
-  getPostCommentCount,
-  showToast,
-  refreshIcons,
-  checkCooldown,
-  recordCooldown,
-  applySiteConfigUI,
-  openConfirmModal
-} from './state.js';
-import {
-  listenReports,
-  createReportDoc,
-  adjustDocCounter,
-  adminUpdateDoc,
-  adminDeleteWorkCascade,
-  adminDeletePostCascade,
-  adminDeleteDoc,
-  adminSaveSiteConfig,
-  adminLoginWithEmail,
-  adminLogoutToAnon,
-  fetchAllForBackup
-} from './firebase.js';
-import { mergeAndRender, openDetailModal } from './gallery.js';
-import { refreshForumAll, openPostModal } from './forum.js';
+(function () {
+  'use strict';
+  const _mods = (window.IU_MODULES = window.IU_MODULES || {});
+  const { DEFAULT_SITE_CONFIG } = _mods.seedData;
+  const { state, LS_KEYS, SITE_OPTIONS, IS_LOCAL_MODE, getLS, setLS, escapeHtml, escapeAttrJs, formatDateTime, isExpiredItem, getPostCommentCount, showToast, refreshIcons, checkCooldown, recordCooldown, applySiteConfigUI, openConfirmModal, removeLocalWorkComments, removeLocalPostComments } = _mods.state;
+  const { listenReports, createReportDoc, adjustDocCounter, adminUpdateDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteDoc, adminSaveSiteConfig, adminLoginWithEmail, adminLogoutToAnon, fetchAllForBackup } = _mods.firebase;
+  const { mergeAndRender, openDetailModal } = _mods.gallery;
+  const { refreshForumAll, openPostModal } = _mods.forum;
+  const { requireMemberLogin, syncMemberUI, notifyAuthStateChanged } = _mods.member;
 
 let currentAdminSubTab = 'overview';
 let unsubReports = null;
@@ -58,7 +33,8 @@ const REPORT_REASONS = {
 // =========================================================================
 // 1. 檢舉／失效回報彈窗（reports 集合）
 // =========================================================================
-export function openReportModal(targetType, targetId, targetTitle) {
+function openReportModal(targetType, targetId, targetTitle) {
+  if (!requireMemberLogin('提交檢舉或失效回報')) return;
   pendingReportTarget = { targetType, targetId, targetTitle };
   const badge = document.getElementById('rp-target-badge');
   const titleEl = document.getElementById('rp-target-title');
@@ -76,12 +52,12 @@ export function openReportModal(targetType, targetId, targetTitle) {
   refreshIcons();
 }
 
-export function closeReportModal() {
+function closeReportModal() {
   pendingReportTarget = null;
   document.getElementById('report-modal')?.classList.add('hidden');
 }
 
-export async function submitReport(e) {
+async function submitReport(e) {
   e.preventDefault();
   if (!pendingReportTarget) return;
 
@@ -141,7 +117,7 @@ export async function submitReport(e) {
 // =========================================================================
 // 2. 站長登入／登出與狀態同步
 // =========================================================================
-export function syncAdminState() {
+function syncAdminState() {
   const navBtn = document.getElementById('nav-admin-btn');
   const mobBtn = document.getElementById('mob-nav-admin');
   const dot = document.getElementById('header-admin-dot');
@@ -155,14 +131,23 @@ export function syncAdminState() {
   if (headerBtn) {
     headerBtn.title = state.isAdmin ? '開啟站長管理後台' : '站長管理登入';
   }
+  const localToggleBtn = document.getElementById('local-admin-toggle-btn');
+  if (localToggleBtn && IS_LOCAL_MODE) {
+    localToggleBtn.textContent = state.isAdmin ? '目前：測試站長（切回粉絲）' : '切換測試站長';
+  }
+
   if (idLabel) {
     idLabel.textContent = state.isAdmin
-      ? `${state.adminEmail || '站長'} (${state.currentUser?.uid || ''})`
+      ? (IS_LOCAL_MODE ? '本地測試站長（純本地儲存・不連雲端）' : `${state.adminEmail || '站長'} (${state.currentUser?.uid || ''})`)
       : '--';
   }
 
   if (state.isAdmin) {
-    startAdminReportsListener();
+    if (IS_LOCAL_MODE) {
+      state.reportsList = getLS(LS_KEYS.reportsLocal, []);
+    } else {
+      startAdminReportsListener();
+    }
     fillAdminConfigForm();
   } else {
     stopAdminReportsListener();
@@ -171,9 +156,11 @@ export function syncAdminState() {
     }
   }
   applySiteConfigUI();
+  syncMemberUI();
+  notifyAuthStateChanged();
 }
 
-export function startAdminReportsListener() {
+function startAdminReportsListener() {
   if (!state.firebaseReady || !state.isAdmin) return;
   stopAdminReportsListener();
   unsubReports = listenReports(
@@ -191,14 +178,14 @@ export function startAdminReportsListener() {
   );
 }
 
-export function stopAdminReportsListener() {
+function stopAdminReportsListener() {
   if (unsubReports) {
     unsubReports();
     unsubReports = null;
   }
 }
 
-export function openAdminOrTab() {
+function openAdminOrTab() {
   if (state.isAdmin) {
     if (typeof window.switchTab === 'function') window.switchTab('admin');
   } else {
@@ -206,14 +193,43 @@ export function openAdminOrTab() {
   }
 }
 
-export function openAdminLoginModal() {
+function openAdminLoginModal() {
   const errBox = document.getElementById('admin-login-error');
   errBox?.classList.add('hidden');
+  document.getElementById('local-modal-admin-btn')?.classList.toggle('hidden', !IS_LOCAL_MODE);
   document.getElementById('admin-login-modal')?.classList.remove('hidden');
   refreshIcons();
 }
 
-export function closeAdminLoginModal() {
+function enterLocalAdminFromModal() {
+  if (!IS_LOCAL_MODE) return;
+  state.isAdmin = true;
+  state.adminEmail = 'local-admin@test';
+  setLS(LS_KEYS.localAdminSession, true);
+  closeAdminLoginModal();
+  syncAdminState();
+  showToast('🧪 已切換為本地測試站長（純本地儲存）', 'success');
+  if (typeof window.switchTab === 'function') window.switchTab('admin');
+}
+
+function toggleLocalAdminMode() {
+  if (!IS_LOCAL_MODE) return;
+  if (state.isAdmin) {
+    state.isAdmin = false;
+    state.adminEmail = '';
+    setLS(LS_KEYS.localAdminSession, false);
+    syncAdminState();
+    showToast('已切回一般粉絲檢視（本地測試）');
+  } else {
+    state.isAdmin = true;
+    state.adminEmail = 'local-admin@test';
+    setLS(LS_KEYS.localAdminSession, true);
+    syncAdminState();
+    showToast('🧪 已切換為本地測試站長（純本地儲存）', 'success');
+  }
+}
+
+function closeAdminLoginModal() {
   document.getElementById('admin-login-modal')?.classList.add('hidden');
 }
 
@@ -229,7 +245,7 @@ function mapAuthError(err) {
   return err?.message || '登入失敗，請稍後再試。';
 }
 
-export async function handleAdminLogin(e) {
+async function handleAdminLogin(e) {
   e.preventDefault();
   const email = (document.getElementById('admin-email')?.value || '').trim();
   const password = document.getElementById('admin-password')?.value || '';
@@ -243,6 +259,10 @@ export async function handleAdminLogin(e) {
   }
 
   try {
+    if (IS_LOCAL_MODE) {
+      enterLocalAdminFromModal();
+      return;
+    }
     if (!state.firebaseReady) {
       throw new Error('目前為本機模式（尚未連上 Firebase），請先確認 config.js 設定與網路連線。');
     }
@@ -266,9 +286,17 @@ export async function handleAdminLogin(e) {
   }
 }
 
-export async function adminSignOut() {
+async function adminSignOut() {
   try {
     stopAdminReportsListener();
+    if (IS_LOCAL_MODE) {
+      state.isAdmin = false;
+      state.adminEmail = '';
+      setLS(LS_KEYS.localAdminSession, false);
+      syncAdminState();
+      showToast('已離開本地測試站長模式');
+      return;
+    }
     await adminLogoutToAnon();
     state.reportsList = [];
     syncAdminState();
@@ -282,7 +310,7 @@ export async function adminSignOut() {
 // =========================================================================
 // 3. 後台子分頁與畫面渲染
 // =========================================================================
-export function setAdminSubTab(sub) {
+function setAdminSubTab(sub) {
   currentAdminSubTab = sub;
   ['overview', 'works', 'posts', 'moderation'].forEach((k) => {
     document.getElementById(`admin-panel-${k}`)?.classList.toggle('hidden', k !== sub);
@@ -295,7 +323,7 @@ export function setAdminSubTab(sub) {
   renderAdminAll();
 }
 
-export function renderAdminAll() {
+function renderAdminAll() {
   updateOpenReportsBadge();
   renderAdminOverview();
   renderAdminWorksTable();
@@ -305,7 +333,7 @@ export function renderAdminAll() {
   refreshIcons();
 }
 
-export function refreshAdminData() {
+function refreshAdminData() {
   if (state.firebaseReady && state.isAdmin) {
     startAdminReportsListener();
   }
@@ -361,7 +389,7 @@ function renderAdminOverview() {
       <div class="theme-surface rounded-2xl p-5 space-y-2">
         <h3 class="font-serif-tc font-bold text-base" style="color: var(--secondary);">系統連線狀態</h3>
         <div class="text-xs space-y-1.5" style="color: var(--text-muted);">
-          <div>資料庫模式：<strong class="text-gray-900">${state.firebaseReady ? 'Firebase Firestore 正式雲端模式' : '本機展示模式'}</strong></div>
+          <div>資料庫模式：<strong class="text-gray-900">${IS_LOCAL_MODE ? '🧪 本地測試模式（純本地儲存・不影響正式環境）' : (state.firebaseReady ? 'Firebase Firestore 正式雲端模式' : '本機展示模式')}</strong></div>
           <div>圖片儲存模式：<strong class="text-gray-900">${SITE_OPTIONS.USE_STORAGE ? 'Firebase Storage（Blaze）' : 'Canvas 壓縮圖存 Firestore（免費 Spark 友善）'}</strong></div>
           <div>新增上傳狀態：<strong class="${paused ? 'text-red-600' : 'text-[#128050]'}">${paused ? '已暫停開放（維護中）' : '正常開放中'}</strong></div>
         </div>
@@ -378,7 +406,7 @@ function renderAdminOverview() {
   `;
 }
 
-export function renderAdminWorksTable() {
+function renderAdminWorksTable() {
   const wrap = document.getElementById('admin-works-list');
   if (!wrap) return;
   const q = (document.getElementById('admin-works-search')?.value || '').trim().toLowerCase();
@@ -390,7 +418,7 @@ export function renderAdminWorksTable() {
     .sort((a, b) => ((b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)) || ((b.createdAtMs || 0) - (a.createdAtMs || 0)));
 
   if (list.length === 0) {
-    wrap.innerHTML = `<p class="text-xs py-8 text-center" style="color: var(--text-muted);">目前沒有真實投稿作品（前端 4 件示範卡片不會寫入資料庫）。</p>`;
+    wrap.innerHTML = `<p class="text-xs py-8 text-center" style="color: var(--text-muted);">目前沒有任何應援作品。</p>`;
     return;
   }
 
@@ -424,7 +452,7 @@ export function renderAdminWorksTable() {
   }).join('');
 }
 
-export function renderAdminPostsTable() {
+function renderAdminPostsTable() {
   const wrap = document.getElementById('admin-posts-list');
   if (!wrap) return;
   const q = (document.getElementById('admin-posts-search')?.value || '').trim().toLowerCase();
@@ -436,7 +464,7 @@ export function renderAdminPostsTable() {
     .sort((a, b) => ((b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)) || ((b.createdAtMs || 0) - (a.createdAtMs || 0)));
 
   if (list.length === 0) {
-    wrap.innerHTML = `<p class="text-xs py-8 text-center" style="color: var(--text-muted);">目前沒有真實討論區文章（前端 7 篇示範文章不會寫入資料庫）。</p>`;
+    wrap.innerHTML = `<p class="text-xs py-8 text-center" style="color: var(--text-muted);">目前沒有任何討論文章。</p>`;
     return;
   }
 
@@ -466,7 +494,7 @@ export function renderAdminPostsTable() {
   }).join('');
 }
 
-export function renderAdminReportsList() {
+function renderAdminReportsList() {
   const wrap = document.getElementById('admin-reports-list');
   if (!wrap) return;
   const filter = document.getElementById('admin-reports-filter')?.value || 'open';
@@ -520,9 +548,17 @@ function fillAdminConfigForm() {
 // =========================================================================
 // 4. 站長管理動作
 // =========================================================================
-export async function adminToggleWorkPin(id, pinned) {
+async function adminToggleWorkPin(id, pinned) {
   try {
-    await adminUpdateDoc('works', id, { pinned });
+    if (IS_LOCAL_MODE || !state.firebaseReady) {
+      const w = state.remoteItems.find((x) => x.id === id);
+      if (w) w.pinned = pinned;
+      setLS(LS_KEYS.fallbackItems, state.remoteItems);
+      mergeAndRender();
+      renderAdminAll();
+    } else {
+      await adminUpdateDoc('works', id, { pinned });
+    }
     showToast(pinned ? '已置頂該作品' : '已取消置頂', 'success');
   } catch (err) {
     console.error(err);
@@ -530,9 +566,17 @@ export async function adminToggleWorkPin(id, pinned) {
   }
 }
 
-export async function adminToggleWorkExpired(id, expired) {
+async function adminToggleWorkExpired(id, expired) {
   try {
-    await adminUpdateDoc('works', id, { expired });
+    if (IS_LOCAL_MODE || !state.firebaseReady) {
+      const w = state.remoteItems.find((x) => x.id === id);
+      if (w) w.expired = expired;
+      setLS(LS_KEYS.fallbackItems, state.remoteItems);
+      mergeAndRender();
+      renderAdminAll();
+    } else {
+      await adminUpdateDoc('works', id, { expired });
+    }
     showToast(expired ? '已標記編號失效／過期' : '已恢復作品有效狀態', 'success');
   } catch (err) {
     console.error(err);
@@ -540,14 +584,22 @@ export async function adminToggleWorkExpired(id, expired) {
   }
 }
 
-export function adminDeleteWork(id, title) {
+function adminDeleteWork(id, title) {
   openConfirmModal({
     title: '刪除應援作品',
-    message: `確定要永久刪除「${title}」與底下的返圖留言嗎？`,
+    message: `確定要永久刪除「${title || '未命名應援作品'}」與底下的返圖留言嗎？`,
     confirmText: '確認刪除',
     onConfirm: async () => {
       try {
-        await adminDeleteWorkCascade(id);
+        if (IS_LOCAL_MODE || !state.firebaseReady) {
+          state.remoteItems = state.remoteItems.filter((x) => x.id !== id);
+          setLS(LS_KEYS.fallbackItems, state.remoteItems);
+          removeLocalWorkComments(id);
+          mergeAndRender();
+          renderAdminAll();
+        } else {
+          await adminDeleteWorkCascade(id);
+        }
         showToast('已刪除作品與留言');
       } catch (err) {
         console.error(err);
@@ -557,9 +609,17 @@ export function adminDeleteWork(id, title) {
   });
 }
 
-export async function adminTogglePostPin(id, pinned) {
+async function adminTogglePostPin(id, pinned) {
   try {
-    await adminUpdateDoc('posts', id, { pinned });
+    if (IS_LOCAL_MODE || !state.firebaseReady) {
+      const p = state.forumRemotePosts.find((x) => x.id === id);
+      if (p) p.pinned = pinned;
+      setLS(LS_KEYS.forumFallbackPosts, state.forumRemotePosts);
+      refreshForumAll();
+      renderAdminAll();
+    } else {
+      await adminUpdateDoc('posts', id, { pinned });
+    }
     showToast(pinned ? '已置頂該篇文章' : '已取消置頂', 'success');
   } catch (err) {
     console.error(err);
@@ -567,14 +627,22 @@ export async function adminTogglePostPin(id, pinned) {
   }
 }
 
-export function adminDeletePost(id, title) {
+function adminDeletePost(id, title) {
   openConfirmModal({
     title: '刪除討論文章',
     message: `確定要永久刪除「${title}」與底下的樓層留言嗎？`,
     confirmText: '確認刪除',
     onConfirm: async () => {
       try {
-        await adminDeletePostCascade(id);
+        if (IS_LOCAL_MODE || !state.firebaseReady) {
+          state.forumRemotePosts = state.forumRemotePosts.filter((x) => x.id !== id);
+          setLS(LS_KEYS.forumFallbackPosts, state.forumRemotePosts);
+          removeLocalPostComments(id);
+          refreshForumAll();
+          renderAdminAll();
+        } else {
+          await adminDeletePostCascade(id);
+        }
         showToast('已刪除文章與留言');
       } catch (err) {
         console.error(err);
@@ -584,7 +652,7 @@ export function adminDeletePost(id, title) {
   });
 }
 
-export async function saveAdminSiteConfig(e) {
+async function saveAdminSiteConfig(e) {
   e.preventDefault();
   const nextCfg = {
     ...state.siteConfig,
@@ -624,9 +692,16 @@ export async function saveAdminSiteConfig(e) {
   }
 }
 
-export async function adminUpdateReportStatus(id, status) {
+async function adminUpdateReportStatus(id, status) {
   try {
-    await adminUpdateDoc('reports', id, { status });
+    if (IS_LOCAL_MODE || !state.firebaseReady) {
+      const r = state.reportsList.find((x) => x.id === id);
+      if (r) r.status = status;
+      setLS(LS_KEYS.reportsLocal, state.reportsList);
+      renderAdminAll();
+    } else {
+      await adminUpdateDoc('reports', id, { status });
+    }
     showToast(status === 'resolved' ? '已標記為已處理' : '已忽略此回報', 'success');
   } catch (err) {
     console.error(err);
@@ -634,14 +709,20 @@ export async function adminUpdateReportStatus(id, status) {
   }
 }
 
-export function adminDeleteReport(id) {
+function adminDeleteReport(id) {
   openConfirmModal({
     title: '刪除回報紀錄',
     message: '確定要刪除此筆檢舉／失效回報紀錄嗎？',
     confirmText: '確認刪除',
     onConfirm: async () => {
       try {
-        await adminDeleteDoc('reports', id);
+        if (IS_LOCAL_MODE || !state.firebaseReady) {
+          state.reportsList = state.reportsList.filter((x) => x.id !== id);
+          setLS(LS_KEYS.reportsLocal, state.reportsList);
+          renderAdminAll();
+        } else {
+          await adminDeleteDoc('reports', id);
+        }
         showToast('已刪除回報紀錄');
       } catch (err) {
         console.error(err);
@@ -651,7 +732,7 @@ export function adminDeleteReport(id) {
   });
 }
 
-export function adminInspectReportTarget(targetType, targetId) {
+function adminInspectReportTarget(targetType, targetId) {
   if (targetType === 'work') {
     const exists = state.allItems.some((x) => x.id === targetId);
     if (!exists) {
@@ -665,7 +746,7 @@ export function adminInspectReportTarget(targetType, targetId) {
   }
 }
 
-export async function exportSiteBackup() {
+async function exportSiteBackup() {
   try {
     showToast('正在產生 JSON 備份檔...');
     let data = null;
@@ -707,6 +788,8 @@ window.closeReportModal = closeReportModal;
 window.submitReport = submitReport;
 window.openAdminOrTab = openAdminOrTab;
 window.openAdminLoginModal = openAdminLoginModal;
+window.enterLocalAdminFromModal = enterLocalAdminFromModal;
+window.toggleLocalAdminMode = toggleLocalAdminMode;
 window.closeAdminLoginModal = closeAdminLoginModal;
 window.handleAdminLogin = handleAdminLogin;
 window.adminSignOut = adminSignOut;
@@ -725,3 +808,6 @@ window.saveAdminSiteConfig = saveAdminSiteConfig;
 window.adminUpdateReportStatus = adminUpdateReportStatus;
 window.adminDeleteReport = adminDeleteReport;
 window.adminInspectReportTarget = adminInspectReportTarget;
+
+  _mods.admin = { openReportModal, closeReportModal, submitReport, syncAdminState, startAdminReportsListener, stopAdminReportsListener, openAdminOrTab, openAdminLoginModal, enterLocalAdminFromModal, toggleLocalAdminMode, closeAdminLoginModal, handleAdminLogin, adminSignOut, setAdminSubTab, renderAdminAll, refreshAdminData, renderAdminWorksTable, renderAdminPostsTable, renderAdminReportsList, adminToggleWorkPin, adminToggleWorkExpired, adminDeleteWork, adminTogglePostPin, adminDeletePost, saveAdminSiteConfig, adminUpdateReportStatus, adminDeleteReport, adminInspectReportTarget, exportSiteBackup };
+})();

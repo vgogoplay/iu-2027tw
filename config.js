@@ -18,6 +18,13 @@ window.IU_FIREBASE_CONFIG = {
 };
 
 window.IU_SITE_OPTIONS = {
+  // 環境模式：
+  //   'auto'  → 直接雙擊檔案開啟（file://）或本機網址（localhost / 127.0.0.1 / *.local / 區網 IP / ?env=local）自動進入「本地測試模式」
+  //             正式網域（如 vgogoplay.github.io）自動使用 Firebase 正式雲端環境
+  //   'local' → 強制純本地測試模式（完全不連線 Firebase）
+  //   'cloud' → 強制連線正式 Firebase
+  ENV_MODE: 'auto',
+
   // 是否啟用 Firebase Storage 儲存圖片（若已完成 Blaze 升級並發布 storage.rules 再改為 true）
   USE_STORAGE: false,
 

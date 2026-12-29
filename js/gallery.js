@@ -1,39 +1,21 @@
 // =========================================================================
 // 應援共享牆、卡片、複製編號、按讚、列印清單、詳情彈窗、純原圖直接下載與返圖留言
 // =========================================================================
-import { CATEGORIES, EMPTY_IMAGE_PLACEHOLDER } from './seed-data.js';
-import {
-  state,
-  LS_KEYS,
-  SITE_OPTIONS,
-  getLS,
-  setLS,
-  escapeHtml,
-  escapeAttrJs,
-  safeUrl,
-  copyText,
-  refreshIcons,
-  showToast,
-  isExpiredItem,
-  isUploadsBlocked,
-  checkCooldown,
-  recordCooldown,
-  openConfirmModal,
-  formatRelativeTime
-} from './state.js';
-import {
-  adjustDocCounter,
-  listenWorkComments,
-  createWorkCommentDoc,
-  adminDeleteWorkCascade
-} from './firebase.js';
+(function () {
+  'use strict';
+  const _mods = (window.IU_MODULES = window.IU_MODULES || {});
+  const { CATEGORIES, EMPTY_IMAGE_PLACEHOLDER } = _mods.seedData;
+  const { state, LS_KEYS, SITE_OPTIONS, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, safeHttpUrl, isMemberLoggedIn, isOwnerOfRecord, copyText, refreshIcons, showToast, isExpiredItem, isUploadsBlocked, checkCooldown, recordCooldown, openConfirmModal, formatRelativeTime, removeLocalWorkComments } = _mods.state;
+  const { adjustDocCounter, listenWorkComments, createWorkCommentDoc, ownerUpdateDoc, adminDeleteWorkCascade, uploadImageIfEnabled } = _mods.firebase;
+  const { requireMemberLogin } = _mods.member;
+  const { compressImage } = _mods.state;
 
 let unsubWorkComments = null;
 
 // =========================================================================
 // 第 8 節（補回缺失）：分類膠囊、篩選排序、重設篩選、捲動至應援牆
 // =========================================================================
-export function renderCategoryPills() {
+function renderCategoryPills() {
   const wrap = document.getElementById('category-pills');
   if (!wrap) return;
   wrap.innerHTML = CATEGORIES.map((cat) => {
@@ -54,7 +36,7 @@ window.setCategory = (cat) => {
   applyFilters();
 };
 
-export function applyFilters() {
+function applyFilters() {
   const q = (document.getElementById('search-input')?.value || '').trim().toLowerCase();
   const sessionFilter = document.getElementById('session-filter')?.value || '全部';
   const sortMode = document.getElementById('sort-select')?.value || 'newest';
@@ -118,7 +100,7 @@ export function applyFilters() {
   refreshIcons();
 }
 
-export function resetFilters() {
+function resetFilters() {
   state.activeCategory = '全部';
   const si = document.getElementById('search-input');
   const sf = document.getElementById('session-filter');
@@ -130,7 +112,7 @@ export function resetFilters() {
   applyFilters();
 }
 
-export function scrollToWall() {
+function scrollToWall() {
   if (state.currentTab !== 'gallery' && typeof window.switchTab === 'function') {
     window.switchTab('gallery');
   }
@@ -138,7 +120,7 @@ export function scrollToWall() {
   if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-export function mergeAndRender() {
+function mergeAndRender() {
   state.allItems = [...state.remoteItems];
   applyFilters();
   updateQueueUI();
@@ -147,11 +129,12 @@ export function mergeAndRender() {
 // =========================================================================
 // 卡片 HTML 建構（同時供即時預覽使用）
 // =========================================================================
-export function buildCardHTML(item, isPreview = false) {
+function buildCardHTML(item, isPreview = false) {
   const liked = state.likedIds.has(item.id);
   const inQueue = state.printQueue.some((q) => q.id === item.id);
   const expired = isExpiredItem(item);
   const imgSrc = safeUrl(item.imageUrl, EMPTY_IMAGE_PLACEHOLDER);
+  const promoHref = safeHttpUrl(item.promoUrl || '');
   const safeId = escapeAttrJs(item.id);
   const safeCode = escapeAttrJs(item.ibonCode || '');
 
@@ -208,6 +191,10 @@ export function buildCardHTML(item, isPreview = false) {
           ${(item.settings || []).slice(0, 4).map((s) => `<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold" style="background-color: var(--bg-soft); color: var(--secondary);">${escapeHtml(s)}</span>`).join('')}
         </div>
 
+        ${promoHref ? `
+          <a href="${escapeHtml(promoHref)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1.5 text-[11px] font-bold hover:underline w-fit" style="color: var(--primary);">
+            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>宣傳文章連結
+          </a>` : ''}
         <div class="mt-auto">${codeBlock}</div>
 
         <div class="pt-2 border-t flex items-center justify-between text-xs" style="border-color: var(--border-subtle);">
@@ -234,7 +221,8 @@ export function buildCardHTML(item, isPreview = false) {
 // =========================================================================
 // 複製編號、按讚、我的列印清單
 // =========================================================================
-export async function copyIbonCode(id, code) {
+async function copyIbonCode(id, code) {
+  if (!requireMemberLogin('複製取件編號')) return;
   await copyText(code);
   showToast(`已複製取件編號：${code}`, 'success');
 
@@ -248,11 +236,20 @@ export async function copyIbonCode(id, code) {
       } catch (err) {
         console.warn('copy counter update skipped:', err);
       }
+    } else if (String(id).startsWith('local-')) {
+      const localList = getLS(LS_KEYS.fallbackItems, []);
+      const target = localList.find((x) => x.id === id);
+      if (target) {
+        target.copies = item.copies;
+        setLS(LS_KEYS.fallbackItems, localList);
+        state.remoteItems = localList;
+      }
     }
   }
 }
 
-export async function toggleLike(id) {
+async function toggleLike(id) {
+  if (!requireMemberLogin('按讚作品')) return;
   const item = state.allItems.find((i) => i.id === id);
   if (!item) return;
   const already = state.likedIds.has(id);
@@ -272,10 +269,19 @@ export async function toggleLike(id) {
     } catch (err) {
       console.warn('like counter update skipped:', err);
     }
+  } else if (String(id).startsWith('local-')) {
+    const localList = getLS(LS_KEYS.fallbackItems, []);
+    const target = localList.find((x) => x.id === id);
+    if (target) {
+      target.likes = item.likes;
+      setLS(LS_KEYS.fallbackItems, localList);
+      state.remoteItems = localList;
+    }
   }
 }
 
-export function toggleQueue(id) {
+function toggleQueue(id) {
+  if (!requireMemberLogin('加入列印清單')) return;
   const item = state.allItems.find((i) => i.id === id);
   if (!item) return;
   const idx = state.printQueue.findIndex((q) => q.id === id);
@@ -298,7 +304,7 @@ export function toggleQueue(id) {
   applyFilters();
 }
 
-export function toggleQueueDone(id) {
+function toggleQueueDone(id) {
   const q = state.printQueue.find((x) => x.id === id);
   if (q) {
     q.done = !q.done;
@@ -307,14 +313,14 @@ export function toggleQueueDone(id) {
   }
 }
 
-export function clearCompletedQueue() {
+function clearCompletedQueue() {
   state.printQueue = state.printQueue.filter((q) => !q.done);
   setLS(LS_KEYS.queue, state.printQueue);
   updateQueueUI();
   applyFilters();
 }
 
-export function updateQueueUI() {
+function updateQueueUI() {
   const total = state.printQueue.length;
   const doneCount = state.printQueue.filter((q) => q.done).length;
   const b1 = document.getElementById('queue-count-badge');
@@ -368,13 +374,14 @@ export function updateQueueUI() {
   refreshIcons();
 }
 
-export function openQueueDrawer() {
+function openQueueDrawer() {
+  if (!requireMemberLogin('查看列印清單')) return;
   document.getElementById('queue-drawer-backdrop')?.classList.remove('hidden');
   document.getElementById('queue-drawer')?.classList.remove('translate-x-full');
   updateQueueUI();
 }
 
-export function closeQueueDrawer() {
+function closeQueueDrawer() {
   document.getElementById('queue-drawer-backdrop')?.classList.add('hidden');
   document.getElementById('queue-drawer')?.classList.add('translate-x-full');
 }
@@ -382,15 +389,18 @@ export function closeQueueDrawer() {
 // =========================================================================
 // 詳情彈窗 + QR 燈箱 + 純原圖直接下載 + 返圖留言（work_comments）
 // =========================================================================
-export function openDetailModal(id) {
+function openDetailModal(id) {
   const item = state.allItems.find((i) => i.id === id);
   if (!item) return;
   state.currentDetailItemId = id;
   const expired = isExpiredItem(item);
-  const canDelete = !item.isSeed && (state.isAdmin || String(id).startsWith('local-'));
+  const loggedIn = isMemberLoggedIn();
+  const canEdit = !item.isSeed && loggedIn && isOwnerOfRecord(item);
+  const canDelete = !item.isSeed && (state.isAdmin || (loggedIn && isOwnerOfRecord(item) && String(id).startsWith('local-')));
   const rawImgSrc = safeUrl(item.imageUrl, '');
   const imgSrc = rawImgSrc || EMPTY_IMAGE_PLACEHOLDER;
   const qrSrc = safeUrl(item.qrUrl, '');
+  const promoHref = safeHttpUrl(item.promoUrl || '');
   const safeId = escapeAttrJs(item.id);
   const safeCode = escapeAttrJs(item.ibonCode || '');
   const safeQrAttr = escapeAttrJs(qrSrc);
@@ -463,14 +473,27 @@ export function openDetailModal(id) {
           <p class="text-xs leading-relaxed text-amber-950/85 whitespace-pre-line pt-1">${escapeHtml(item.notes || '')}</p>
         </div>
 
+        ${promoHref ? `
+          <a href="${escapeHtml(promoHref)}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between gap-2 p-3 rounded-2xl border hover:opacity-90 transition" style="background-color: var(--primary-soft); border-color: rgba(195,94,44,0.25); color: var(--primary);">
+            <div class="min-w-0">
+              <div class="text-[11px] font-bold">宣傳文章連結</div>
+              <div class="text-xs truncate opacity-85">${escapeHtml(promoHref)}</div>
+            </div>
+            <i data-lucide="external-link" class="w-4 h-4 shrink-0"></i>
+          </a>` : ''}
+
         <div class="flex flex-wrap items-center gap-3 text-xs">
+          ${canEdit ? `
+            <button type="button" onclick="openUserEditWorkModal('${safeId}')" class="font-bold hover:underline inline-flex items-center gap-1" style="color: var(--primary);">
+              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>編輯作品
+            </button>` : ''}
           ${!item.isSeed ? `
             <button type="button" onclick="openReportModal('work', '${safeId}', '${escapeAttrJs(item.title)}')" class="font-semibold text-amber-700 hover:underline inline-flex items-center gap-1">
               <i data-lucide="flag" class="w-3.5 h-3.5"></i>回報編號失效 / 檢舉
             </button>` : ''}
           ${canDelete ? `
             <button type="button" onclick="confirmDeleteWork('${safeId}')" class="font-bold text-red-600 hover:underline inline-flex items-center gap-1">
-              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>${state.isAdmin ? '站長刪除作品' : '刪除本機作品'}
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>${state.isAdmin ? '站長刪除作品' : '刪除作品'}
             </button>` : ''}
         </div>
 
@@ -479,10 +502,15 @@ export function openDetailModal(id) {
           <div id="modal-comments-list" class="space-y-2 max-h-48 overflow-y-auto pr-1">
             <p class="text-xs" style="color: var(--text-muted);">載入留言中...</p>
           </div>
-          <form onsubmit="submitComment(event, '${safeId}')" class="flex gap-2">
-            <input id="comment-input" type="text" required maxlength="300" placeholder="${isUploadsBlocked() ? '目前暫停新增留言' : '謝謝太太！已去印出來超有質感 💛'}" ${isUploadsBlocked() ? 'disabled' : ''} class="flex-1 px-3 py-2 rounded-xl text-xs border outline-none disabled:opacity-60" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
-            <button type="submit" ${isUploadsBlocked() ? 'disabled' : ''} class="btn-primary px-4 py-2 rounded-xl text-xs font-bold shrink-0 disabled:opacity-50">送出</button>
-          </form>
+          ${loggedIn ? `
+            <form onsubmit="submitComment(event, '${safeId}')" class="flex gap-2">
+              <input id="comment-input" type="text" required maxlength="300" placeholder="${isUploadsBlocked() ? '目前暫停新增留言' : '謝謝太太！已去印出來超有質感 💛'}" ${isUploadsBlocked() ? 'disabled' : ''} class="flex-1 px-3 py-2 rounded-xl text-xs border outline-none disabled:opacity-60" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+              <button type="submit" ${isUploadsBlocked() ? 'disabled' : ''} class="btn-primary px-4 py-2 rounded-xl text-xs font-bold shrink-0 disabled:opacity-50">送出</button>
+            </form>` : `
+            <div class="rounded-xl p-3 theme-soft flex items-center justify-between gap-2 text-xs">
+              <span style="color: var(--text-muted);">目前為訪客模式，登入後即可留言</span>
+              <button type="button" onclick="openMemberAuthModal('register')" class="shrink-0 btn-primary px-3 py-1.5 rounded-lg font-bold">登入 / 註冊</button>
+            </div>` }
         </div>
       </div>
     </div>
@@ -493,7 +521,7 @@ export function openDetailModal(id) {
   loadComments(id);
 }
 
-export function closeDetailModal() {
+function closeDetailModal() {
   if (unsubWorkComments) {
     unsubWorkComments();
     unsubWorkComments = null;
@@ -502,7 +530,7 @@ export function closeDetailModal() {
   state.currentDetailItemId = null;
 }
 
-export function switchModalMedia(mode) {
+function switchModalMedia(mode) {
   const p = document.getElementById('modal-media-preview');
   const q = document.getElementById('modal-media-qr');
   const bp = document.getElementById('mm-btn-preview');
@@ -519,7 +547,7 @@ export function switchModalMedia(mode) {
   }
 }
 
-export function openQrLightbox(url, code) {
+function openQrLightbox(url, code) {
   const img = document.getElementById('qr-lightbox-img');
   const cd = document.getElementById('qr-lightbox-code');
   if (img) img.src = safeUrl(url, '');
@@ -527,7 +555,7 @@ export function openQrLightbox(url, code) {
   document.getElementById('qr-lightbox')?.classList.remove('hidden');
 }
 
-export function closeQrLightbox() {
+function closeQrLightbox() {
   document.getElementById('qr-lightbox')?.classList.add('hidden');
 }
 
@@ -548,7 +576,9 @@ function getImageExt(url, mime = '') {
     return `.${sub}`;
   }
   try {
-    const pathname = new URL(s, window.location.origin).pathname;
+    const pathname = /^https?:/i.test(window.location.href)
+      ? new URL(s, window.location.href).pathname
+      : new URL(s).pathname;
     const extMatch = pathname.match(/\.(jpg|jpeg|png|webp|gif)$/i);
     if (extMatch) return extMatch[0].toLowerCase() === '.jpeg' ? '.jpg' : extMatch[0].toLowerCase();
   } catch {}
@@ -568,7 +598,8 @@ function buildDownloadFilename(item, url, kind = 'main', mime = '') {
   return `${cleaned || fallbackBase}${ext}`;
 }
 
-export async function downloadUploadedImage(id, kind = 'main') {
+async function downloadUploadedImage(id, kind = 'main') {
+  if (!requireMemberLogin('下載圖片')) return;
   const item = state.allItems.find((i) => i.id === id);
   if (!item) return;
   const rawUrl = kind === 'qr' ? safeUrl(item.qrUrl, '') : safeUrl(item.imageUrl, '');
@@ -644,8 +675,9 @@ function renderComments(comments) {
   `).join('');
 }
 
-export async function submitComment(e, workId) {
+async function submitComment(e, workId) {
   e.preventDefault();
+  if (!requireMemberLogin('留言')) return;
   if (isUploadsBlocked()) {
     showToast('站長目前已暫停新增留言，請稍後再試', 'error');
     return;
@@ -660,11 +692,20 @@ export async function submitComment(e, workId) {
   if (!text) return;
 
   const isCloudWork = state.firebaseReady && !String(workId).startsWith('seed-') && !String(workId).startsWith('local-');
-  const payload = { author: 'UAENA', text, createdAtMs: Date.now() };
+  const commentAuthor = state.memberProfile?.name || (state.isAdmin ? '站長' : 'UAENA');
+  const payload = {
+    id: `wc-local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    workId,
+    author: commentAuthor,
+    memberId: state.memberProfile?.id || '',
+    text,
+    likes: 0,
+    createdAtMs: Date.now()
+  };
 
   try {
     if (isCloudWork) {
-      await createWorkCommentDoc({ workId, author: 'UAENA', text });
+      await createWorkCommentDoc({ workId, author: commentAuthor, text });
       try {
         await adjustDocCounter('works', workId, 'commentsCount', 1);
       } catch {}
@@ -675,10 +716,18 @@ export async function submitComment(e, workId) {
       const all = getLS(LS_KEYS.fallbackComments, {});
       all[workId] = [payload, ...(all[workId] || [])];
       setLS(LS_KEYS.fallbackComments, all);
+      const localList = getLS(LS_KEYS.fallbackItems, []);
+      const parentWork = localList.find((w) => w.id === workId);
+      if (parentWork) {
+        parentWork.commentsCount = all[workId].length;
+        setLS(LS_KEYS.fallbackItems, localList);
+        state.remoteItems = localList;
+        mergeAndRender();
+      }
       recordCooldown('work_comment');
       if (input) input.value = '';
       renderComments(all[workId]);
-      showToast('已送出留言（本機／示範模式）', 'success');
+      showToast('感謝留言已送出！（本地測試）', 'success');
     }
   } catch (err) {
     console.error(err);
@@ -686,7 +735,8 @@ export async function submitComment(e, workId) {
   }
 }
 
-export function confirmDeleteWork(id) {
+function confirmDeleteWork(id) {
+  if (!requireMemberLogin('刪除作品')) return;
   openConfirmModal({
     title: '確定要刪除這件作品嗎？',
     message: '刪除後將一併移除底下的返圖留言，且無法復原。',
@@ -698,6 +748,9 @@ export function confirmDeleteWork(id) {
         } else {
           const next = getLS(LS_KEYS.fallbackItems, []).filter((x) => x.id !== id);
           setLS(LS_KEYS.fallbackItems, next);
+          removeLocalWorkComments(id);
+          state.printQueue = state.printQueue.filter((q) => q.id !== id);
+          setLS(LS_KEYS.queue, state.printQueue);
           state.remoteItems = next;
           mergeAndRender();
         }
@@ -730,4 +783,242 @@ window.openQrLightbox = openQrLightbox;
 window.closeQrLightbox = closeQrLightbox;
 window.downloadUploadedImage = downloadUploadedImage;
 window.submitComment = submitComment;
+// =========================================================================
+// 前台作者編輯自己的應援作品（#user-edit-work-modal）
+// =========================================================================
+let uewImageData = '';
+let uewImageCleared = false;
+let uewQrData = '';
+let uewQrCleared = false;
+const UES_PRESET = ['彩色', '黑白', '單面印列', '雙面印列', 'A4 特殊用紙', 'A4 一般用紙', '4x6 明信片/相片紙', 'A3 特殊用紙', '貼紙用紙'];
+
+function openUserEditWorkModal(id) {
+  if (!requireMemberLogin('編輯作品')) return;
+  const w = state.allItems.find((x) => x.id === id);
+  if (!w || !isOwnerOfRecord(w)) {
+    showToast('只有作品作者本人或站長可以編輯', 'error');
+    return;
+  }
+  uewImageData = '';
+  uewImageCleared = false;
+  uewQrData = '';
+  uewQrCleared = false;
+
+  document.getElementById('uew-id').value = w.id;
+  document.getElementById('uew-title').value = w.title || '';
+  document.getElementById('uew-creator').value = w.creator || '';
+  document.getElementById('uew-handle').value = w.handle || '';
+  document.getElementById('uew-category').value = w.category || '票夾';
+  document.getElementById('uew-session').value = w.session || '高雄雙日通用';
+  document.getElementById('uew-version').value = w.version || '';
+  document.getElementById('uew-promo-url').value = w.promoUrl || '';
+  document.getElementById('uew-share-mode').value = w.shareMode || 'ibon';
+  document.getElementById('uew-ibon-code').value = w.ibonCode || '';
+  document.getElementById('uew-filename').value = w.fileName || '';
+  document.getElementById('uew-expiry-mode').value = w.expiryMode || 'unlimited';
+  document.getElementById('uew-expiry-date').value = w.expiryDate || '';
+  document.getElementById('uew-notes').value = w.notes || '';
+
+  const imgPrev = document.getElementById('uew-image-preview');
+  const imgWrap = document.getElementById('uew-image-preview-wrap');
+  const rawImg = safeUrl(w.imageUrl, '');
+  if (imgPrev && imgWrap) {
+    if (rawImg) {
+      imgPrev.src = rawImg;
+      imgWrap.classList.remove('hidden');
+    } else {
+      imgPrev.src = '';
+      imgWrap.classList.add('hidden');
+    }
+  }
+  const qrStatus = document.getElementById('uew-qr-status');
+  const qrClearBtn = document.getElementById('uew-qr-clear-btn');
+  const hasQr = Boolean(safeUrl(w.qrUrl, ''));
+  if (qrStatus) qrStatus.textContent = hasQr ? '目前已上傳 QR Code（上傳新圖可取代）' : '尚未上傳';
+  qrClearBtn?.classList.toggle('hidden', !hasQr);
+
+  const settings = Array.isArray(w.settings) ? w.settings : [];
+  document.querySelectorAll('.uew-setting-cb').forEach((cb) => {
+    cb.checked = settings.includes(cb.value);
+  });
+  const extrasEl = document.getElementById('uew-extra-settings');
+  if (extrasEl) extrasEl.value = settings.filter((s) => !UES_PRESET.includes(s)).join(', ');
+
+  const fi1 = document.getElementById('uew-image-input');
+  if (fi1) fi1.value = '';
+  const fi2 = document.getElementById('uew-qr-input');
+  if (fi2) fi2.value = '';
+
+  toggleUserEditShareMode();
+  toggleUserEditExpiryMode();
+  document.getElementById('user-edit-work-modal')?.classList.remove('hidden');
+  refreshIcons();
+}
+
+function closeUserEditWorkModal() {
+  document.getElementById('user-edit-work-modal')?.classList.add('hidden');
+}
+
+function toggleUserEditShareMode() {
+  const mode = document.getElementById('uew-share-mode')?.value || 'ibon';
+  document.getElementById('uew-ibon-box')?.classList.toggle('hidden', mode !== 'ibon');
+}
+
+function toggleUserEditExpiryMode() {
+  const mode = document.getElementById('uew-expiry-mode')?.value || 'unlimited';
+  document.getElementById('uew-expiry-date-wrap')?.classList.toggle('hidden', mode !== 'date');
+}
+
+async function handleUserEditImage(event, type) {
+  const file = event.target?.files?.[0];
+  if (!file) return;
+  try {
+    const maxW = type === 'main' ? 960 : 560;
+    const maxChars = type === 'main' ? 540000 : 210000;
+    const dataUrl = await compressImage(file, maxW, 0.78, maxChars);
+    if (type === 'main') {
+      uewImageData = dataUrl;
+      uewImageCleared = false;
+      const imgPrev = document.getElementById('uew-image-preview');
+      if (imgPrev) imgPrev.src = dataUrl;
+      document.getElementById('uew-image-preview-wrap')?.classList.remove('hidden');
+    } else {
+      uewQrData = dataUrl;
+      uewQrCleared = false;
+      const qrStatus = document.getElementById('uew-qr-status');
+      if (qrStatus) qrStatus.textContent = `已選取新 QR：${file.name}`;
+      document.getElementById('uew-qr-clear-btn')?.classList.remove('hidden');
+    }
+    showToast('圖片處理完成！', 'success');
+  } catch {
+    showToast('圖片讀取失敗，請更換其他 JPG/PNG/WebP 檔案', 'error');
+  }
+}
+
+function clearUserEditImage(type) {
+  if (type === 'main') {
+    uewImageData = '';
+    uewImageCleared = true;
+    const fi = document.getElementById('uew-image-input');
+    if (fi) fi.value = '';
+    document.getElementById('uew-image-preview-wrap')?.classList.add('hidden');
+  } else {
+    uewQrData = '';
+    uewQrCleared = true;
+    const fi = document.getElementById('uew-qr-input');
+    if (fi) fi.value = '';
+    const qrStatus = document.getElementById('uew-qr-status');
+    if (qrStatus) qrStatus.textContent = '已移除（儲存後生效）';
+    document.getElementById('uew-qr-clear-btn')?.classList.add('hidden');
+  }
+}
+
+async function submitUserEditWork(e) {
+  e.preventDefault();
+  if (!requireMemberLogin('儲存編輯')) return;
+  const id = document.getElementById('uew-id').value;
+  const orig = state.allItems.find((x) => x.id === id);
+  if (!orig || !isOwnerOfRecord(orig)) {
+    showToast('無權限編輯此作品', 'error');
+    return;
+  }
+
+  const btn = document.getElementById('uew-submit-btn');
+  if (btn) { btn.disabled = true; btn.textContent = '儲存中...'; }
+
+  try {
+    const shareMode = document.getElementById('uew-share-mode').value || 'ibon';
+    const expiryMode = shareMode === 'ibon' ? (document.getElementById('uew-expiry-mode').value || 'unlimited') : 'unlimited';
+    const checked = [...document.querySelectorAll('.uew-setting-cb:checked')].map((el) => el.value);
+    const extras = String(document.getElementById('uew-extra-settings')?.value || '')
+      .split(/[,，]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const settings = [...new Set([...checked, ...extras])];
+
+    let nextImageUrl = orig.imageUrl || '';
+    if (uewImageData) nextImageUrl = await uploadImageIfEnabled(uewImageData, 'works', 'work');
+    else if (uewImageCleared) nextImageUrl = '';
+
+    let nextQrUrl = orig.qrUrl || '';
+    if (shareMode !== 'ibon') {
+      nextQrUrl = '';
+    } else if (uewQrData) {
+      nextQrUrl = await uploadImageIfEnabled(uewQrData, 'qrcodes', 'qr');
+    } else if (uewQrCleared) {
+      nextQrUrl = '';
+    }
+
+    const patch = {
+      title: (document.getElementById('uew-title')?.value || '').trim(),
+      creator: (document.getElementById('uew-creator')?.value || '').trim(),
+      handle: (document.getElementById('uew-handle')?.value || '').trim(),
+      category: document.getElementById('uew-category')?.value || '票夾',
+      session: document.getElementById('uew-session')?.value || '高雄雙日通用',
+      version: (document.getElementById('uew-version')?.value || '').trim(),
+      promoUrl: safeHttpUrl(document.getElementById('uew-promo-url')?.value || ''),
+      shareMode,
+      ibonCode: shareMode === 'ibon' ? (document.getElementById('uew-ibon-code')?.value || '').trim().toUpperCase() : '',
+      fileName: (document.getElementById('uew-filename')?.value || '').trim(),
+      expiryMode,
+      expiryDate: shareMode === 'ibon' && expiryMode === 'date' ? (document.getElementById('uew-expiry-date')?.value || '') : '',
+      settings,
+      notes: (document.getElementById('uew-notes')?.value || '').trim(),
+      imageUrl: nextImageUrl,
+      qrUrl: nextQrUrl,
+      allowDownload: true
+    };
+
+    if (state.firebaseReady && !String(id).startsWith('local-')) {
+      await ownerUpdateDoc('works', id, patch);
+      const idx = state.remoteItems.findIndex((x) => x.id === id);
+      if (idx >= 0) state.remoteItems[idx] = { ...state.remoteItems[idx], ...patch };
+    } else {
+      const localList = getLS(LS_KEYS.fallbackItems, []);
+      const idx = localList.findIndex((x) => x.id === id);
+      if (idx >= 0) localList[idx] = { ...localList[idx], ...patch };
+      if (!setLS(LS_KEYS.fallbackItems, localList)) {
+        throw new Error('瀏覽器本地儲存空間已滿，請先清空部分資料或更換較小的圖片');
+      }
+      state.remoteItems = localList;
+    }
+
+    // 同步更新列印清單裡的縮圖／標題／編號
+    const qIdx = state.printQueue.findIndex((q) => q.id === id);
+    if (qIdx >= 0) {
+      state.printQueue[qIdx] = {
+        ...state.printQueue[qIdx],
+        title: patch.title || '未命名應援作品',
+        ibonCode: patch.ibonCode || '',
+        imageUrl: safeUrl(patch.imageUrl, EMPTY_IMAGE_PLACEHOLDER),
+        settings: patch.settings
+      };
+      setLS(LS_KEYS.queue, state.printQueue);
+    }
+
+    mergeAndRender();
+    closeUserEditWorkModal();
+    if (state.currentDetailItemId === id) openDetailModal(id);
+    showToast('已更新作品內容！', 'success');
+  } catch (err) {
+    console.error('Owner edit work failed:', err);
+    const msg = err?.code === 'permission-denied'
+      ? '雲端權限尚未開放作者編輯，請站長發布最新版 firestore.rules'
+      : (err?.message || '儲存修改失敗，請稍後再試');
+    showToast(msg, 'error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '儲存作品修改'; }
+  }
+}
+
 window.confirmDeleteWork = confirmDeleteWork;
+window.openUserEditWorkModal = openUserEditWorkModal;
+window.closeUserEditWorkModal = closeUserEditWorkModal;
+window.toggleUserEditShareMode = toggleUserEditShareMode;
+window.toggleUserEditExpiryMode = toggleUserEditExpiryMode;
+window.handleUserEditImage = handleUserEditImage;
+window.clearUserEditImage = clearUserEditImage;
+window.submitUserEditWork = submitUserEditWork;
+
+  _mods.gallery = { renderCategoryPills, applyFilters, resetFilters, scrollToWall, mergeAndRender, buildCardHTML, copyIbonCode, toggleLike, toggleQueue, toggleQueueDone, clearCompletedQueue, updateQueueUI, openQueueDrawer, closeQueueDrawer, openDetailModal, closeDetailModal, switchModalMedia, openQrLightbox, closeQrLightbox, downloadUploadedImage, submitComment, confirmDeleteWork, openUserEditWorkModal, closeUserEditWorkModal };
+})();

@@ -2,45 +2,21 @@
 // UAENA 討論區（Dcard 風格三欄、看板篩選、文章彈窗、B1/B2 留言、發文彈窗、燈箱）
 // 完全對齊頂層集合：posts, post_comments
 // =========================================================================
-import {
-  FORUM_BOARDS,
-  HOT_TAGS
-} from './seed-data.js';
-import {
-  state,
-  LS_KEYS,
-  SITE_OPTIONS,
-  getLS,
-  setLS,
-  escapeHtml,
-  escapeAttrJs,
-  safeUrl,
-  copyText,
-  refreshIcons,
-  formatRelativeTime,
-  getPostCommentCount,
-  showToast,
-  compressImage,
-  isUploadsBlocked,
-  checkCooldown,
-  recordCooldown,
-  openConfirmModal
-} from './state.js';
-import {
-  adjustDocCounter,
-  listenPostComments,
-  createPostDoc,
-  createPostCommentDoc,
-  uploadImageIfEnabled,
-  adminDeletePostCascade
-} from './firebase.js';
+(function () {
+  'use strict';
+  const _mods = (window.IU_MODULES = window.IU_MODULES || {});
+  const { FORUM_BOARDS } = _mods.seedData;
+  const { state, LS_KEYS, SITE_OPTIONS, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, isMemberLoggedIn, isOwnerOfRecord, copyText, refreshIcons, formatRelativeTime, getPostCommentCount, showToast, compressImage, isUploadsBlocked, checkCooldown, recordCooldown, openConfirmModal, removeLocalPostComments } = _mods.state;
+  const { adjustDocCounter, listenPostComments, createPostDoc, createPostCommentDoc, ownerUpdateDoc, uploadImageIfEnabled, adminDeletePostCascade } = _mods.firebase;
+  const { requireMemberLogin } = _mods.member;
 
-let composeTags = [];
 let composeImageBase64 = '';
+let composeEditPostId = '';
+let composeImageCleared = false;
 let unsubPostComments = null;
 const viewedPostIds = new Set();
 
-export function refreshForumAll() {
+function refreshForumAll() {
   state.forumAllPosts = [...state.forumRemotePosts];
   if (state.currentTab === 'forum') {
     renderForumBoards();
@@ -48,7 +24,7 @@ export function refreshForumAll() {
   }
 }
 
-export function renderForumBoards() {
+function renderForumBoards() {
   const counts = {
     all: state.forumAllPosts.length,
     saved: state.forumAllPosts.filter((p) => state.forumSavedPosts.has(p.id)).length
@@ -85,34 +61,24 @@ export function renderForumBoards() {
     }).join('');
   }
 
-  const tagsWrap = document.getElementById('forum-hot-tags');
-  if (tagsWrap) {
-    tagsWrap.innerHTML = HOT_TAGS.map((t) => {
-      const active = state.forumTag === t;
-      return `
-        <button type="button" onclick="setForumTag('${escapeAttrJs(t)}')" class="px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${active ? 'pill-active' : 'hover:opacity-80'}" style="${active ? '' : 'background-color: var(--bg-paper); border-color: var(--border-subtle); color: var(--secondary);'}">
-          #${escapeHtml(t)}
-        </button>
-      `;
-    }).join('');
-  }
   refreshIcons();
 }
 
-export function setForumBoard(boardId) {
+function setForumBoard(boardId) {
+  if (boardId === 'saved' && !requireMemberLogin('查看我的收藏')) return;
   state.forumBoard = boardId;
   state.forumTag = '';
   renderForumBoards();
   renderForumFeed();
 }
 
-export function setForumTag(tag) {
+function setForumTag(tag) {
   state.forumTag = state.forumTag === tag ? '' : tag;
   renderForumBoards();
   renderForumFeed();
 }
 
-export function setForumSort(sort) {
+function setForumSort(sort) {
   state.forumSort = sort;
   const hotBtn = document.getElementById('forum-sort-hot');
   const latestBtn = document.getElementById('forum-sort-latest');
@@ -132,7 +98,7 @@ export function setForumSort(sort) {
   renderForumFeed();
 }
 
-export function resetForumFilters() {
+function resetForumFilters() {
   state.forumBoard = 'all';
   state.forumTag = '';
   const si = document.getElementById('forum-search-input');
@@ -141,7 +107,7 @@ export function resetForumFilters() {
   renderForumFeed();
 }
 
-export function renderForumFeed() {
+function renderForumFeed() {
   const q = (document.getElementById('forum-search-input')?.value || '').trim().toLowerCase();
   let list = state.forumAllPosts.filter((p) => {
     if (state.forumBoard === 'saved' && !state.forumSavedPosts.has(p.id)) return false;
@@ -168,7 +134,7 @@ export function renderForumFeed() {
 
   const clearBtn = document.getElementById('forum-clear-filter-btn');
   const filterBar = document.getElementById('forum-active-filter-bar');
-  const hasFilter = state.forumBoard !== 'all' || Boolean(state.forumTag) || Boolean(q);
+  const hasFilter = state.forumBoard !== 'all' || Boolean(q);
   if (clearBtn) clearBtn.classList.toggle('hidden', !hasFilter);
   if (filterBar) {
     if (hasFilter) {
@@ -176,7 +142,6 @@ export function renderForumFeed() {
       filterBar.innerHTML = `
         <span>篩選中：</span>
         ${state.forumBoard !== 'all' ? `<span class="px-2 py-0.5 rounded-full bg-white border font-semibold" style="border-color: var(--border-subtle);">${state.forumBoard === 'saved' ? '我的收藏' : escapeHtml(state.forumBoard)}</span>` : ''}
-        ${state.forumTag ? `<span class="px-2 py-0.5 rounded-full font-semibold" style="background-color: var(--primary-soft); color: var(--primary);">#${escapeHtml(state.forumTag)}</span>` : ''}
         <span class="ml-auto">共 ${list.length} 篇</span>
       `;
     } else {
@@ -241,11 +206,7 @@ export function renderForumFeed() {
                 <i data-lucide="bookmark" class="w-4 h-4 ${saved ? 'fill-current' : ''}"></i>
               </button>
             </div>
-            <div class="flex items-center gap-1 overflow-hidden">
-              ${(p.tags || []).slice(0, 2).map((t) => `
-                <button type="button" onclick="event.stopPropagation(); setForumTag('${escapeAttrJs(t)}')" class="px-2 py-0.5 rounded-full text-[10px] font-semibold hover:opacity-80 truncate" style="background-color: var(--primary-soft); color: var(--primary);">#${escapeHtml(t)}</button>
-              `).join('')}
-            </div>
+            <div></div>
           </div>
         </article>
       `;
@@ -254,7 +215,8 @@ export function renderForumFeed() {
   refreshIcons();
 }
 
-export async function toggleForumPostLike(postId) {
+async function toggleForumPostLike(postId) {
+  if (!requireMemberLogin('按讚文章')) return;
   const p = state.forumAllPosts.find((x) => x.id === postId);
   if (!p) return;
   const already = state.forumLikedPosts.has(postId);
@@ -275,10 +237,19 @@ export async function toggleForumPostLike(postId) {
     } catch (err) {
       console.warn('post like skipped:', err);
     }
+  } else if (String(postId).startsWith('fp-local-')) {
+    const localList = getLS(LS_KEYS.forumFallbackPosts, []);
+    const target = localList.find((x) => x.id === postId);
+    if (target) {
+      target.likes = p.likes;
+      setLS(LS_KEYS.forumFallbackPosts, localList);
+      state.forumRemotePosts = localList;
+    }
   }
 }
 
-export function toggleForumPostSave(postId) {
+function toggleForumPostSave(postId) {
+  if (!requireMemberLogin('收藏文章')) return;
   if (state.forumSavedPosts.has(postId)) {
     state.forumSavedPosts.delete(postId);
     showToast('已取消收藏文章');
@@ -295,7 +266,7 @@ export function toggleForumPostSave(postId) {
   }
 }
 
-export function openPostModal(postId) {
+function openPostModal(postId) {
   const p = state.forumAllPosts.find((x) => x.id === postId);
   if (!p) return false;
   state.currentPostId = postId;
@@ -320,7 +291,7 @@ export function openPostModal(postId) {
   return true;
 }
 
-export function closePostModal() {
+function closePostModal() {
   if (unsubPostComments) {
     unsubPostComments();
     unsubPostComments = null;
@@ -329,19 +300,37 @@ export function closePostModal() {
   state.currentPostId = null;
 }
 
-export async function shareCurrentPost() {
+async function shareCurrentPost() {
   if (!state.currentPostId) return;
-  const url = `${window.location.origin}${window.location.pathname}#post=${encodeURIComponent(state.currentPostId)}`;
+  const baseUrl = window.location.protocol === 'file:'
+    ? window.location.href.split('#')[0]
+    : `${window.location.origin}${window.location.pathname}`;
+  const url = `${baseUrl}#post=${encodeURIComponent(state.currentPostId)}`;
   await copyText(url);
   showToast('已複製討論串分享連結！', 'success');
+}
+
+function renderCurrentPostModal() {
+  if (!state.currentPostId) return;
+  const p = state.forumAllPosts.find((x) => x.id === state.currentPostId);
+  if (p) renderPostModalContent(p);
 }
 
 function renderPostModalContent(p) {
   const body = document.getElementById('pm-scroll-body');
   if (!body) return;
+  const loggedIn = isMemberLoggedIn();
   const liked = state.forumLikedPosts.has(p.id);
   const saved = state.forumSavedPosts.has(p.id);
-  const canDelete = !p.isSeed && (state.isAdmin || String(p.id).startsWith('fp-local-'));
+  const canEdit = !p.isSeed && loggedIn && isOwnerOfRecord(p);
+  const canDelete = !p.isSeed && (state.isAdmin || (loggedIn && isOwnerOfRecord(p) && String(p.id).startsWith('fp-local-')));
+
+  const cmGuest = document.getElementById('pm-comment-guest-bar');
+  const cmForm = document.getElementById('pm-comment-fields');
+  if (cmGuest && cmForm) {
+    cmGuest.classList.toggle('hidden', loggedIn);
+    cmForm.classList.toggle('hidden', !loggedIn);
+  }
   const avatarBg = p.isAnonymous ? 'var(--secondary)' : 'var(--primary)';
   const safeId = escapeAttrJs(p.id);
   const imgSrc = safeUrl(p.imageUrl, '');
@@ -364,6 +353,10 @@ function renderPostModalContent(p) {
           </div>
         </div>
         <div class="flex items-center gap-2.5 text-xs shrink-0">
+          ${canEdit ? `
+            <button type="button" onclick="openEditOwnPost('${safeId}')" class="font-bold hover:underline inline-flex items-center gap-1" style="color: var(--primary);">
+              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>編輯
+            </button>` : ''}
           ${!p.isSeed ? `
             <button type="button" onclick="openReportModal('post', '${safeId}', '${escapeAttrJs(p.title)}')" class="font-semibold text-amber-700 hover:underline inline-flex items-center gap-1">
               <i data-lucide="flag" class="w-3.5 h-3.5"></i>檢舉
@@ -383,10 +376,7 @@ function renderPostModalContent(p) {
           <img src="${imgSrc}" alt="文章附圖" onclick="openForumImgLightbox('${escapeAttrJs(imgSrc)}')" class="w-full max-h-[420px] object-contain mx-auto cursor-zoom-in" />
         </div>` : ''}
 
-      ${(p.tags || []).length ? `
-        <div class="flex flex-wrap gap-1.5 pt-1">
-          ${p.tags.map((t) => `<button type="button" onclick="closePostModal(); setForumTag('${escapeAttrJs(t)}')" class="px-3 py-1 rounded-full text-xs font-semibold hover:opacity-80" style="background-color: var(--primary-soft); color: var(--primary);">#${escapeHtml(t)}</button>`).join('')}
-        </div>` : ''}
+
 
       <div class="py-3 border-y flex items-center justify-between" style="border-color: var(--border-subtle);">
         <div class="flex items-center gap-4">
@@ -421,7 +411,7 @@ function renderPostModalContent(p) {
   refreshIcons();
 }
 
-export function setForumCommentSort(sort) {
+function setForumCommentSort(sort) {
   state.forumCommentSort = sort;
   const p = state.forumAllPosts.find((x) => x.id === state.currentPostId);
   if (p) renderPostModalContent(p);
@@ -492,12 +482,13 @@ function renderForumComments(highlightFloor = null) {
   refreshIcons();
 }
 
-export function toggleCommentIdentity() {
+function toggleCommentIdentity() {
   const isAnon = Boolean(document.getElementById('cm-anon-toggle')?.checked);
   document.getElementById('cm-nickname')?.classList.toggle('hidden', isAnon);
 }
 
-export function replyToFloor(floor) {
+function replyToFloor(floor) {
+  if (!requireMemberLogin('回覆留言')) return;
   const ta = document.getElementById('cm-text');
   if (!ta) return;
   const prefix = `B${floor} `;
@@ -505,7 +496,8 @@ export function replyToFloor(floor) {
   ta.focus();
 }
 
-export async function toggleCommentLike(commentId) {
+async function toggleCommentLike(commentId) {
+  if (!requireMemberLogin('按讚留言')) return;
   const c = state.currentPostComments.find((x) => x.id === commentId);
   if (!c) return;
   const already = state.forumLikedComments.has(commentId);
@@ -525,11 +517,20 @@ export async function toggleCommentLike(commentId) {
     } catch (err) {
       console.warn('comment like skipped:', err);
     }
+  } else if (state.currentPostId) {
+    const allLocal = getLS(LS_KEYS.forumFallbackComments, {});
+    const arr = allLocal[state.currentPostId] || [];
+    const target = arr.find((x) => x.id === commentId);
+    if (target) {
+      target.likes = c.likes;
+      setLS(LS_KEYS.forumFallbackComments, allLocal);
+    }
   }
 }
 
-export async function submitForumComment(e) {
+async function submitForumComment(e) {
   e.preventDefault();
+  if (!requireMemberLogin('發表留言')) return;
   if (!state.currentPostId) return;
   if (isUploadsBlocked()) {
     showToast('站長目前已暫停新增留言，請稍後再試', 'error');
@@ -550,12 +551,11 @@ export async function submitForumComment(e) {
   if (!isAnon && nickInput) setLS(LS_KEYS.forumUserNick, nickInput);
 
   const post = state.forumAllPosts.find((p) => p.id === state.currentPostId);
-  const isOpManual = Boolean(document.getElementById('cm-as-op')?.checked);
-  const isOp = isOpManual || Boolean(state.currentUser && post?.authorUid && post.authorUid === state.currentUser.uid);
+  const isOp = Boolean(post && isOwnerOfRecord(post) && !state.isAdmin) || Boolean(state.currentUser && post?.authorUid && post.authorUid === state.currentUser.uid);
 
   const nextFloor = state.currentPostComments.reduce((m, c) => Math.max(m, Number(c.floor || 0)), 0) + 1;
-  const authorName = isAnon ? '匿名 UAENA' : (nickInput || 'UAENA');
-  const session = document.getElementById('cm-session')?.value || '';
+  const authorName = isAnon ? '匿名 UAENA' : (nickInput || state.memberProfile?.name || 'UAENA');
+  const session = '';
   const isCloudPost = state.firebaseReady && !String(state.currentPostId).startsWith('fp-seed-') && !String(state.currentPostId).startsWith('fp-local-');
 
   try {
@@ -566,7 +566,8 @@ export async function submitForumComment(e) {
         authorName,
         isOp,
         session,
-        text
+        text,
+        memberId: state.memberProfile?.id || ''
       });
       try {
         await adjustDocCounter('posts', state.currentPostId, 'commentsCount', 1);
@@ -580,12 +581,20 @@ export async function submitForumComment(e) {
         isOp,
         session,
         text,
+        memberId: state.memberProfile?.id || '',
         likes: 0,
         createdAtMs: Date.now()
       };
       const allLocal = getLS(LS_KEYS.forumFallbackComments, {});
       allLocal[state.currentPostId] = [...(allLocal[state.currentPostId] || []), localComment];
       setLS(LS_KEYS.forumFallbackComments, allLocal);
+      const localPosts = getLS(LS_KEYS.forumFallbackPosts, []);
+      const lp = localPosts.find((x) => x.id === state.currentPostId);
+      if (lp) {
+        lp.commentsCount = allLocal[state.currentPostId].length;
+        setLS(LS_KEYS.forumFallbackPosts, localPosts);
+        state.forumRemotePosts = localPosts;
+      }
       state.currentPostComments.push(localComment);
       renderForumComments(nextFloor);
     }
@@ -610,83 +619,89 @@ export async function submitForumComment(e) {
   }
 }
 
-export function openForumImgLightbox(url) {
+function openForumImgLightbox(url) {
   const img = document.getElementById('forum-img-lightbox-src');
   if (img) img.src = safeUrl(url, '');
   document.getElementById('forum-img-lightbox')?.classList.remove('hidden');
 }
 
 // =========================================================================
-// 發文彈窗
+// 發文 / 編輯自己文章彈窗（共用 #compose-modal）
 // =========================================================================
-export function openComposeModal() {
-  const savedNick = getLS(LS_KEYS.forumUserNick, '');
+function openComposeModal() {
+  if (!requireMemberLogin('發表文章')) return;
+  composeEditPostId = '';
+  composeImageBase64 = '';
+  composeImageCleared = false;
+  document.getElementById('compose-form')?.reset();
+  clearForumImage();
+  const mt = document.getElementById('cp-modal-title');
+  if (mt) mt.textContent = '發表新文章';
+  const sb = document.getElementById('cp-submit-btn');
+  if (sb) sb.textContent = '發布文章至討論區';
+
+  const savedNick = getLS(LS_KEYS.forumUserNick, '') || state.memberProfile?.name || '';
   const cpNick = document.getElementById('cp-nickname');
-  if (cpNick && savedNick) cpNick.value = savedNick;
+  if (cpNick) cpNick.value = savedNick;
+  const tc = document.getElementById('cp-title-count');
+  if (tc) tc.textContent = '0 / 50';
   document.getElementById('compose-modal')?.classList.remove('hidden');
   refreshIcons();
 }
 
-export function closeComposeModal() {
+function openEditOwnPost(postId) {
+  if (!requireMemberLogin('編輯文章')) return;
+  const p = state.forumAllPosts.find((x) => x.id === postId);
+  if (!p || !isOwnerOfRecord(p)) {
+    showToast('只有發文者本人或站長可以編輯', 'error');
+    return;
+  }
+  composeEditPostId = p.id;
+  composeImageBase64 = '';
+  composeImageCleared = false;
+
+  const mt = document.getElementById('cp-modal-title');
+  if (mt) mt.textContent = '編輯文章';
+  const sb = document.getElementById('cp-submit-btn');
+  if (sb) sb.textContent = '儲存文章修改';
+
+  document.getElementById('cp-board').value = p.board || '應援物討論';
+  document.getElementById('cp-session').value = p.session || '兩天全勤';
+  document.getElementById('cp-nickname').value = p.authorName || state.memberProfile?.name || '';
+  document.getElementById('cp-title').value = p.title || '';
+  document.getElementById('cp-content').value = p.content || '';
+  const tc = document.getElementById('cp-title-count');
+  if (tc) tc.textContent = `${String(p.title || '').length} / 50`;
+
+  const imgPrev = document.getElementById('cp-image-preview');
+  const imgWrap = document.getElementById('cp-image-preview-wrap');
+  const curImg = safeUrl(p.imageUrl, '');
+  if (imgPrev && imgWrap) {
+    if (curImg) {
+      imgPrev.src = curImg;
+      imgWrap.classList.remove('hidden');
+    } else {
+      imgPrev.src = '';
+      imgWrap.classList.add('hidden');
+    }
+  }
+  const fi = document.getElementById('cp-image-input');
+  if (fi) fi.value = '';
+  document.getElementById('compose-modal')?.classList.remove('hidden');
+  refreshIcons();
+}
+
+function closeComposeModal() {
+  composeEditPostId = '';
   document.getElementById('compose-modal')?.classList.add('hidden');
 }
 
-export function toggleComposeIdentity() {
-  const val = document.querySelector('input[name="cpIdentity"]:checked')?.value || 'anon';
-  document.getElementById('cp-nickname')?.classList.toggle('hidden', val !== 'card');
-}
-
-export function insertTemplate(type) {
-  const ta = document.getElementById('cp-content');
-  if (!ta) return;
-  const map = {
-    review: '【列印設定】彩色 / 單面 / A4 特殊用紙\n【色差與紙質心得】\n【裁切與折法小撇步】\n【卡冊收納尺寸實測】',
-    meetup: '【場次】2/13 或 2/14\n【預計集合時間】\n【地點與識別物】\n【預計行程】領小卡 / 大合照 / 聊天',
-    safety: '【溫馨提醒】\n換票／讓票請務必確認對方訂單真偽，建議官方管道或當面確認，切勿提前匯款！'
-  };
-  ta.value = map[type] || '';
-  ta.focus();
-}
-
-export function handleTagInputKey(e) {
-  if (e.key === 'Enter' || e.key === ',') {
-    e.preventDefault();
-    const input = e.target;
-    const val = String(input.value || '').replace(/[#,\s]/g, '').trim().slice(0, 16);
-    if (!val) return;
-    if (composeTags.length >= 5) {
-      showToast('最多只能新增 5 個標籤喔');
-      return;
-    }
-    if (!composeTags.includes(val)) {
-      composeTags.push(val);
-      renderComposeTags();
-    }
-    input.value = '';
-  }
-}
-
-export function removeComposeTag(idx) {
-  composeTags.splice(idx, 1);
-  renderComposeTags();
-}
-
-function renderComposeTags() {
-  const wrap = document.getElementById('cp-tags-list');
-  if (!wrap) return;
-  wrap.innerHTML = composeTags.map((t, i) => `
-    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold" style="background-color: var(--primary-soft); color: var(--primary);">
-      #${escapeHtml(t)}
-      <button type="button" onclick="removeComposeTag(${i})" class="hover:opacity-70">×</button>
-    </span>
-  `).join('');
-}
-
-export async function handleForumImageUpload(e) {
+async function handleForumImageUpload(e) {
   const file = e.target?.files?.[0];
   if (!file) return;
   try {
     composeImageBase64 = await compressImage(file, 960, 0.78, 560000);
+    composeImageCleared = false;
     const preview = document.getElementById('cp-image-preview');
     if (preview) preview.src = composeImageBase64;
     document.getElementById('cp-image-preview-wrap')?.classList.remove('hidden');
@@ -695,40 +710,90 @@ export async function handleForumImageUpload(e) {
   }
 }
 
-export function clearForumImage() {
+function clearForumImage() {
   composeImageBase64 = '';
+  composeImageCleared = true;
   const input = document.getElementById('cp-image-input');
   if (input) input.value = '';
   document.getElementById('cp-image-preview-wrap')?.classList.add('hidden');
 }
 
-export async function submitNewPost(e) {
+async function submitNewPost(e) {
   e.preventDefault();
-  if (isUploadsBlocked()) {
-    showToast('站長目前已暫停開放發文，請稍後再試', 'error');
-    return;
-  }
-  const cd = checkCooldown('post_create', SITE_OPTIONS.COOLDOWN_POST_SEC);
-  if (!cd.allowed) {
-    showToast(`發文太頻繁，請等待 ${cd.remaining} 秒後再試`);
-    return;
+  if (!requireMemberLogin(composeEditPostId ? '編輯文章' : '發表文章')) return;
+
+  const isEdit = Boolean(composeEditPostId);
+  if (!isEdit) {
+    if (isUploadsBlocked()) {
+      showToast('站長目前已暫停開放發文，請稍後再試', 'error');
+      return;
+    }
+    const cd = checkCooldown('post_create', SITE_OPTIONS.COOLDOWN_POST_SEC);
+    if (!cd.allowed) {
+      showToast(`發文太頻繁，請等待 ${cd.remaining} 秒後再試`);
+      return;
+    }
   }
 
   const title = (document.getElementById('cp-title')?.value || '').trim();
   const content = (document.getElementById('cp-content')?.value || '').trim();
   if (!title || !content) return;
 
-  const idMode = document.querySelector('input[name="cpIdentity"]:checked')?.value || 'anon';
   const nick = (document.getElementById('cp-nickname')?.value || '').trim();
-  if (idMode === 'card' && nick) setLS(LS_KEYS.forumUserNick, nick);
+  if (nick) setLS(LS_KEYS.forumUserNick, nick);
+  const authorName = nick || state.memberProfile?.name || (state.isAdmin ? '站長' : 'UAENA');
 
   const btn = document.getElementById('cp-submit-btn');
   if (btn) {
     btn.disabled = true;
-    btn.textContent = '發布中...';
+    btn.textContent = isEdit ? '儲存中...' : '發布中...';
   }
 
   try {
+    if (isEdit) {
+      const targetId = composeEditPostId;
+      const orig = state.forumAllPosts.find((x) => x.id === targetId);
+      if (!orig || !isOwnerOfRecord(orig)) {
+        showToast('無權限編輯此文章', 'error');
+        return;
+      }
+      let nextImageUrl = orig.imageUrl || '';
+      if (composeImageBase64) nextImageUrl = await uploadImageIfEnabled(composeImageBase64, 'posts', 'post');
+      else if (composeImageCleared) nextImageUrl = '';
+
+      const patch = {
+        board: document.getElementById('cp-board')?.value || '應援物討論',
+        session: document.getElementById('cp-session')?.value || '',
+        authorName,
+        isAnonymous: false,
+        title,
+        content,
+        tags: [],
+        imageUrl: nextImageUrl
+      };
+
+      if (state.firebaseReady && !String(targetId).startsWith('fp-local-')) {
+        await ownerUpdateDoc('posts', targetId, patch);
+        const idx = state.forumRemotePosts.findIndex((x) => x.id === targetId);
+        if (idx >= 0) state.forumRemotePosts[idx] = { ...state.forumRemotePosts[idx], ...patch };
+      } else {
+        const localList = getLS(LS_KEYS.forumFallbackPosts, []);
+        const idx = localList.findIndex((x) => x.id === targetId);
+        if (idx >= 0) localList[idx] = { ...localList[idx], ...patch };
+        if (!setLS(LS_KEYS.forumFallbackPosts, localList)) {
+          throw new Error('瀏覽器本地儲存空間已滿，請先清空部分資料或更換較小的圖片');
+        }
+        state.forumRemotePosts = localList;
+      }
+
+      refreshForumAll();
+      renderForumBoards();
+      if (state.currentPostId === targetId) renderCurrentPostModal();
+      closeComposeModal();
+      showToast('已更新文章內容！', 'success');
+      return;
+    }
+
     const finalImageUrl = composeImageBase64
       ? await uploadImageIfEnabled(composeImageBase64, 'posts', 'post')
       : '';
@@ -737,10 +802,11 @@ export async function submitNewPost(e) {
       board: document.getElementById('cp-board')?.value || '應援物討論',
       title,
       content,
-      authorName: idMode === 'anon' ? '匿名 UAENA' : (nick || 'UAENA'),
-      isAnonymous: idMode === 'anon',
+      authorName,
+      isAnonymous: false,
       session: document.getElementById('cp-session')?.value || '',
-      tags: [...composeTags],
+      tags: [],
+      memberId: state.memberProfile?.id || '',
       imageUrl: finalImageUrl
     };
 
@@ -759,7 +825,9 @@ export async function submitNewPost(e) {
         authorUid: 'local',
         createdAtMs: Date.now()
       });
-      setLS(LS_KEYS.forumFallbackPosts, localList);
+      if (!setLS(LS_KEYS.forumFallbackPosts, localList)) {
+        throw new Error('瀏覽器本地儲存空間已滿，請先點「清空本地資料」或換較小的圖片');
+      }
       state.forumRemotePosts = localList;
       refreshForumAll();
     }
@@ -767,8 +835,6 @@ export async function submitNewPost(e) {
     recordCooldown('post_create');
 
     document.getElementById('compose-form')?.reset();
-    composeTags = [];
-    renderComposeTags();
     clearForumImage();
     const tc = document.getElementById('cp-title-count');
     if (tc) tc.textContent = '0 / 50';
@@ -779,16 +845,20 @@ export async function submitNewPost(e) {
     showToast('文章已發布至討論區！💛', 'success');
   } catch (err) {
     console.error('Submit post failed:', err);
-    showToast('發布失敗，請稍後再試', 'error');
+    const msg = err?.code === 'permission-denied'
+      ? '雲端權限尚未開放作者編輯，請站長發布最新版 firestore.rules'
+      : (err?.message || '操作失敗，請稍後再試');
+    showToast(msg, 'error');
   } finally {
     if (btn) {
-      btn.disabled = isUploadsBlocked();
-      btn.textContent = '發布文章至討論區';
+      btn.disabled = !isEdit && isUploadsBlocked();
+      btn.textContent = composeEditPostId ? '儲存文章修改' : '發布文章至討論區';
     }
   }
 }
 
-export function openConfirmDelete(id) {
+function openConfirmDelete(id) {
+  if (!requireMemberLogin('刪除文章')) return;
   openConfirmModal({
     title: '確定要刪除這篇文章嗎？',
     message: '刪除後將無法復原，底下的留言也會一併移除。',
@@ -800,6 +870,7 @@ export function openConfirmDelete(id) {
         } else {
           const localList = getLS(LS_KEYS.forumFallbackPosts, []).filter((p) => p.id !== id);
           setLS(LS_KEYS.forumFallbackPosts, localList);
+          removeLocalPostComments(id);
           state.forumRemotePosts = localList;
           refreshForumAll();
         }
@@ -830,12 +901,12 @@ window.toggleCommentLike = toggleCommentLike;
 window.submitForumComment = submitForumComment;
 window.openForumImgLightbox = openForumImgLightbox;
 window.openComposeModal = openComposeModal;
+window.openEditOwnPost = openEditOwnPost;
 window.closeComposeModal = closeComposeModal;
-window.toggleComposeIdentity = toggleComposeIdentity;
-window.insertTemplate = insertTemplate;
-window.handleTagInputKey = handleTagInputKey;
-window.removeComposeTag = removeComposeTag;
 window.handleForumImageUpload = handleForumImageUpload;
 window.clearForumImage = clearForumImage;
 window.submitNewPost = submitNewPost;
 window.openConfirmDelete = openConfirmDelete;
+
+  _mods.forum = { refreshForumAll, renderForumBoards, setForumBoard, setForumTag, setForumSort, resetForumFilters, renderForumFeed, toggleForumPostLike, toggleForumPostSave, openPostModal, closePostModal, shareCurrentPost, setForumCommentSort, toggleCommentIdentity, replyToFloor, toggleCommentLike, submitForumComment, openForumImgLightbox, openComposeModal, openEditOwnPost, closeComposeModal, handleForumImageUpload, clearForumImage, submitNewPost, openConfirmDelete, renderCurrentPostModal };
+})();

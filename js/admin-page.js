@@ -3,50 +3,12 @@
 // 支援：雲端正式管理 + 本機預覽模式 + 連線診斷 + 作品/文章線上編輯 + 單則留言審核刪除
 //       + 檢舉佇列一鍵處置 + 公告與示範資料開關 + 6 集合 JSON 備份匯出
 // =========================================================================
-import {
-  DEFAULT_SITE_CONFIG,
-  EMPTY_IMAGE_PLACEHOLDER
-} from './seed-data.js';
-import {
-  state,
-  LS_KEYS,
-  SITE_OPTIONS,
-  getLS,
-  setLS,
-  escapeHtml,
-  escapeAttrJs,
-  safeUrl,
-  copyText,
-  refreshIcons,
-  formatDateTime,
-  isExpiredItem,
-  getPostCommentCount,
-  showToast,
-  openConfirmModal,
-  closeConfirmModal,
-  runConfirmAction
-} from './state.js';
-import {
-  initFirebase,
-  isValidFirebaseConfig,
-  checkSiteConfigExists,
-  listenWorks,
-  listenPosts,
-  listenSiteConfig,
-  listenReports,
-  listenAllWorkComments,
-  listenAllPostComments,
-  adminLoginWithEmail,
-  adminLogoutToAnon,
-  adminUpdateDoc,
-  adminDeleteWorkCascade,
-  adminDeletePostCascade,
-  adminDeleteSingleWorkComment,
-  adminDeleteSinglePostComment,
-  adminDeleteDoc,
-  adminSaveSiteConfig,
-  fetchAllForBackup
-} from './firebase.js';
+(function () {
+  'use strict';
+  const _mods = (window.IU_MODULES = window.IU_MODULES || {});
+  const { DEFAULT_SITE_CONFIG, EMPTY_IMAGE_PLACEHOLDER } = _mods.seedData;
+  const { state, LS_KEYS, SITE_OPTIONS, IS_LOCAL_MODE, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, safeHttpUrl, copyText, refreshIcons, formatDateTime, isExpiredItem, getPostCommentCount, showToast, openConfirmModal, closeConfirmModal, runConfirmAction, clearAllLocalTestData, removeLocalWorkComments, removeLocalPostComments } = _mods.state;
+  const { initFirebase, isValidFirebaseConfig, checkSiteConfigExists, listenWorks, listenPosts, listenSiteConfig, listenReports, listenAllWorkComments, listenAllPostComments, adminLoginWithEmail, adminLogoutToAnon, adminUpdateDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, adminDeleteDoc, adminSaveSiteConfig, fetchAllForBackup } = _mods.firebase;
 
 const PANEL_META = {
   overview: { title: '總覽與系統診斷', subtitle: '掌握全站數據、檢查 Firebase 權限與初始化公告' },
@@ -78,27 +40,9 @@ function clearListeners() {
   unsubs = [];
 }
 
-// 1. 主題切換（與前台共用同一個 localStorage key）
-function applyTheme(theme) {
-  const safeTheme = theme === 'white' ? 'white' : 'green';
-  document.documentElement.setAttribute('data-theme', safeTheme);
-  setLS(LS_KEYS.theme, safeTheme);
-  const label = document.getElementById('theme-label');
-  const dot = document.getElementById('theme-dot');
-  if (safeTheme === 'green') {
-    if (label) label.textContent = 'Ver.1 Green';
-    if (dot) dot.style.backgroundColor = '#C35E2C';
-  } else {
-    if (label) label.textContent = 'Ver.2 White';
-    if (dot) dot.style.backgroundColor = '#6B5F40';
-  }
-}
-
-export function toggleTheme() {
-  const cur = document.documentElement.getAttribute('data-theme') || 'green';
-  const next = cur === 'green' ? 'white' : 'green';
-  applyTheme(next);
-  showToast(next === 'green' ? '已切換至 Ver.1 Green 橘棕森林' : '已切換至 Ver.2 White 橄欖米白');
+// 1. 固定預設配色（已移除 Ver.1 Green / Ver.2 White 主題切換）
+function applyDefaultTheme() {
+  document.documentElement.setAttribute('data-theme', 'green');
 }
 
 function updateModeBadge(mode, text) {
@@ -128,18 +72,19 @@ function showDashboardView() {
   document.getElementById('top-header')?.classList.remove('hidden');
   document.getElementById('admin-gate-view')?.classList.add('hidden');
   document.getElementById('admin-dashboard-view')?.classList.remove('hidden');
-  document.getElementById('preview-mode-banner')?.classList.toggle('hidden', !isPreviewMode);
+  // 已有 #local-test-banner 時不重複疊加第二條黃色橫幅
+  document.getElementById('preview-mode-banner')?.classList.toggle('hidden', !isPreviewMode || IS_LOCAL_MODE);
 
   const emailEl = document.getElementById('dashboard-admin-email');
   if (emailEl) {
     emailEl.textContent = isPreviewMode
-      ? '本機預覽模式（未連雲端）'
+      ? '本地測試站長（純本地儲存・不連雲端）'
       : `${state.adminEmail || '站長'} (${state.currentUser?.uid || ''})`;
   }
   const logLabel1 = document.getElementById('sidebar-logout-label');
   const logLabel2 = document.getElementById('mob-logout-label');
-  if (logLabel1) logLabel1.textContent = isPreviewMode ? '結束預覽' : '登出後台';
-  if (logLabel2) logLabel2.textContent = isPreviewMode ? '離開' : '登出';
+  if (logLabel1) logLabel1.textContent = isPreviewMode ? '回登入畫面' : '登出後台';
+  if (logLabel2) logLabel2.textContent = isPreviewMode ? '返回' : '登出';
 
   fillSettingsForm();
   switchAdminPanel(currentPanel);
@@ -158,7 +103,7 @@ function mapAuthError(err) {
   return err?.message || '登入失敗，請稍後再試。';
 }
 
-export async function handleGateLogin(e) {
+async function handleGateLogin(e) {
   e.preventDefault();
   const email = (document.getElementById('gate-email')?.value || '').trim();
   const password = document.getElementById('gate-password')?.value || '';
@@ -176,6 +121,10 @@ export async function handleGateLogin(e) {
   }
 
   try {
+    if (IS_LOCAL_MODE) {
+      enterLocalPreview();
+      return;
+    }
     if (!state.firebaseReady) {
       throw new Error('目前尚未連上 Firebase（可能是離線或 config.js 設定無效），請確認網路與設定後再試。');
     }
@@ -209,7 +158,7 @@ export async function handleGateLogin(e) {
   }
 }
 
-export async function copyWrongUid() {
+async function copyWrongUid() {
   if (!lastWrongUid) return;
   await copyText(lastWrongUid);
   showToast('已複製 UID，請貼到 firestore.rules 第 16 行並 Publish', 'success');
@@ -259,13 +208,32 @@ function loadLocalPreviewData() {
   state.siteConfig = { ...DEFAULT_SITE_CONFIG, ...getLS(LS_KEYS.siteConfigLocal, {}) };
 }
 
-export function enterLocalPreview() {
+function enterLocalPreview() {
   clearListeners();
   isPreviewMode = true;
+  state.isAdmin = true;
+  state.adminEmail = 'local-admin@test';
+  setLS(LS_KEYS.localAdminSession, true);
   loadLocalPreviewData();
-  updateModeBadge('preview', '本機預覽模式');
+  updateModeBadge('preview', '🧪 本地測試模式');
   showDashboardView();
-  showToast('已進入本機預覽模式（不影響雲端資料）');
+  showToast('🧪 已進入本地測試後台（純本地儲存・不影響正式環境）', 'success');
+}
+
+function confirmResetLocalData() {
+  if (!IS_LOCAL_MODE) return;
+  openConfirmModal({
+    title: '清空所有本地測試資料？',
+    message: '這會清除本機瀏覽器內的所有測試作品、文章、留言、回報與公告設定，不會影響正式雲端環境。',
+    confirmText: '確認清空',
+    onConfirm: () => {
+      clearAllLocalTestData();
+      loadLocalPreviewData();
+      fillSettingsForm();
+      renderAll();
+      showToast('已清空所有本地測試資料', 'success');
+    }
+  });
 }
 
 async function attachCloudListeners() {
@@ -299,13 +267,16 @@ async function attachCloudListeners() {
   }));
 }
 
-export async function signOutOrExitPreview() {
+async function signOutOrExitPreview() {
   clearListeners();
   if (isPreviewMode) {
     isPreviewMode = false;
-    updateModeBadge('idle', state.firebaseReady ? '待登入驗證' : '本機展示');
+    state.isAdmin = false;
+    state.adminEmail = '';
+    setLS(LS_KEYS.localAdminSession, false);
+    updateModeBadge('preview', IS_LOCAL_MODE ? '🧪 本地測試模式' : '本機展示');
     showGateView();
-    showToast('已離開本機預覽模式');
+    showToast('已返回登入畫面');
     return;
   }
   try {
@@ -322,7 +293,7 @@ export async function signOutOrExitPreview() {
   }
 }
 
-export async function refreshAllData() {
+async function refreshAllData() {
   if (isPreviewMode) {
     loadLocalPreviewData();
     renderAll();
@@ -336,7 +307,7 @@ export async function refreshAllData() {
 }
 
 // 3. 面板切換與總計徽章
-export function switchAdminPanel(panel) {
+function switchAdminPanel(panel) {
   currentPanel = PANEL_META[panel] ? panel : 'overview';
   Object.keys(PANEL_META).forEach((k) => {
     document.getElementById(`panel-${k}`)?.classList.toggle('hidden', k !== currentPanel);
@@ -354,7 +325,7 @@ export function switchAdminPanel(panel) {
   if (s && currentPanel !== 'overview') {
     s.textContent = PANEL_META[currentPanel].subtitle;
   } else if (s) {
-    s.innerHTML = `登入帳號：<span id="dashboard-admin-email" class="font-mono-code font-semibold">${escapeHtml(isPreviewMode ? '本機預覽模式（未連雲端）' : `${state.adminEmail || '站長'} (${state.currentUser?.uid || ''})`)}</span>`;
+    s.innerHTML = `登入帳號：<span id="dashboard-admin-email" class="font-mono-code font-semibold">${escapeHtml(isPreviewMode ? '本地測試站長（純本地儲存・不連雲端）' : `${state.adminEmail || '站長'} (${state.currentUser?.uid || ''})`)}</span>`;
   }
   renderAll();
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -401,14 +372,18 @@ function renderOverviewPanel() {
   const cfgOk = isValidFirebaseConfig(window.IU_FIREBASE_CONFIG);
   const diagItems = [
     {
-      level: cfgOk ? 'ok' : 'err',
-      label: 'config.js 連線設定',
-      detail: cfgOk ? `專案 ID：${window.IU_FIREBASE_CONFIG.projectId}` : '尚未填入有效的 Firebase 設定值'
+      level: isPreviewMode ? 'ok' : (cfgOk ? 'ok' : 'err'),
+      label: isPreviewMode ? '環境隔離保護' : 'config.js 連線設定',
+      detail: isPreviewMode
+        ? '🧪 本地測試模式已啟動：所有讀寫僅限瀏覽器 localStorage，完全不會動到正式環境'
+        : (cfgOk ? `專案 ID：${window.IU_FIREBASE_CONFIG.projectId}` : '尚未填入有效的 Firebase 設定值')
     },
     {
-      level: isPreviewMode ? 'warn' : (state.firebaseReady ? 'ok' : 'err'),
+      level: isPreviewMode ? 'ok' : (state.firebaseReady ? 'ok' : 'err'),
       label: 'Firebase 雲端連線',
-      detail: isPreviewMode ? '目前為本機預覽模式，未連線正式資料庫' : (state.firebaseReady ? '已成功連線 Firebase SDK 11.6.1' : (state.firebaseInitError || '連線失敗'))
+      detail: isPreviewMode
+        ? '已完全停用 Firebase SDK 載入與雲端連線（支援離線測試）'
+        : (state.firebaseReady ? '已成功連線 Firebase SDK 11.6.1' : (state.firebaseInitError || '連線失敗'))
     },
     {
       level: isPreviewMode ? 'warn' : (state.isAdmin ? 'ok' : 'err'),
@@ -499,7 +474,7 @@ function renderOverviewPanel() {
                 <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl theme-soft text-xs">
                   <div class="min-w-0 flex items-center gap-2">
                     <span class="font-mono-code font-extrabold w-5 text-center" style="color: var(--primary);">#${i + 1}</span>
-                    <span class="font-semibold truncate">${escapeHtml(w.title)}</span>
+                    <span class="font-semibold truncate">${escapeHtml(w.title || '未命名應援作品')}</span>
                   </div>
                   <span class="shrink-0 font-mono-code font-bold text-[#128050]">${w.copies || 0} 次</span>
                 </div>
@@ -522,7 +497,7 @@ function renderOverviewPanel() {
   `;
 }
 
-export async function initDefaultSiteConfig() {
+async function initDefaultSiteConfig() {
   try {
     await adminSaveSiteConfig(DEFAULT_SITE_CONFIG);
     state.siteConfig = { ...DEFAULT_SITE_CONFIG };
@@ -537,7 +512,7 @@ export async function initDefaultSiteConfig() {
 }
 
 // 5. PANEL 2：應援作品管理（含線上編輯）
-export function renderWorksPanel() {
+function renderWorksPanel() {
   const wrap = document.getElementById('works-table-wrap');
   if (!wrap) return;
   const q = (document.getElementById('works-search')?.value || '').trim().toLowerCase();
@@ -599,7 +574,7 @@ export function renderWorksPanel() {
   }).join('');
 }
 
-export function openEditWorkModal(id) {
+function openEditWorkModal(id) {
   const w = state.remoteItems.find((x) => x.id === id);
   if (!w) return;
   document.getElementById('ew-id').value = w.id;
@@ -614,6 +589,8 @@ export function openEditWorkModal(id) {
   document.getElementById('ew-filename').value = w.fileName || '';
   document.getElementById('ew-expiry-mode').value = w.expiryMode || 'unlimited';
   document.getElementById('ew-expiry-date').value = w.expiryDate || '';
+  const promoEl = document.getElementById('ew-promo-url');
+  if (promoEl) promoEl.value = w.promoUrl || '';
   document.getElementById('ew-notes').value = w.notes || '';
   document.getElementById('ew-pinned').checked = Boolean(w.pinned);
   document.getElementById('ew-expired').checked = Boolean(w.expired || w.isExpired);
@@ -630,16 +607,16 @@ export function openEditWorkModal(id) {
   refreshIcons();
 }
 
-export function closeEditWorkModal() {
+function closeEditWorkModal() {
   document.getElementById('edit-work-modal')?.classList.add('hidden');
 }
 
-export function toggleEditWorkShareMode() {
+function toggleEditWorkShareMode() {
   const mode = document.getElementById('ew-share-mode')?.value || 'ibon';
   document.getElementById('ew-ibon-box')?.classList.toggle('hidden', mode !== 'ibon');
 }
 
-export async function submitEditWork(e) {
+async function submitEditWork(e) {
   e.preventDefault();
   const id = document.getElementById('ew-id').value;
   if (!id) return;
@@ -666,6 +643,7 @@ export async function submitEditWork(e) {
     expiryMode,
     expiryDate: shareMode === 'ibon' && expiryMode === 'date' ? document.getElementById('ew-expiry-date').value : '',
     settings,
+    promoUrl: safeHttpUrl(document.getElementById('ew-promo-url')?.value || ''),
     notes: document.getElementById('ew-notes').value.trim(),
     allowDownload: true,
     pinned: Boolean(document.getElementById('ew-pinned').checked),
@@ -694,7 +672,7 @@ export async function submitEditWork(e) {
   }
 }
 
-export async function toggleWorkPin(id, pinned) {
+async function toggleWorkPin(id, pinned) {
   try {
     if (isPreviewMode) {
       const w = state.remoteItems.find((x) => x.id === id);
@@ -711,7 +689,7 @@ export async function toggleWorkPin(id, pinned) {
   }
 }
 
-export async function toggleWorkExpired(id, expired) {
+async function toggleWorkExpired(id, expired) {
   try {
     if (isPreviewMode) {
       const w = state.remoteItems.find((x) => x.id === id);
@@ -728,7 +706,7 @@ export async function toggleWorkExpired(id, expired) {
   }
 }
 
-export function confirmDeleteWorkAdmin(id, title) {
+function confirmDeleteWorkAdmin(id, title) {
   openConfirmModal({
     title: '永久刪除應援作品',
     message: `確定要刪除「${title}」與底下的所有返圖留言嗎？此動作無法復原。`,
@@ -739,6 +717,7 @@ export function confirmDeleteWorkAdmin(id, title) {
           state.remoteItems = state.remoteItems.filter((x) => x.id !== id);
           allWorkComments = allWorkComments.filter((c) => c.workId !== id);
           setLS(LS_KEYS.fallbackItems, state.remoteItems);
+          removeLocalWorkComments(id);
           renderAll();
         } else {
           await adminDeleteWorkCascade(id);
@@ -753,7 +732,7 @@ export function confirmDeleteWorkAdmin(id, title) {
 }
 
 // 6. PANEL 3：討論文章管理（含線上編輯）
-export function renderPostsPanel() {
+function renderPostsPanel() {
   const wrap = document.getElementById('posts-table-wrap');
   if (!wrap) return;
   const q = (document.getElementById('posts-search')?.value || '').trim().toLowerCase();
@@ -802,7 +781,7 @@ export function renderPostsPanel() {
   }).join('');
 }
 
-export function openEditPostModal(id) {
+function openEditPostModal(id) {
   const p = state.forumRemotePosts.find((x) => x.id === id);
   if (!p) return;
   document.getElementById('ep-id').value = p.id;
@@ -817,11 +796,11 @@ export function openEditPostModal(id) {
   refreshIcons();
 }
 
-export function closeEditPostModal() {
+function closeEditPostModal() {
   document.getElementById('edit-post-modal')?.classList.add('hidden');
 }
 
-export async function submitEditPost(e) {
+async function submitEditPost(e) {
   e.preventDefault();
   const id = document.getElementById('ep-id').value;
   if (!id) return;
@@ -864,7 +843,7 @@ export async function submitEditPost(e) {
   }
 }
 
-export async function togglePostPin(id, pinned) {
+async function togglePostPin(id, pinned) {
   try {
     if (isPreviewMode) {
       const p = state.forumRemotePosts.find((x) => x.id === id);
@@ -881,7 +860,7 @@ export async function togglePostPin(id, pinned) {
   }
 }
 
-export function confirmDeletePostAdmin(id, title) {
+function confirmDeletePostAdmin(id, title) {
   openConfirmModal({
     title: '永久刪除討論文章',
     message: `確定要刪除「${title}」與底下的樓層留言嗎？此動作無法復原。`,
@@ -892,6 +871,7 @@ export function confirmDeletePostAdmin(id, title) {
           state.forumRemotePosts = state.forumRemotePosts.filter((x) => x.id !== id);
           allPostComments = allPostComments.filter((c) => c.postId !== id);
           setLS(LS_KEYS.forumFallbackPosts, state.forumRemotePosts);
+          removeLocalPostComments(id);
           renderAll();
         } else {
           await adminDeletePostCascade(id);
@@ -906,7 +886,7 @@ export function confirmDeletePostAdmin(id, title) {
 }
 
 // 7. PANEL 4：留言審核管理（work_comments & post_comments）
-export function setCommentsSource(src) {
+function setCommentsSource(src) {
   commentsSource = src === 'post' ? 'post' : 'work';
   const tw = document.getElementById('cm-tab-work');
   const tp = document.getElementById('cm-tab-post');
@@ -919,7 +899,7 @@ export function setCommentsSource(src) {
   renderCommentsPanel();
 }
 
-export function renderCommentsPanel() {
+function renderCommentsPanel() {
   const wrap = document.getElementById('comments-list-wrap');
   if (!wrap) return;
   const q = (document.getElementById('comments-search')?.value || '').trim().toLowerCase();
@@ -995,7 +975,7 @@ export function renderCommentsPanel() {
   }
 }
 
-export function confirmDeleteComment(type, commentId, parentId) {
+function confirmDeleteComment(type, commentId, parentId) {
   openConfirmModal({
     title: '刪除單則留言',
     message: '確定要永久刪除此則留言嗎？刪除後會自動更新計數。',
@@ -1003,8 +983,31 @@ export function confirmDeleteComment(type, commentId, parentId) {
     onConfirm: async () => {
       try {
         if (isPreviewMode) {
-          if (type === 'work') allWorkComments = allWorkComments.filter((c) => c.id !== commentId);
-          else allPostComments = allPostComments.filter((c) => c.id !== commentId);
+          if (type === 'work') {
+            const wcMap = getLS(LS_KEYS.fallbackComments, {});
+            if (parentId && Array.isArray(wcMap[parentId])) {
+              wcMap[parentId] = wcMap[parentId].filter((c, idx) => (c.id || `wc-local-${parentId}-${idx}`) !== commentId);
+              setLS(LS_KEYS.fallbackComments, wcMap);
+              const pw = state.remoteItems.find((w) => w.id === parentId);
+              if (pw) {
+                pw.commentsCount = wcMap[parentId].length;
+                setLS(LS_KEYS.fallbackItems, state.remoteItems);
+              }
+            }
+            allWorkComments = allWorkComments.filter((c) => c.id !== commentId);
+          } else {
+            const pcMap = getLS(LS_KEYS.forumFallbackComments, {});
+            if (parentId && Array.isArray(pcMap[parentId])) {
+              pcMap[parentId] = pcMap[parentId].filter((c, idx) => (c.id || `pc-local-${parentId}-${idx}`) !== commentId);
+              setLS(LS_KEYS.forumFallbackComments, pcMap);
+              const pp = state.forumRemotePosts.find((p) => p.id === parentId);
+              if (pp) {
+                pp.commentsCount = pcMap[parentId].length;
+                setLS(LS_KEYS.forumFallbackPosts, state.forumRemotePosts);
+              }
+            }
+            allPostComments = allPostComments.filter((c) => c.id !== commentId);
+          }
           renderAll();
         } else {
           if (type === 'work') await adminDeleteSingleWorkComment(commentId, parentId);
@@ -1020,7 +1023,7 @@ export function confirmDeleteComment(type, commentId, parentId) {
 }
 
 // 8. PANEL 5：檢舉佇列（含一鍵標記失效／刪除並結案）
-export function renderReportsPanel() {
+function renderReportsPanel() {
   const wrap = document.getElementById('reports-list-wrap');
   if (!wrap) return;
   const filter = document.getElementById('reports-status-filter')?.value || 'open';
@@ -1068,7 +1071,7 @@ export function renderReportsPanel() {
   }).join('');
 }
 
-export async function updateReportStatus(id, status) {
+async function updateReportStatus(id, status) {
   try {
     if (isPreviewMode) {
       const r = state.reportsList.find((x) => x.id === id);
@@ -1085,7 +1088,7 @@ export async function updateReportStatus(id, status) {
   }
 }
 
-export async function markExpiredAndResolve(reportId, workId) {
+async function markExpiredAndResolve(reportId, workId) {
   try {
     if (isPreviewMode) {
       const w = state.remoteItems.find((x) => x.id === workId);
@@ -1106,7 +1109,7 @@ export async function markExpiredAndResolve(reportId, workId) {
   }
 }
 
-export function deleteTargetAndResolve(reportId, targetType, targetId, targetTitle) {
+function deleteTargetAndResolve(reportId, targetType, targetId, targetTitle) {
   openConfirmModal({
     title: '刪除違規內容並結案',
     message: `確定要永久刪除「${targetTitle}」並將此檢舉標記為已處理嗎？`,
@@ -1116,10 +1119,14 @@ export function deleteTargetAndResolve(reportId, targetType, targetId, targetTit
         if (isPreviewMode) {
           if (targetType === 'work') {
             state.remoteItems = state.remoteItems.filter((x) => x.id !== targetId);
+            allWorkComments = allWorkComments.filter((c) => c.workId !== targetId);
             setLS(LS_KEYS.fallbackItems, state.remoteItems);
+            removeLocalWorkComments(targetId);
           } else {
             state.forumRemotePosts = state.forumRemotePosts.filter((x) => x.id !== targetId);
+            allPostComments = allPostComments.filter((c) => c.postId !== targetId);
             setLS(LS_KEYS.forumFallbackPosts, state.forumRemotePosts);
+            removeLocalPostComments(targetId);
           }
           const r = state.reportsList.find((x) => x.id === reportId);
           if (r) r.status = 'resolved';
@@ -1139,7 +1146,7 @@ export function deleteTargetAndResolve(reportId, targetType, targetId, targetTit
   });
 }
 
-export function confirmDeleteReport(id) {
+function confirmDeleteReport(id) {
   openConfirmModal({
     title: '刪除回報紀錄',
     message: '確定要刪除此筆檢舉／回報紀錄嗎？',
@@ -1177,7 +1184,7 @@ function fillSettingsForm() {
   updateSettingsPreview();
 }
 
-export function updateSettingsPreview() {
+function updateSettingsPreview() {
   const en = Boolean(document.getElementById('cfg-ann-enabled')?.checked);
   const txt = (document.getElementById('cfg-ann-text')?.value || '').trim();
   const bar = document.getElementById('cfg-preview-bar');
@@ -1186,7 +1193,7 @@ export function updateSettingsPreview() {
   if (bar) bar.style.opacity = en ? '1' : '0.4';
 }
 
-export async function saveSettingsForm(e) {
+async function saveSettingsForm(e) {
   e.preventDefault();
   const nextCfg = {
     ...state.siteConfig,
@@ -1221,7 +1228,7 @@ export async function saveSettingsForm(e) {
 }
 
 // 10. 快速預覽彈窗（免跳離後台）
-export function previewWork(id) {
+function previewWork(id) {
   const w = state.remoteItems.find((x) => x.id === id);
   if (!w) { showToast('找不到該作品，可能已被刪除'); return; }
   document.getElementById('preview-modal-title').textContent = '預覽應援作品';
@@ -1235,9 +1242,10 @@ export function previewWork(id) {
         <span class="px-2 py-0.5 rounded-full theme-soft">${escapeHtml(w.session || '')}</span>
         ${w.ibonCode ? `<span class="font-mono-code font-bold px-2 py-0.5 rounded-full bg-[#128050]/10 text-[#128050]">${escapeHtml(w.ibonCode)}</span>` : ''}
       </div>
-      <h4 class="font-serif-tc text-lg font-bold" style="color: var(--secondary);">${escapeHtml(w.title)}</h4>
+      <h4 class="font-serif-tc text-lg font-bold" style="color: var(--secondary);">${escapeHtml(w.title || '未命名應援作品')}</h4>
       <p class="text-xs" style="color: var(--text-muted);">創作者：${escapeHtml(w.creator || '匿名')} ${w.handle ? `(${escapeHtml(w.handle)})` : ''}</p>
       <div class="flex flex-wrap gap-1">${(w.settings || []).map((s) => `<span class="text-[11px] px-2 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200">${escapeHtml(s)}</span>`).join('')}</div>
+      ${safeHttpUrl(w.promoUrl || '') ? `<a href="${escapeHtml(safeHttpUrl(w.promoUrl))}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-bold underline" style="color: var(--primary);">宣傳文章連結：${escapeHtml(safeHttpUrl(w.promoUrl))}</a>` : ''}
       <p class="text-xs leading-relaxed whitespace-pre-line">${escapeHtml(w.notes || '')}</p>
       ${qr ? `<div class="pt-2"><div class="text-xs font-bold mb-1">官方 QR Code 截圖：</div><img src="${qr}" class="max-h-48 border rounded-xl p-1" /></div>` : ''}
     </div>
@@ -1246,7 +1254,7 @@ export function previewWork(id) {
   refreshIcons();
 }
 
-export function previewPost(id) {
+function previewPost(id) {
   const p = state.forumRemotePosts.find((x) => x.id === id);
   if (!p) { showToast('找不到該文章，可能已被刪除'); return; }
   document.getElementById('preview-modal-title').textContent = '預覽討論文章';
@@ -1267,17 +1275,17 @@ export function previewPost(id) {
   refreshIcons();
 }
 
-export function closePreviewModal() {
+function closePreviewModal() {
   document.getElementById('admin-preview-modal')?.classList.add('hidden');
 }
 
-export function inspectReportTarget(targetType, targetId) {
+function inspectReportTarget(targetType, targetId) {
   if (targetType === 'work') previewWork(targetId);
   else previewPost(targetId);
 }
 
 // 11. 匯出 6 集合 JSON 備份
-export async function exportFullBackup() {
+async function exportFullBackup() {
   try {
     showToast('正在產生 6 集合 JSON 備份檔...');
     const collections = isPreviewMode
@@ -1312,10 +1320,10 @@ export async function exportFullBackup() {
 }
 
 // 綁定全域事件（供 HTML inline handler 呼叫）
-window.toggleTheme = toggleTheme;
 window.handleGateLogin = handleGateLogin;
 window.copyWrongUid = copyWrongUid;
 window.enterLocalPreview = enterLocalPreview;
+window.confirmResetLocalData = confirmResetLocalData;
 window.signOutOrExitPreview = signOutOrExitPreview;
 window.refreshAllData = refreshAllData;
 window.switchAdminPanel = switchAdminPanel;
@@ -1366,14 +1374,41 @@ document.addEventListener('keydown', (e) => {
 });
 
 // 啟動
-applyTheme(getLS(LS_KEYS.theme, 'green'));
+applyDefaultTheme();
 refreshIcons();
+
+if (IS_LOCAL_MODE) {
+  document.getElementById('local-test-banner')?.classList.remove('hidden');
+  document.getElementById('local-gate-action')?.classList.remove('hidden');
+  document.title = `[本地測試] ${document.title}`;
+  window.addEventListener('storage', () => {
+    if (isPreviewMode) {
+      loadLocalPreviewData();
+      fillSettingsForm();
+      renderAll();
+    }
+  });
+}
 
 initFirebase({
   onSiteConfig: () => {},
   onWorks: () => {},
   onPosts: () => {},
   onAuthUpdate: async () => {
+    if (IS_LOCAL_MODE) {
+      if (getLS(LS_KEYS.localAdminSession, false)) {
+        isPreviewMode = true;
+        state.isAdmin = true;
+        state.adminEmail = 'local-admin@test';
+        loadLocalPreviewData();
+        updateModeBadge('preview', '🧪 本地測試模式');
+        showDashboardView();
+      } else {
+        updateModeBadge('preview', '🧪 本地測試模式');
+        showGateView();
+      }
+      return;
+    }
     if (state.isAdmin) {
       isPreviewMode = false;
       updateModeBadge('cloud', '雲端正式模式');
@@ -1385,7 +1420,10 @@ initFirebase({
     }
   },
   onFallback: () => {
-    updateModeBadge('preview', '尚未連上 Firebase');
+    updateModeBadge('preview', IS_LOCAL_MODE ? '🧪 本地測試模式' : '尚未連上 Firebase');
     showGateView();
   }
 });
+
+  _mods.adminPage = { handleGateLogin, copyWrongUid, enterLocalPreview, confirmResetLocalData, signOutOrExitPreview, refreshAllData, switchAdminPanel, initDefaultSiteConfig, renderWorksPanel, openEditWorkModal, closeEditWorkModal, toggleEditWorkShareMode, submitEditWork, toggleWorkPin, toggleWorkExpired, confirmDeleteWorkAdmin, renderPostsPanel, openEditPostModal, closeEditPostModal, submitEditPost, togglePostPin, confirmDeletePostAdmin, setCommentsSource, renderCommentsPanel, confirmDeleteComment, renderReportsPanel, updateReportStatus, markExpiredAndResolve, deleteTargetAndResolve, confirmDeleteReport, updateSettingsPreview, saveSettingsForm, previewWork, previewPost, closePreviewModal, inspectReportTarget, exportFullBackup };
+})();
