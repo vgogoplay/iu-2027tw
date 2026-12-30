@@ -6,12 +6,25 @@
   const _mods = (window.IU_MODULES = window.IU_MODULES || {});
   const { CATEGORIES, EMPTY_IMAGE_PLACEHOLDER } = _mods.seedData;
   const { state, LS_KEYS, SITE_OPTIONS, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, safeHttpUrl, isMemberLoggedIn, isOwnerOfRecord, copyText, refreshIcons, showToast, isExpiredItem, getWorkCommentCount, validateNickname, checkNicknameInput, isUploadsBlocked, checkCooldown, recordCooldown, openConfirmModal, formatRelativeTime, removeLocalWorkComments } = _mods.state;
-  const { adjustDocCounter, listenWorkComments, createWorkCommentDoc, ownerUpdateDoc, uploadImageIfEnabled } = _mods.firebase;
+  const { adjustDocCounter, listenWorkComments, createWorkCommentDoc, ownerUpdateDoc, ownerDeleteDoc, uploadImageIfEnabled } = _mods.firebase;
   const { requireMemberLogin } = _mods.member;
   const { compressImage } = _mods.state;
 
 let unsubWorkComments = null;
+let currentWorkComments = [];
+let editingWorkCommentId = '';
+let savingWorkCommentEdit = false;
 const GALLERY_PAGE_SIZE = 9;
+
+function isCloudWorkComment(workId, commentId) {
+  return Boolean(
+    state.firebaseReady
+    && workId
+    && !String(workId).startsWith('seed-')
+    && !String(workId).startsWith('local-')
+    && !String(commentId).startsWith('wc-local-')
+  );
+}
 let galleryCurrentPage = 1;
 
 // =========================================================================
@@ -566,6 +579,8 @@ function openDetailModal(id) {
   const item = state.allItems.find((i) => i.id === id);
   if (!item) return;
   state.currentDetailItemId = id;
+  currentWorkComments = [];
+  editingWorkCommentId = '';
   const expired = isExpiredItem(item);
   const loggedIn = isMemberLoggedIn();
   const canEdit = !item.isSeed && loggedIn && isOwnerOfRecord(item);
@@ -681,8 +696,8 @@ function openDetailModal(id) {
         </div>
 
         <div class="pt-4 border-t space-y-3" style="border-color: var(--border-subtle);">
-          <h4 class="font-serif-tc font-bold text-sm" style="color: var(--secondary);">返圖／感謝留言區 (<span id="modal-comments-count">${getWorkCommentCount(item)}</span>)</h4>
-          <div id="modal-comments-list" class="space-y-2 max-h-48 overflow-y-auto pr-1">
+          <h4 class="font-serif-tc font-bold text-sm" style="color: var(--secondary);">留言區 (<span id="modal-comments-count">${getWorkCommentCount(item)}</span>)</h4>
+          <div id="modal-comments-list" class="space-y-2 max-h-60 overflow-y-auto pr-1">
             <p class="text-xs" style="color: var(--text-muted);">載入留言中...</p>
           </div>
           ${loggedIn ? `
@@ -710,6 +725,8 @@ function closeDetailModal() {
     unsubWorkComments = null;
   }
   document.getElementById('detail-modal')?.classList.add('hidden');
+  currentWorkComments = [];
+  editingWorkCommentId = '';
   state.currentDetailItemId = null;
 }
 
@@ -857,23 +874,260 @@ function loadComments(workId) {
 }
 
 function renderComments(comments) {
+  currentWorkComments = Array.isArray(comments) ? comments : [];
   const list = document.getElementById('modal-comments-list');
   const cntEl = document.getElementById('modal-comments-count');
-  if (cntEl) cntEl.textContent = String((comments || []).length);
+  if (cntEl) cntEl.textContent = String(currentWorkComments.length);
   if (!list) return;
-  if (!comments.length) {
+  if (!currentWorkComments.length) {
+    editingWorkCommentId = '';
     list.innerHTML = `<p class="text-xs py-2" style="color: var(--text-muted);">還沒有留言，快來留下一句感謝給創作者吧！</p>`;
     return;
   }
-  list.innerHTML = comments.map((c) => `
-    <div class="rounded-xl px-3 py-2 theme-soft text-xs space-y-0.5">
-      <div class="flex items-center justify-between gap-2">
-        <span class="font-bold" style="color: var(--secondary);">${escapeHtml(c.author || 'UAENA')}</span>
-        <span class="text-[10px]" style="color: var(--text-muted);">${formatRelativeTime(c.createdAtMs)}</span>
+
+  // 若正在編輯留言且即時監聽重新渲染，保留使用者輸入中的草稿與游標位置
+  const existingEditEl = editingWorkCommentId ? document.getElementById('edit-work-comment-input') : null;
+  const preservedDraft = existingEditEl ? existingEditEl.value : null;
+  const wasEditFocused = Boolean(existingEditEl && document.activeElement === existingEditEl);
+  const selStart = existingEditEl ? existingEditEl.selectionStart : null;
+  const selEnd = existingEditEl ? existingEditEl.selectionEnd : null;
+
+  if (editingWorkCommentId && !currentWorkComments.some((x) => x.id === editingWorkCommentId)) {
+    editingWorkCommentId = '';
+  }
+
+  const loggedIn = isMemberLoggedIn();
+  const workId = state.currentDetailItemId || '';
+  const safeWorkId = escapeAttrJs(workId);
+
+  list.innerHTML = currentWorkComments.map((c) => {
+    const cId = escapeAttrJs(c.id);
+    const canManage = !c.isSeed && loggedIn && isOwnerOfRecord(c);
+    const isEditing = canManage && editingWorkCommentId === c.id;
+    return `
+      <div id="work-comment-${escapeHtml(c.id)}" class="rounded-xl px-3 py-2 theme-soft text-xs space-y-1">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-bold truncate" style="color: var(--secondary);">${escapeHtml(c.author || 'UAENA')}</span>
+          <span class="text-[10px] shrink-0" style="color: var(--text-muted);">${formatRelativeTime(c.createdAtMs)}${c.editedAtMs ? '（已編輯）' : ''}</span>
+        </div>
+        ${isEditing ? `
+          <form onsubmit="saveEditWorkComment(event, '${safeWorkId}', '${cId}')" class="space-y-1.5 pt-0.5">
+            <textarea id="edit-work-comment-input" rows="2" required maxlength="300" placeholder="輸入修改後的留言內容..." class="w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none resize-y leading-relaxed max-h-32" style="border-color: var(--primary); background-color: var(--bg-paper); color: var(--text-main);" onkeydown="handleEditWorkCommentKeydown(event, '${safeWorkId}', '${cId}')">${escapeHtml(c.text || '')}</textarea>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[10px]" style="color: var(--text-muted);">Esc 取消・Ctrl/Cmd + Enter 儲存</span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" onclick="cancelEditWorkComment()" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border bg-white hover:bg-gray-50" style="border-color: var(--border-subtle); color: var(--text-muted);">取消</button>
+                <button type="submit" id="edit-work-comment-save-btn" class="px-2.5 py-1 rounded-lg text-[11px] font-bold btn-primary disabled:opacity-50">儲存</button>
+              </div>
+            </div>
+          </form>` : `
+          <div class="whitespace-pre-line break-words leading-relaxed" style="color: var(--text-main);">${escapeHtml(c.text)}</div>
+          ${canManage ? `
+            <div class="flex items-center justify-end gap-3 pt-0.5 text-[11px]">
+              <button type="button" onclick="startEditWorkComment('${cId}')" class="font-semibold hover:underline inline-flex items-center gap-0.5" style="color: var(--primary);">
+                <i data-lucide="pencil" class="w-3 h-3"></i><span>編輯</span>
+              </button>
+              <button type="button" onclick="confirmDeleteWorkComment('${safeWorkId}', '${cId}')" class="font-semibold text-red-600 hover:underline inline-flex items-center gap-0.5">
+                <i data-lucide="trash-2" class="w-3 h-3"></i><span>刪除</span>
+              </button>
+            </div>` : ''}`}
       </div>
-      <div class="whitespace-pre-line" style="color: var(--text-main);">${escapeHtml(c.text)}</div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
+  refreshIcons();
+
+  if (editingWorkCommentId && preservedDraft !== null) {
+    const newEditEl = document.getElementById('edit-work-comment-input');
+    if (newEditEl) {
+      newEditEl.value = preservedDraft;
+      if (wasEditFocused) {
+        newEditEl.focus();
+        try {
+          if (selStart !== null && selEnd !== null) newEditEl.setSelectionRange(selStart, selEnd);
+        } catch {}
+      }
+    }
+  }
+}
+
+function handleEditWorkCommentKeydown(event, workId, commentId) {
+  if (!event) return;
+  if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+    saveEditWorkComment(event, workId, commentId);
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    cancelEditWorkComment();
+  }
+}
+
+function startEditWorkComment(commentId) {
+  if (!requireMemberLogin('編輯留言')) return;
+  const c = currentWorkComments.find((x) => x.id === commentId);
+  if (!c || c.isSeed || !isOwnerOfRecord(c)) {
+    showToast('只有留言者本人或站長可以編輯', 'error');
+    return;
+  }
+  editingWorkCommentId = commentId;
+  renderComments(currentWorkComments);
+  const input = document.getElementById('edit-work-comment-input');
+  if (input) {
+    input.focus();
+    const endPos = input.value.length;
+    try { input.setSelectionRange(endPos, endPos); } catch {}
+    input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+}
+
+function cancelEditWorkComment() {
+  editingWorkCommentId = '';
+  renderComments(currentWorkComments);
+}
+
+async function saveEditWorkComment(e, workId, commentId) {
+  if (e && typeof e.preventDefault === 'function') e.preventDefault();
+  if (savingWorkCommentEdit) return;
+  if (!requireMemberLogin('編輯留言')) return;
+  const targetWorkId = workId || state.currentDetailItemId;
+  if (!targetWorkId) return;
+
+  const c = currentWorkComments.find((x) => x.id === commentId);
+  if (!c || c.isSeed || !isOwnerOfRecord(c)) {
+    showToast('無權限編輯這則留言', 'error');
+    return;
+  }
+
+  const input = document.getElementById('edit-work-comment-input');
+  const newText = (input?.value || '').trim();
+  if (!newText) {
+    showToast('留言內容不能為空白', 'error');
+    input?.focus();
+    return;
+  }
+  if (newText.length > 300) {
+    showToast('留言內容上限 300 字', 'error');
+    input?.focus();
+    return;
+  }
+  if (newText === String(c.text || '').trim()) {
+    cancelEditWorkComment();
+    return;
+  }
+
+  const saveBtn = document.getElementById('edit-work-comment-save-btn');
+  savingWorkCommentEdit = true;
+  if (saveBtn) {
+    saveBtn.disabled = true;
+    saveBtn.textContent = '儲存中...';
+  }
+
+  try {
+    const editedAtMs = Date.now();
+    if (isCloudWorkComment(targetWorkId, commentId)) {
+      await ownerUpdateDoc('work_comments', commentId, { text: newText, editedAtMs });
+      c.text = newText;
+      c.editedAtMs = editedAtMs;
+    } else {
+      const all = getLS(LS_KEYS.fallbackComments, {});
+      const arr = all[targetWorkId] || [];
+      const target = arr.find((x) => x.id === commentId);
+      if (!target) throw new Error('找不到該則本地留言，可能已被刪除');
+      target.text = newText;
+      target.editedAtMs = editedAtMs;
+      if (!setLS(LS_KEYS.fallbackComments, all)) {
+        throw new Error('瀏覽器本地儲存空間已滿，無法儲存修改');
+      }
+      c.text = newText;
+      c.editedAtMs = editedAtMs;
+    }
+
+    if (state.currentDetailItemId === targetWorkId) {
+      editingWorkCommentId = '';
+      renderComments(currentWorkComments);
+    }
+    showToast('已更新留言內容！', 'success');
+  } catch (err) {
+    console.error('Edit work comment failed:', err);
+    const msg = err?.code === 'permission-denied'
+      ? '雲端權限尚未開放作者編輯留言，請站長更新 firestore.rules'
+      : (err?.message || '更新留言失敗，請稍後再試');
+    showToast(msg, 'error');
+    if (saveBtn) {
+      saveBtn.disabled = false;
+      saveBtn.textContent = '儲存';
+    }
+  } finally {
+    savingWorkCommentEdit = false;
+  }
+}
+
+function confirmDeleteWorkComment(workId, commentId) {
+  if (!requireMemberLogin('刪除留言')) return;
+  const targetWorkId = workId || state.currentDetailItemId;
+  if (!targetWorkId) return;
+  const c = currentWorkComments.find((x) => x.id === commentId);
+  if (!c || c.isSeed || !isOwnerOfRecord(c)) {
+    showToast('只有留言者本人或站長可以刪除', 'error');
+    return;
+  }
+
+  openConfirmModal({
+    title: '確定要刪除這則留言嗎？',
+    message: '刪除後將無法復原。',
+    confirmText: '確認刪除',
+    onConfirm: async () => {
+      try {
+        if (isCloudWorkComment(targetWorkId, commentId)) {
+          if (typeof ownerDeleteDoc !== 'function') {
+            showToast('雲端尚未啟用作者刪除留言（請先更新 js/firebase.js 與 firestore.rules）', 'error');
+            return;
+          }
+          await ownerDeleteDoc('work_comments', commentId);
+          try {
+            await adjustDocCounter('works', targetWorkId, 'commentsCount', -1);
+          } catch (cntErr) {
+            console.warn('work commentsCount decrement skipped:', cntErr);
+          }
+          const nextArr = currentWorkComments.filter((x) => x.id !== commentId);
+          state.workCommentCounts[targetWorkId] = nextArr.length;
+          const w = state.allItems.find((x) => x.id === targetWorkId);
+          if (w) w.commentsCount = nextArr.length;
+          applyFilters();
+          if (state.currentDetailItemId === targetWorkId) {
+            if (editingWorkCommentId === commentId) editingWorkCommentId = '';
+            renderComments(nextArr);
+          }
+        } else {
+          const all = getLS(LS_KEYS.fallbackComments, {});
+          const nextArr = (all[targetWorkId] || []).filter((x) => x.id !== commentId);
+          all[targetWorkId] = nextArr;
+          if (!setLS(LS_KEYS.fallbackComments, all)) {
+            throw new Error('本地儲存空間不足，無法刪除留言');
+          }
+          state.workCommentCounts[targetWorkId] = nextArr.length;
+          const localList = getLS(LS_KEYS.fallbackItems, []);
+          const parentWork = localList.find((w) => w.id === targetWorkId);
+          if (parentWork) {
+            parentWork.commentsCount = nextArr.length;
+            setLS(LS_KEYS.fallbackItems, localList);
+            state.remoteItems = localList;
+          }
+          mergeAndRender();
+          if (state.currentDetailItemId === targetWorkId) {
+            if (editingWorkCommentId === commentId) editingWorkCommentId = '';
+            renderComments(nextArr);
+          }
+        }
+        showToast('已刪除留言');
+      } catch (err) {
+        console.error('Delete work comment failed:', err);
+        const msg = err?.code === 'permission-denied'
+          ? '雲端權限尚未開放作者刪除留言，請站長更新 firestore.rules'
+          : (err?.message || '刪除留言失敗，請稍後再試');
+        showToast(msg, 'error');
+      }
+    }
+  });
 }
 
 async function submitComment(e, workId) {
@@ -991,6 +1245,11 @@ window.openQrLightbox = openQrLightbox;
 window.closeQrLightbox = closeQrLightbox;
 window.downloadUploadedImage = downloadUploadedImage;
 window.submitComment = submitComment;
+window.startEditWorkComment = startEditWorkComment;
+window.cancelEditWorkComment = cancelEditWorkComment;
+window.saveEditWorkComment = saveEditWorkComment;
+window.handleEditWorkCommentKeydown = handleEditWorkCommentKeydown;
+window.confirmDeleteWorkComment = confirmDeleteWorkComment;
 // =========================================================================
 // 前台作者編輯自己的應援作品（#user-edit-work-modal）
 // =========================================================================
@@ -1266,5 +1525,5 @@ window.handleUserEditImage = handleUserEditImage;
 window.clearUserEditImage = clearUserEditImage;
 window.submitUserEditWork = submitUserEditWork;
 
-  _mods.gallery = { renderCategoryPills, applyFilters, goToGalleryPage, setGalleryViewMode, syncGalleryViewModeUI, resetFilters, scrollToWall, jumpToSession, mergeAndRender, buildCardHTML, buildCompactCardHTML, copyIbonCode, toggleLike, toggleQueue, toggleQueueDone, clearCompletedQueue, updateQueueUI, openQueueDrawer, closeQueueDrawer, openDetailModal, closeDetailModal, switchModalMedia, openQrLightbox, closeQrLightbox, downloadUploadedImage, submitComment, confirmDeleteWork, openUserEditWorkModal, closeUserEditWorkModal };
+  _mods.gallery = { renderCategoryPills, applyFilters, goToGalleryPage, setGalleryViewMode, syncGalleryViewModeUI, resetFilters, scrollToWall, jumpToSession, mergeAndRender, buildCardHTML, buildCompactCardHTML, copyIbonCode, toggleLike, toggleQueue, toggleQueueDone, clearCompletedQueue, updateQueueUI, openQueueDrawer, closeQueueDrawer, openDetailModal, closeDetailModal, switchModalMedia, openQrLightbox, closeQrLightbox, downloadUploadedImage, submitComment, startEditWorkComment, cancelEditWorkComment, saveEditWorkComment, handleEditWorkCommentKeydown, confirmDeleteWorkComment, confirmDeleteWork, openUserEditWorkModal, closeUserEditWorkModal };
 })();
