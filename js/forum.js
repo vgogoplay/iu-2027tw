@@ -16,6 +16,8 @@ let composeImageCleared = false;
 let editingCommentId = '';
 let savingCommentEdit = false;
 let unsubPostComments = null;
+const FORUM_PAGE_SIZE = 15;
+let forumVisibleLimit = FORUM_PAGE_SIZE;
 
 function isCloudForumComment(commentId) {
   return Boolean(
@@ -84,12 +86,14 @@ function setForumBoard(boardId) {
   if (boardId === 'saved' && !requireMemberLogin('查看我的收藏')) return;
   state.forumBoard = (boardId === 'all' || boardId === 'saved') ? boardId : normalizeBoardName(boardId);
   state.forumTag = '';
+  forumVisibleLimit = FORUM_PAGE_SIZE;
   renderForumBoards();
   renderForumFeed();
 }
 
 function setForumTag(tag) {
   state.forumTag = state.forumTag === tag ? '' : tag;
+  forumVisibleLimit = FORUM_PAGE_SIZE;
   renderForumBoards();
   renderForumFeed();
 }
@@ -111,6 +115,7 @@ function setForumSort(sort) {
       hotBtn.style.color = 'var(--text-muted)';
     }
   }
+  forumVisibleLimit = FORUM_PAGE_SIZE;
   renderForumFeed();
 }
 
@@ -119,7 +124,13 @@ function resetForumFilters() {
   state.forumTag = '';
   const si = document.getElementById('forum-search-input');
   if (si) si.value = '';
+  forumVisibleLimit = FORUM_PAGE_SIZE;
   renderForumBoards();
+  renderForumFeed();
+}
+
+function loadMoreForumPosts() {
+  forumVisibleLimit += FORUM_PAGE_SIZE;
   renderForumFeed();
 }
 
@@ -169,14 +180,17 @@ function renderForumFeed() {
   const empty = document.getElementById('forum-empty-state');
   if (!container || !empty) return;
 
+  const moreWrap = document.getElementById('forum-load-more-wrap');
   if (list.length === 0) {
     container.innerHTML = '';
     container.classList.add('hidden');
     empty.classList.remove('hidden');
+    if (moreWrap) { moreWrap.innerHTML = ''; moreWrap.classList.add('hidden'); }
   } else {
     container.classList.remove('hidden');
     empty.classList.add('hidden');
-    container.innerHTML = list.map((p) => {
+    const visible = list.slice(0, forumVisibleLimit);
+    container.innerHTML = visible.map((p) => {
       const liked = state.forumLikedPosts.has(p.id);
       const saved = state.forumSavedPosts.has(p.id);
       const avatarBg = p.isAnonymous ? 'var(--secondary)' : 'var(--primary)';
@@ -186,7 +200,7 @@ function renderForumFeed() {
       const cCount = getPostCommentCount(p);
 
       return `
-        <article data-post-id="${safeId}" onclick="openPostModal('${safeId}')" class="p-4 sm:p-5 bg-white hover:bg-[#FAF3FB]/80 transition cursor-pointer">
+        <article data-post-id="${safeId}" onclick="openPostModal('${safeId}')" class="forum-post-item p-4 sm:p-5 bg-white hover:bg-[#FAF3FB]/80 transition cursor-pointer">
           <div class="flex items-center justify-between gap-2 mb-2">
             <div class="flex items-center gap-2 min-w-0 text-xs">
               <div class="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold text-white shrink-0" style="background-color: ${avatarBg};">${escapeHtml(avatarTxt)}</div>
@@ -227,6 +241,16 @@ function renderForumFeed() {
         </article>
       `;
     }).join('');
+    if (moreWrap) {
+      const remaining = list.length - visible.length;
+      if (remaining > 0) {
+        moreWrap.innerHTML = `<button type="button" onclick="loadMoreForumPosts()" class="px-5 py-2.5 rounded-full text-xs font-bold border bg-white hover:opacity-85 transition shadow-sm" style="border-color: var(--border-subtle); color: var(--secondary);">載入更多文章（還有 ${remaining} 篇）</button>`;
+        moreWrap.classList.remove('hidden');
+      } else {
+        moreWrap.innerHTML = '';
+        moreWrap.classList.add('hidden');
+      }
+    }
   }
   refreshIcons();
 }
@@ -234,7 +258,7 @@ function renderForumFeed() {
 // 局部更新單篇討論文章卡片的讚數、留言數與收藏狀態（避免整串討論區重繪）
 function updatePostCardUI(postId) {
   const p = state.forumAllPosts.find((x) => x.id === postId);
-  const container = document.getElementById('forum-feed-list');
+  const container = document.getElementById('forum-post-list');
   if (!p || !container) return;
   const card = [...container.querySelectorAll('article[data-post-id]')].find((el) => el.dataset.postId === postId);
   if (!card) return;
@@ -1094,7 +1118,22 @@ async function submitNewPost(e) {
     };
 
     if (state.firebaseReady) {
-      await createPostDoc(newPost);
+      const createdId = await createPostDoc(newPost);
+      state.forumRemotePosts = [
+        {
+          id: createdId,
+          ...newPost,
+          pinned: false,
+          likes: 0,
+          commentsCount: 0,
+          views: 0,
+          reports: 0,
+          authorUid: state.currentUser?.uid || 'anon',
+          createdAtMs: Date.now()
+        },
+        ...state.forumRemotePosts
+      ];
+      refreshForumAll();
     } else {
       const localList = getLS(LS_KEYS.forumFallbackPosts, []);
       localList.unshift({
@@ -1171,9 +1210,10 @@ window.setForumBoard = setForumBoard;
 window.setForumTag = setForumTag;
 window.setForumSort = setForumSort;
 window.resetForumFilters = resetForumFilters;
-const debouncedRenderForumFeed = debounce(renderForumFeed, 180);
+const debouncedRenderForumFeed = debounce(() => { forumVisibleLimit = FORUM_PAGE_SIZE; renderForumFeed(); }, 180);
 window.renderForumFeed = renderForumFeed;
 window.debouncedRenderForumFeed = debouncedRenderForumFeed;
+window.loadMoreForumPosts = loadMoreForumPosts;
 window.toggleForumPostLike = toggleForumPostLike;
 window.toggleForumPostSave = toggleForumPostSave;
 window.openPostModal = openPostModal;
@@ -1197,5 +1237,5 @@ window.clearForumImage = clearForumImage;
 window.submitNewPost = submitNewPost;
 window.openConfirmDelete = openConfirmDelete;
 
-  _mods.forum = { refreshForumAll, renderForumBoards, setForumBoard, setForumTag, setForumSort, resetForumFilters, renderForumFeed, debouncedRenderForumFeed, toggleForumPostLike, toggleForumPostSave, openPostModal, closePostModal, shareCurrentPost, setForumCommentSort, replyToFloor, toggleCommentLike, submitForumComment, startEditForumComment, cancelEditForumComment, saveEditForumComment, handleEditCommentKeydown, confirmDeleteForumComment, openForumImgLightbox, openComposeModal, openEditOwnPost, closeComposeModal, handleForumImageUpload, clearForumImage, submitNewPost, openConfirmDelete, renderCurrentPostModal };
+  _mods.forum = { refreshForumAll, renderForumBoards, setForumBoard, setForumTag, setForumSort, resetForumFilters, renderForumFeed, debouncedRenderForumFeed, loadMoreForumPosts, toggleForumPostLike, toggleForumPostSave, openPostModal, closePostModal, shareCurrentPost, setForumCommentSort, replyToFloor, toggleCommentLike, submitForumComment, startEditForumComment, cancelEditForumComment, saveEditForumComment, handleEditCommentKeydown, confirmDeleteForumComment, openForumImgLightbox, openComposeModal, openEditOwnPost, closeComposeModal, handleForumImageUpload, clearForumImage, submitNewPost, openConfirmDelete, renderCurrentPostModal };
 })();

@@ -227,7 +227,23 @@ async function handleUploadSubmit(e) {
     };
 
     if (state.firebaseReady) {
-      await createWorkDoc(newWork);
+      const createdId = await createWorkDoc(newWork);
+      state.remoteItems = [
+        {
+          id: createdId,
+          ...newWork,
+          pinned: false,
+          expired: false,
+          likes: 0,
+          copies: 0,
+          commentsCount: 0,
+          reports: 0,
+          authorUid: state.currentUser?.uid || 'anon',
+          createdAtMs: Date.now()
+        },
+        ...state.remoteItems
+      ];
+      mergeAndRender();
     } else {
       const localList = getLS(LS_KEYS.fallbackItems, []);
       localList.unshift({

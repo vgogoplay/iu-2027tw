@@ -160,14 +160,19 @@ async function initFirebase({ onWorks, onPosts, onSiteConfig, onWorkComments, on
     setDbIndicator('cloud', SITE_OPTIONS.USE_STORAGE ? '雲端同步（含 Storage）' : '雲端同步中');
     if (onAuthUpdate) onAuthUpdate();
 
-    // 訂閱頂層集合：site_config/public, works, posts
-    // 前台取消全量訂閱 work_comments / post_comments（留言數改讀文件內 commentsCount，點開彈窗時才載入該篇留言以節省讀取與流量）
-    // 後台（isAdminPage: true）維持全量訂閱以供留言管理使用
-    listenSiteConfig(onSiteConfig);
-    listenWorks(onWorks);
-    listenPosts(onPosts);
-    if (isAdminPage && onWorkComments) listenAllWorkComments(onWorkComments);
-    if (isAdminPage && onPostComments) listenAllPostComments(onPostComments);
+    // 前台（isAdminPage: false）：改為單次讀取 + 本機快取，徹底避免按讚／複製觸發全體廣播重傳 Base64 圖片
+    // site_config/public 搭配 sessionStorage 10 分鐘快取；posts 延遲至切入討論區或會員中心才載入
+    // 後台（isAdminPage: true）：不在此處重複掛載空監聽器，改由 admin-page.js 驗證站長後統一管理
+    if (!isAdminPage) {
+      Promise.allSettled([
+        fetchSiteConfigOnce(false).then((cfgData) => {
+          if (cfgData && onSiteConfig) onSiteConfig(cfgData);
+        }),
+        fetchWorksOnce().then((items) => {
+          if (onWorks) onWorks(items);
+        })
+      ]).catch(() => {});
+    }
 
     sdkAuth.onAuthStateChanged(auth, (u) => {
       if (u) state.currentUser = u;
@@ -204,6 +209,52 @@ async function checkSiteConfigExists() {
   } catch (err) {
     return { exists: false, data: null, error: err?.message || String(err) };
   }
+}
+
+const SITE_CONFIG_SS_KEY = 'iu_site_config_ss_v1';
+const SITE_CONFIG_SS_TTL_MS = 10 * 60 * 1000; // 10 分鐘 sessionStorage 快取
+
+async function fetchSiteConfigOnce(force = false) {
+  if (IS_LOCAL_MODE || !db || !sdkFs) return null;
+  if (!force && typeof sessionStorage !== 'undefined') {
+    try {
+      const raw = sessionStorage.getItem(SITE_CONFIG_SS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.ts && (Date.now() - parsed.ts) < SITE_CONFIG_SS_TTL_MS && parsed.data) {
+          state.siteConfigExists = true;
+          return parsed.data;
+        }
+      }
+    } catch {}
+  }
+  try {
+    const snap = await sdkFs.getDoc(sdkFs.doc(db, 'site_config', 'public'));
+    state.siteConfigExists = snap.exists();
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem(SITE_CONFIG_SS_KEY, JSON.stringify({ ts: Date.now(), data }));
+      }
+    } catch {}
+    return data;
+  } catch (err) {
+    console.warn('site_config fetch error:', err);
+    return null;
+  }
+}
+
+async function fetchWorksOnce() {
+  if (IS_LOCAL_MODE || !db || !sdkFs) return [];
+  const snap = await sdkFs.getDocs(sdkFs.collection(db, 'works'));
+  return snap.docs.map(mapWorkOrPostDoc);
+}
+
+async function fetchPostsOnce() {
+  if (IS_LOCAL_MODE || !db || !sdkFs) return [];
+  const snap = await sdkFs.getDocs(sdkFs.collection(db, 'posts'));
+  return snap.docs.map(mapWorkOrPostDoc);
 }
 
 // 使用 Map + snap.docChanges() 增量維護集合陣列，避免單筆讚數／計數變動時重解析全部含 Base64 的文件
@@ -477,7 +528,8 @@ async function uploadImageIfEnabled(dataUrl, folder, prefix = 'img') {
     throw new Error('圖片大小超過 5 MB 上限');
   }
   const rand = Math.random().toString(36).slice(2, 8);
-  const path = `${safeFolder}/${prefix}_${Date.now()}_${rand}.jpg`;
+  const ext = blob.type === 'image/webp' ? 'webp' : (blob.type === 'image/png' ? 'png' : 'jpg');
+  const path = `${safeFolder}/${prefix}_${Date.now()}_${rand}.${ext}`;
   const storageRef = ref(storage, path);
   await uploadBytes(storageRef, blob, { contentType: blob.type || 'image/jpeg' });
   return getDownloadURL(storageRef);
@@ -792,13 +844,13 @@ async function ownerDeleteDoc(colName, docId) {
 async function fetchAllForBackup() {
   ensureCloudReady();
   const names = ['works', 'work_comments', 'posts', 'post_comments', 'reports', 'site_config', 'members'];
+  const snaps = await Promise.all(names.map((name) => sdkFs.getDocs(sdkFs.collection(db, name))));
   const result = {};
-  for (const name of names) {
-    const snap = await sdkFs.getDocs(sdkFs.collection(db, name));
-    result[name] = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  }
+  names.forEach((name, idx) => {
+    result[name] = snaps[idx].docs.map((d) => ({ id: d.id, ...d.data() }));
+  });
   return result;
 }
 
-  _mods.firebase = { isValidFirebaseConfig, getDb, getAuthInstance, verifyAdminPermission, initFirebase, listenSiteConfig, checkSiteConfigExists, listenAllWorkComments, listenAllPostComments, fetchAllWorkCommentsOnce, fetchAllPostCommentsOnce, fetchAllMembersOnce, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, listenWorks, listenPosts, listenWorkComments, listenPostComments, listenMembers, listenReports, adminResetMemberCodeCloud, adminDeleteMember, adjustDocCounter, uploadImageIfEnabled, createWorkDoc, createWorkCommentDoc, createPostDoc, createPostCommentDoc, createReportDoc, adminUpdateDoc, ownerUpdateDoc, ownerDeleteDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteDoc, adminSaveSiteConfig, adminLoginWithEmail, adminLogoutToAnon, fetchAllForBackup, checkMemberCodeExistsCloud, createMemberCloud, loginMemberWithCodeCloud, getMemberCloud, updateMemberNameCloud, regenerateMemberCodesCloud };
+  _mods.firebase = { isValidFirebaseConfig, getDb, getAuthInstance, verifyAdminPermission, initFirebase, listenSiteConfig, checkSiteConfigExists, fetchSiteConfigOnce, fetchWorksOnce, fetchPostsOnce, listenAllWorkComments, listenAllPostComments, fetchAllWorkCommentsOnce, fetchAllPostCommentsOnce, fetchAllMembersOnce, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, listenWorks, listenPosts, listenWorkComments, listenPostComments, listenMembers, listenReports, adminResetMemberCodeCloud, adminDeleteMember, adjustDocCounter, uploadImageIfEnabled, createWorkDoc, createWorkCommentDoc, createPostDoc, createPostCommentDoc, createReportDoc, adminUpdateDoc, ownerUpdateDoc, ownerDeleteDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteDoc, adminSaveSiteConfig, adminLoginWithEmail, adminLogoutToAnon, fetchAllForBackup, checkMemberCodeExistsCloud, createMemberCloud, loginMemberWithCodeCloud, getMemberCloud, updateMemberNameCloud, regenerateMemberCodesCloud };
 })();

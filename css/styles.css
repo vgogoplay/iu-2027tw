@@ -411,3 +411,13 @@ input:focus, select:focus, textarea:focus {
   background-color: rgba(75, 49, 84, 0.22);
   border-radius: 9999px;
 }
+
+/* ========== Offscreen Card Paint/Layout Skipping ========== */
+.work-card-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 380px;
+}
+.forum-post-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 150px;
+}

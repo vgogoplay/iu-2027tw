@@ -7,8 +7,8 @@
   <meta name="description" content="UAENA 非營利應援共享平台，分享高雄場（2/13–2/14）與台北場（4/17–4/18）票夾、小卡、手幅、貼紙等 ibon 取件編號與討論交流。" />
 
   <!-- 網站小圖示 Favicon & 手機加入主畫面 Icon -->
-  <link rel="icon" type="image/png" sizes="512x512" href="./favicon.png" />
-  <link rel="shortcut icon" type="image/png" href="./favicon.png" />
+  <link rel="icon" type="image/png" sizes="48x48" href="./favicon-48.png" />
+  <link rel="shortcut icon" type="image/png" href="./favicon-48.png" />
   <link rel="apple-touch-icon" sizes="512x512" href="./favicon.png" />
   <meta name="theme-color" content="#935B90" />
 
@@ -34,7 +34,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <script defer src="https://unpkg.com/lucide@latest"></script>
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
 <body class="min-h-screen flex flex-col pb-20 md:pb-0">
@@ -126,7 +126,7 @@
       <div class="relative z-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-11 lg:pt-12">
         <div class="max-w-3xl mx-auto text-center space-y-3 sm:space-y-3.5">
           <div class="hero-pill-badge inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold tracking-wide" style="color: var(--primary);">
-            <span class="w-2.5 h-2.5 rounded-full animate-pulse shrink-0" style="background-color: var(--primary);"></span>
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: var(--primary);"></span>
             <span>UAENA 非營利應援共享平台</span>
           </div>
           <div class="space-y-1.5">
@@ -220,6 +220,7 @@
               <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i><span>縮圖</span>
             </button>
           </div>
+          <button type="button" id="gallery-refresh-btn" onclick="refreshGalleryWall()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border bg-white hover:opacity-85 transition shrink-0 disabled:opacity-50" style="border-color: var(--border-subtle); color: var(--secondary);" title="重新載入最新應援作品"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span>更新</span></button>
           <button type="button" onclick="resetFilters()" class="text-xs font-medium hover:underline shrink-0" style="color: var(--primary);">重設篩選條件</button>
         </div>
       </div>
@@ -271,9 +272,14 @@
                 <button type="button" id="forum-sort-hot" onclick="setForumSort('hot')" class="pb-3 text-sm transition forum-tab-active">熱門</button>
                 <button type="button" id="forum-sort-latest" onclick="setForumSort('latest')" class="pb-3 text-sm transition" style="color: var(--text-muted);">最新</button>
               </div>
-              <button type="button" onclick="openComposeModal()" class="hidden lg:inline-flex mb-2 btn-primary px-3.5 py-1.5 rounded-full text-xs font-bold items-center gap-1.5 shadow-sm">
-                <i data-lucide="plus" class="w-3.5 h-3.5"></i>發表文章
-              </button>
+              <div class="flex items-center gap-2 mb-2">
+                <button type="button" id="forum-refresh-btn" onclick="refreshForumWall()" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold border bg-white hover:opacity-85 transition disabled:opacity-50" style="border-color: var(--border-subtle); color: var(--secondary);" title="重新載入最新討論文章">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span>更新</span>
+                </button>
+                <button type="button" onclick="openComposeModal()" class="hidden lg:inline-flex btn-primary px-3.5 py-1.5 rounded-full text-xs font-bold items-center gap-1.5 shadow-sm">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i>發表文章
+                </button>
+              </div>
             </div>
             <div class="p-3 flex flex-wrap sm:flex-nowrap items-center gap-2" style="background-color: var(--bg-soft);">
               <div class="relative flex-1 min-w-[180px]">
@@ -285,6 +291,7 @@
           </div>
           <div id="forum-active-filter-bar" class="hidden px-2 flex items-center gap-2 text-xs" style="color: var(--text-muted);"></div>
           <div id="forum-post-list" class="theme-surface rounded-2xl divide-y overflow-hidden" style="border-color: var(--border-subtle);"></div>
+          <div id="forum-load-more-wrap" class="hidden pt-2 text-center"></div>
           <div id="forum-empty-state" class="hidden theme-surface rounded-2xl p-10 text-center space-y-2">
             <div class="w-12 h-12 rounded-2xl mx-auto flex items-center justify-center" style="background-color: var(--primary-soft); color: var(--primary);">
               <i data-lucide="message-square-off" class="w-6 h-6"></i>

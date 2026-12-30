@@ -619,6 +619,11 @@ function renderWorksPanel() {
     return;
   }
 
+  const wcCountMap = new Map();
+  allWorkComments.forEach((c) => {
+    if (c.workId) wcCountMap.set(c.workId, (wcCountMap.get(c.workId) || 0) + 1);
+  });
+
   wrap.innerHTML = list.map((w) => {
     const safeId = escapeAttrJs(w.id);
     const thumb = safeUrl(w.imageUrl, EMPTY_IMAGE_PLACEHOLDER);
@@ -638,7 +643,7 @@ function renderWorksPanel() {
             <div class="text-[11px] flex flex-wrap items-center gap-x-3 gap-y-0.5" style="color: var(--text-muted);">
               <span>作者：${escapeHtml(w.creator || '匿名')}</span>
               ${w.shareMode === 'ibon' && w.ibonCode ? `<span class="font-mono-code font-bold text-[#128050]">${escapeHtml(w.ibonCode)}</span>` : '<span>原圖下載</span>'}
-              <span>讚 ${w.likes || 0} · 複製 ${w.copies || 0} · 留言 ${allWorkComments.filter((c) => c.workId === w.id).length || Number(w.commentsCount ?? w.commentCount ?? 0)} · 回報 ${w.reports || 0}</span>
+              <span>讚 ${w.likes || 0} · 複製 ${w.copies || 0} · 留言 ${wcCountMap.get(w.id) || Number(w.commentsCount ?? w.commentCount ?? 0)} · 回報 ${w.reports || 0}</span>
               <span>${formatDateTime(w.createdAtMs)}</span>
             </div>
           </div>
@@ -868,6 +873,11 @@ function renderPostsPanel() {
     return;
   }
 
+  const pcCountMap = new Map();
+  allPostComments.forEach((c) => {
+    if (c.postId) pcCountMap.set(c.postId, (pcCountMap.get(c.postId) || 0) + 1);
+  });
+
   wrap.innerHTML = list.map((p) => {
     const safeId = escapeAttrJs(p.id);
     return `
@@ -880,7 +890,7 @@ function renderPostsPanel() {
           </div>
           <div class="text-[11px] flex flex-wrap items-center gap-x-3 gap-y-0.5" style="color: var(--text-muted);">
             <span>作者：${escapeHtml(p.authorName || '匿名 UAENA')}</span>
-            <span>讚 ${p.likes || 0} · 留言 ${allPostComments.filter((c) => c.postId === p.id).length || getPostCommentCount(p)} · 檢舉 ${p.reports || 0}</span>
+            <span>讚 ${p.likes || 0} · 留言 ${pcCountMap.get(p.id) || getPostCommentCount(p)} · 檢舉 ${p.reports || 0}</span>
             <span>${formatDateTime(p.createdAtMs)}</span>
           </div>
         </div>
@@ -1176,10 +1186,32 @@ function renderMembersPanel() {
   const wrap = document.getElementById('members-list-wrap');
   if (!wrap) return;
 
+  const workCntByMem = new Map();
+  state.remoteItems.forEach((w) => {
+    if (w.memberId) workCntByMem.set(w.memberId, (workCntByMem.get(w.memberId) || 0) + 1);
+  });
+  const postCntByMem = new Map();
+  state.forumRemotePosts.forEach((p) => {
+    if (p.memberId) postCntByMem.set(p.memberId, (postCntByMem.get(p.memberId) || 0) + 1);
+  });
+  const wcCntByMem = new Map();
+  allWorkComments.forEach((c) => {
+    if (c.memberId) wcCntByMem.set(c.memberId, (wcCntByMem.get(c.memberId) || 0) + 1);
+  });
+  const pcCntByMem = new Map();
+  allPostComments.forEach((c) => {
+    if (c.memberId) pcCntByMem.set(c.memberId, (pcCntByMem.get(c.memberId) || 0) + 1);
+  });
+
   const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
-  const recentCount = allMembers.filter((m) => (m.createdAtMs || 0) >= sevenDaysAgo).length;
-  const withWorks = allMembers.filter((m) => state.remoteItems.some((w) => w.memberId === m.id)).length;
-  const withPosts = allMembers.filter((m) => state.forumRemotePosts.some((p) => p.memberId === m.id)).length;
+  let recentCount = 0;
+  let withWorks = 0;
+  let withPosts = 0;
+  allMembers.forEach((m) => {
+    if ((m.createdAtMs || 0) >= sevenDaysAgo) recentCount += 1;
+    if (workCntByMem.has(m.id)) withWorks += 1;
+    if (postCntByMem.has(m.id)) withPosts += 1;
+  });
 
   if (strip) {
     strip.innerHTML = `
@@ -1211,10 +1243,25 @@ function renderMembersPanel() {
   const sortMode = document.getElementById('members-sort')?.value || 'newest';
 
   const list = allMembers
-    .map((m) => ({ member: m, act: getMemberActivity(m) }))
-    .filter(({ member: m }) => {
+    .filter((m) => {
       if (!q) return true;
       return [m.name, m.id, m.authUid].join(' ').toLowerCase().includes(q);
+    })
+    .map((m) => {
+      const worksCount = workCntByMem.get(m.id) || 0;
+      const postsCount = postCntByMem.get(m.id) || 0;
+      const wCommentsCount = wcCntByMem.get(m.id) || 0;
+      const pCommentsCount = pcCntByMem.get(m.id) || 0;
+      return {
+        member: m,
+        act: {
+          worksCount,
+          postsCount,
+          wCommentsCount,
+          pCommentsCount,
+          totalContent: worksCount + postsCount + wCommentsCount + pCommentsCount
+        }
+      };
     });
 
   list.sort((a, b) => {
@@ -1250,10 +1297,10 @@ function renderMembersPanel() {
               <span>更新：${formatDateTime(m.updatedAtMs || m.createdAtMs)}</span>
             </div>
             <div class="text-[11px] flex flex-wrap items-center gap-x-3 gap-y-0.5 font-medium" style="color: var(--text-main);">
-              <span>作品 <strong>${act.works.length}</strong></span>
-              <span>文章 <strong>${act.posts.length}</strong></span>
-              <span>返圖留言 <strong>${act.wComments.length}</strong></span>
-              <span>討論留言 <strong>${act.pComments.length}</strong></span>
+              <span>作品 <strong>${act.worksCount}</strong></span>
+              <span>文章 <strong>${act.postsCount}</strong></span>
+              <span>留言 <strong>${act.wCommentsCount}</strong></span>
+              <span>討論留言 <strong>${act.pCommentsCount}</strong></span>
             </div>
           </div>
         </div>
@@ -1810,14 +1857,20 @@ function inspectReportTarget(targetType, targetId) {
 async function exportFullBackup() {
   try {
     showToast('正在產生 7 集合 JSON 備份檔...');
-    const collections = isPreviewMode
+    const hasLoadedCloud = !isPreviewMode && (
+      state.remoteItems.length > 0
+      || state.forumRemotePosts.length > 0
+      || allMembers.length > 0
+      || state.siteConfigExists === true
+    );
+    const collections = (isPreviewMode || hasLoadedCloud)
       ? {
           works: state.remoteItems,
           work_comments: allWorkComments,
           posts: state.forumRemotePosts,
           post_comments: allPostComments,
           reports: state.reportsList,
-          site_config: [state.siteConfig],
+          site_config: [{ id: 'public', ...state.siteConfig }],
           members: allMembers
         }
       : await fetchAllForBackup();

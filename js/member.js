@@ -418,6 +418,14 @@
     renderMemberCenter();
     document.getElementById('member-center-modal')?.classList.remove('hidden');
     refreshIcons();
+    if (_mods.main && typeof _mods.main.ensureForumPostsLoaded === 'function') {
+      _mods.main.ensureForumPostsLoaded(false).then(() => {
+        const modal = document.getElementById('member-center-modal');
+        if (modal && !modal.classList.contains('hidden')) {
+          renderMemberCenter();
+        }
+      }).catch(() => {});
+    }
   }
 
   function closeMemberCenterModal() {

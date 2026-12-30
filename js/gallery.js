@@ -15,6 +15,7 @@ let currentWorkComments = [];
 let editingWorkCommentId = '';
 let savingWorkCommentEdit = false;
 const GALLERY_PAGE_SIZE = 9;
+let galleryNeedsRender = false;
 
 function isCloudWorkComment(workId, commentId) {
   return Boolean(
@@ -246,7 +247,7 @@ function buildCompactCardHTML(item) {
   const imgSrc = safeUrl(item.imageUrl, EMPTY_IMAGE_PLACEHOLDER);
   const safeId = escapeAttrJs(item.id);
   return `
-    <article onclick="openDetailModal('${safeId}')" title="${escapeHtml(item.title || '查看應援作品詳情')}" class="theme-surface rounded-xl sm:rounded-2xl overflow-hidden card-hover cursor-pointer ${expired ? 'card-expired' : ''}">
+    <article onclick="openDetailModal('${safeId}')" title="${escapeHtml(item.title || '查看應援作品詳情')}" class="work-card-item theme-surface rounded-xl sm:rounded-2xl overflow-hidden card-hover cursor-pointer ${expired ? 'card-expired' : ''}">
       <div class="relative aspect-[10/7] bg-gray-100 overflow-hidden">
         <img src="${imgSrc}" alt="${escapeHtml(item.title || '應援作品')}" class="w-full h-full object-cover" loading="lazy" decoding="async" />
       </div>
@@ -289,8 +290,21 @@ function jumpToSession(sessionVal) {
 
 function mergeAndRender() {
   state.allItems = [...state.remoteItems];
-  applyFilters();
+  const tabEl = document.getElementById('tab-gallery');
+  const isGalleryVisible = state.currentTab === 'gallery' && (!tabEl || !tabEl.classList.contains('hidden'));
+  if (isGalleryVisible) {
+    galleryNeedsRender = false;
+    applyFilters();
+  } else {
+    galleryNeedsRender = true;
+  }
   updateQueueUI();
+}
+
+function flushPendingGalleryRender() {
+  if (!galleryNeedsRender) return;
+  galleryNeedsRender = false;
+  applyFilters();
 }
 
 // =========================================================================
@@ -342,7 +356,7 @@ function buildCardHTML(item, isPreview = false) {
        </div>`;
 
   return `
-    <article ${isPreview ? '' : `data-work-id="${safeId}" onclick="openDetailModal('${safeId}')"`} class="theme-surface rounded-2xl overflow-hidden flex flex-col ${isPreview ? '' : 'card-hover cursor-pointer'} ${expired ? 'card-expired' : ''}">
+    <article ${isPreview ? '' : `data-work-id="${safeId}" onclick="openDetailModal('${safeId}')"`} class="${isPreview ? '' : 'work-card-item '}theme-surface rounded-2xl overflow-hidden flex flex-col ${isPreview ? '' : 'card-hover cursor-pointer'} ${expired ? 'card-expired' : ''}">
       <div class="preview-img-wrap relative aspect-[10/7] bg-gray-100 overflow-hidden">
         <img src="${imgSrc}" alt="${escapeHtml(item.title)}" class="w-full h-full object-cover" loading="lazy" decoding="async" />
         <div class="absolute top-2.5 left-2.5 flex flex-wrap gap-1.5">
@@ -559,6 +573,8 @@ function updateQueueUI() {
   if (pt) pt.textContent = `已完成 ${doneCount} / ${total} 件`;
   if (pb) pb.style.width = total > 0 ? `${Math.round((doneCount / total) * 100)}%` : '0%';
 
+  const drawer = document.getElementById('queue-drawer');
+  if (drawer && drawer.classList.contains('translate-x-full')) return;
   const container = document.getElementById('queue-list-container');
   if (!container) return;
 
@@ -1570,5 +1586,5 @@ window.handleUserEditImage = handleUserEditImage;
 window.clearUserEditImage = clearUserEditImage;
 window.submitUserEditWork = submitUserEditWork;
 
-  _mods.gallery = { renderCategoryPills, applyFilters, debouncedApplyFilters, goToGalleryPage, setGalleryViewMode, syncGalleryViewModeUI, resetFilters, scrollToWall, jumpToSession, mergeAndRender, buildCardHTML, buildCompactCardHTML, copyIbonCode, toggleLike, toggleQueue, toggleQueueDone, clearCompletedQueue, updateQueueUI, openQueueDrawer, closeQueueDrawer, openDetailModal, closeDetailModal, switchModalMedia, openQrLightbox, closeQrLightbox, downloadUploadedImage, submitComment, startEditWorkComment, cancelEditWorkComment, saveEditWorkComment, handleEditWorkCommentKeydown, confirmDeleteWorkComment, confirmDeleteWork, openUserEditWorkModal, closeUserEditWorkModal };
+  _mods.gallery = { renderCategoryPills, applyFilters, debouncedApplyFilters, goToGalleryPage, setGalleryViewMode, syncGalleryViewModeUI, resetFilters, scrollToWall, jumpToSession, mergeAndRender, flushPendingGalleryRender, buildCardHTML, buildCompactCardHTML, copyIbonCode, toggleLike, toggleQueue, toggleQueueDone, clearCompletedQueue, updateQueueUI, openQueueDrawer, closeQueueDrawer, openDetailModal, closeDetailModal, switchModalMedia, openQrLightbox, closeQrLightbox, downloadUploadedImage, submitComment, startEditWorkComment, cancelEditWorkComment, saveEditWorkComment, handleEditWorkCommentKeydown, confirmDeleteWorkComment, confirmDeleteWork, openUserEditWorkModal, closeUserEditWorkModal };
 })();

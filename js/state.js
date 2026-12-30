@@ -533,6 +533,22 @@ function showToast(message, type = 'info') {
   }, 2600);
 }
 
+let _canvasWebpSupported = null;
+function supportsCanvasWebP() {
+  if (_canvasWebpSupported !== null) return _canvasWebpSupported;
+  try {
+    const c = document.createElement('canvas');
+    c.width = 1;
+    c.height = 1;
+    _canvasWebpSupported = c.toDataURL('image/webp').startsWith('data:image/webp');
+    c.width = 0;
+    c.height = 0;
+  } catch {
+    _canvasWebpSupported = false;
+  }
+  return _canvasWebpSupported;
+}
+
 function compressImage(file, maxWidth = 800, quality = 0.72, maxChars = 300000) {
   return new Promise((resolve, reject) => {
     if (!file || !file.type.startsWith('image/')) {
@@ -564,11 +580,12 @@ function compressImage(file, maxWidth = 800, quality = 0.72, maxChars = 300000) 
           let ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, w, h);
 
+          const outMime = supportsCanvasWebP() ? 'image/webp' : 'image/jpeg';
           let q = quality;
-          let dataUrl = canvas.toDataURL('image/jpeg', q);
+          let dataUrl = canvas.toDataURL(outMime, q);
           while (dataUrl.length > maxChars && q > 0.35) {
             q -= 0.1;
-            dataUrl = canvas.toDataURL('image/jpeg', q);
+            dataUrl = canvas.toDataURL(outMime, q);
           }
           // 若還是太大則依等比例縮小尺寸（避免長寬變形）
           if (dataUrl.length > maxChars) {
@@ -579,7 +596,7 @@ function compressImage(file, maxWidth = 800, quality = 0.72, maxChars = 300000) 
             canvas.height = sh;
             ctx = canvas.getContext('2d');
             ctx.drawImage(img, 0, 0, sw, sh);
-            dataUrl = canvas.toDataURL('image/jpeg', 0.6);
+            dataUrl = canvas.toDataURL(outMime, 0.6);
           }
           resolve(dataUrl);
         } catch (err) {

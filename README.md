@@ -5,8 +5,14 @@
 * **前台（`index.html`）**：公開瀏覽與會員互動介面，不含任何後台入口或路由。
 * **後台（`admin.html`）**：獨立管理頁面（已加入 `noindex, nofollow` 與網站圖示），需通過 Firebase Auth 站長 Email／密碼與 `firestore.rules` 的 `isAdmin()` UID 驗證。若要進一步隱藏網址，可自行將 `admin.html` 改名為隨機檔名（並刪除原本的 `admin.html`）。
 
-## 本版優化重點（v40）
+## 本版優化重點（v41）
 
+* **v41 流量止血、延遲載入與渲染減負**
+  * **前台改單次讀取（快照監聽器歸零）**：`site_config/public` 改單次 `getDoc` 搭配 10 分鐘 `sessionStorage` 快取；`works` 與 `posts` 改單次 `getDocs`（徹底消除按讚／複製編號時把 Base64 圖片重推給全員的廣播流量），並於應援牆與討論區加上「更新」手動重整鈕（3 秒防連點）；新發布作品／文章會立即同步進本機畫面。
+  * **討論區延遲載入與分批渲染**：訪客未切入討論區（或會員中心／`#post=` 連結）時完全不拉取 `posts`；討論區新增每批 **15 篇**「載入更多文章」按鈕，避免長列表吃記憶體；同時修正 v40 `updatePostCardUI()` 的容器 ID。
+  * **上傳圖片優先 WebP 編碼**：`compressImage()` 自動偵測並優先以 `image/webp` 壓縮（不支援時自動退回 JPEG），再省約 25%–35% Base64 體積。
+  * **背景跳過重繪與後台演算法加速**：移除 `onSiteConfig` 多餘重繪；非應援牆分頁或列印清單抽屜關閉時跳過背景 DOM 建構；後台作品／文章／會員列表改用 `Map` 一次建立統計索引（複雜度由 O(N*M) 降至 O(N+M)），`initFirebase()` 不再於後台建立重複空監聽器；後台匯出備份優先使用記憶體內現有資料（0 額外讀取），`fetchAllForBackup()` 改 `Promise.all` 並行。
+  * **首屏微調**：新增 `favicon-48.png`（約 3.1 KB，取代頁籤讀取 154 KB 大圖）；Lucide CDN `<script>` 補上 `defer`；移除 Hero 圓點 `animate-pulse`；為應援卡片與討論文章加上 `content-visibility: auto`。
 * **v40 深度減負與效能優化**
   * **省流量／省讀寫**：拔除討論區 `views` 瀏覽計數寫入（停止因瀏覽推播整張 Base64 附圖）；`adjustDocCounter()` 改用原子 `increment(±1)` 取代 `runTransaction`（每次互動省下 1 次讀取）；`listenWorks`／`listenPosts`／`listenReports` 改用 `Map`＋`snap.docChanges()` 增量更新；前台 `getMemberCloud()` 加上 1 小時本機節流；後台次要集合（`work_comments`／`post_comments`／`members`）改為單次讀取＋操作後即時更新（掛機監聽器從 7 個降至 4 個）。
   * **省 CPU／記憶體**：`refreshIcons()` 改為 `requestAnimationFrame` 合併批次並跳過無待渲染圖示；新增共用 `debounce()`（180ms）套用至全站 6 個搜尋框與上傳即時預覽；討論區新增 `updatePostCardUI()` 局部重繪；後台監聽渲染改為 `scheduleAdminRender()` 合併執行；`printQueue` 改為不將 Base64 圖片寫入 `localStorage`（自動瘦身舊紀錄）；`compressImage()` 改用 `URL.createObjectURL` 並於完成後歸零 `canvas` 記憶體、修正縮圖等比例；抽出共用 `sha256Hex()` 與 5 碼備用碼工具至 `js/state.js`，移除未使用的 `LS_KEYS`。
@@ -29,7 +35,7 @@
 
 ## 儲存庫整理與部署步驟
 
-1. **上傳覆蓋本更新包（`iu-2027tw-optimize-v40.zip`）內的檔案**（路徑直接對應儲存庫根目錄）。
+1. **上傳覆蓋本更新包（`iu-2027tw-optimize-v41.zip`）內的檔案**（路徑直接對應儲存庫根目錄）。
 2. **發布最新 `firestore.rules`（必要）**：到 **Firebase Console → Firestore Database → 規則（Rules）**，貼上最新版 `firestore.rules` 全文並按 **「發布（Publish）」**。
 3. **在 GitHub 儲存庫手動刪除以下舊檔／冗餘檔**：
    * `iu-ops-8k3p9x.html`（舊版高雄單場後台）
@@ -48,7 +54,7 @@
 | `firestore.rules` | Firestore 安全規則（含防備用碼外洩與防偽造身分） |
 | `.gitignore` | 排除 macOS／編輯器隱藏檔 |
 | `README.md` | 本說明 |
-| `favicon.png` / `og-cover.png` | 壓縮後網站圖示與社群分享封面 |
+| `favicon-48.png` / `favicon.png` / `og-cover.png` | 48×48 頁籤小圖、512×512 主畫面圖示與社群分享封面 |
 | `css/styles.css` | 薰衣草淡紫色票主題樣式（已移除舊主題選擇器） |
 | `images/hero-bg.webp` | 主視覺人像 WebP 圖（取代原 JPG） |
 | `images/nav-*.webp` | 手機版底部導覽列 5 張頭像（WebP） |

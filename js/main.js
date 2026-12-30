@@ -6,8 +6,8 @@
   const _mods = (window.IU_MODULES = window.IU_MODULES || {});
   const { DEFAULT_SITE_CONFIG } = _mods.seedData;
   const { state, LS_KEYS, IS_LOCAL_MODE, getLS, showToast, refreshIcons, applySiteConfigUI, openConfirmModal, closeConfirmModal, clearAllLocalTestData } = _mods.state;
-  const { initFirebase } = _mods.firebase;
-  const { renderCategoryPills, mergeAndRender, closeDetailModal, closeQrLightbox, closeQueueDrawer, closeUserEditWorkModal } = _mods.gallery;
+  const { initFirebase, fetchSiteConfigOnce, fetchWorksOnce, fetchPostsOnce } = _mods.firebase;
+  const { renderCategoryPills, mergeAndRender, flushPendingGalleryRender, closeDetailModal, closeQrLightbox, closeQueueDrawer, closeUserEditWorkModal } = _mods.gallery;
   const { initUploadDropzone, toggleUploadCategoryFields } = _mods.upload;
   const { refreshForumAll, renderForumBoards, renderForumFeed, openPostModal, closePostModal, closeComposeModal } = _mods.forum;
   const { closeReportModal, closeSiteFeedbackModal } = _mods.report;
@@ -49,6 +49,9 @@ function switchTab(tab) {
   });
 
   window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (next === 'gallery') {
+    flushPendingGalleryRender();
+  }
   if (next === 'upload') {
     syncMemberUI();
     initUploadDropzone();
@@ -58,8 +61,101 @@ function switchTab(tab) {
   if (next === 'forum') {
     renderForumBoards();
     renderForumFeed();
+    ensureForumPostsLoaded(false);
   }
   refreshIcons();
+}
+
+let forumPostsLoaded = false;
+let forumPostsLoadingPromise = null;
+let lastGalleryRefreshMs = 0;
+let lastForumRefreshMs = 0;
+const MANUAL_REFRESH_COOLDOWN_MS = 3000;
+
+async function ensureForumPostsLoaded(force = false) {
+  if (IS_LOCAL_MODE || !state.firebaseReady) return state.forumRemotePosts;
+  if (forumPostsLoaded && !force) return state.forumRemotePosts;
+  if (forumPostsLoadingPromise && !force) return forumPostsLoadingPromise;
+
+  const loader = fetchPostsOnce()
+    .then((items) => {
+      state.forumRemotePosts = items;
+      forumPostsLoaded = true;
+      refreshForumAll();
+      handleInitialHash();
+      return items;
+    })
+    .catch((err) => {
+      console.warn('posts fetch error:', err);
+      throw err;
+    })
+    .finally(() => {
+      if (forumPostsLoadingPromise === loader) forumPostsLoadingPromise = null;
+    });
+
+  forumPostsLoadingPromise = loader;
+  return loader;
+}
+
+async function refreshGalleryWall() {
+  if (IS_LOCAL_MODE || !state.firebaseReady) {
+    hydrateLocalData();
+    showToast('已重新載入本地資料', 'success');
+    return;
+  }
+  const now = Date.now();
+  if (now - lastGalleryRefreshMs < MANUAL_REFRESH_COOLDOWN_MS) {
+    showToast('剛剛才更新過，請稍候再試');
+    return;
+  }
+  lastGalleryRefreshMs = now;
+  const btn = document.getElementById('gallery-refresh-btn');
+  if (btn) btn.disabled = true;
+  try {
+    const [worksRes, cfgRes] = await Promise.allSettled([
+      fetchWorksOnce(),
+      fetchSiteConfigOnce(true)
+    ]);
+    if (worksRes.status === 'fulfilled') {
+      state.remoteItems = worksRes.value;
+      mergeAndRender();
+    }
+    if (cfgRes.status === 'fulfilled' && cfgRes.value) {
+      state.siteConfig = { ...DEFAULT_SITE_CONFIG, ...cfgRes.value };
+      applySiteConfigUI();
+    }
+    showToast('已更新最新應援作品！', 'success');
+  } catch (err) {
+    console.warn('refreshGalleryWall failed:', err);
+    showToast('更新失敗，請稍後再試', 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function refreshForumWall() {
+  if (IS_LOCAL_MODE || !state.firebaseReady) {
+    hydrateLocalData();
+    showToast('已重新載入本地討論文章', 'success');
+    return;
+  }
+  const now = Date.now();
+  if (now - lastForumRefreshMs < MANUAL_REFRESH_COOLDOWN_MS) {
+    showToast('剛剛才更新過，請稍候再試');
+    return;
+  }
+  lastForumRefreshMs = now;
+  const btn = document.getElementById('forum-refresh-btn');
+  if (btn) btn.disabled = true;
+  try {
+    await ensureForumPostsLoaded(true);
+    showToast('已更新最新討論文章！', 'success');
+  } catch (err) {
+    console.warn('refreshForumWall failed:', err);
+    showToast('更新失敗，請稍後再試', 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 
 let hashHandled = false;
@@ -79,6 +175,8 @@ function handleInitialHash() {
     hashHandled = true;
     switchTab('forum');
     openPostModal(postId);
+  } else if (state.firebaseReady && !forumPostsLoaded) {
+    ensureForumPostsLoaded(false).catch(() => {});
   }
 }
 
@@ -169,6 +267,8 @@ function hydrateLocalData() {
 
 window.switchTab = switchTab;
 window.confirmResetLocalData = confirmResetLocalData;
+window.refreshGalleryWall = refreshGalleryWall;
+window.refreshForumWall = refreshForumWall;
 
 if (IS_LOCAL_MODE) {
   document.getElementById('local-test-banner')?.classList.remove('hidden');
@@ -192,29 +292,17 @@ initFirebase({
   onSiteConfig: (cfg) => {
     state.siteConfig = { ...DEFAULT_SITE_CONFIG, ...cfg };
     applySiteConfigUI();
-    mergeAndRender();
-    refreshForumAll();
   },
   onWorks: (items) => {
     state.remoteItems = items;
     mergeAndRender();
   },
-  onPosts: (items) => {
-    state.forumRemotePosts = items;
-    refreshForumAll();
-    handleInitialHash();
-  },
-  onWorkComments: (items) => {
-    state.workCommentCounts = rebuildCommentCountMap(items, 'workId');
-    mergeAndRender();
-  },
-  onPostComments: (items) => {
-    state.postCommentCounts = rebuildCommentCountMap(items, 'postId');
-    refreshForumAll();
-  },
   onAuthUpdate: async () => {
     await refreshMemberSessionFromStore();
     syncMemberUI();
+    if (state.currentTab === 'forum' || /^#post=/.test(window.location.hash || '')) {
+      ensureForumPostsLoaded(false).catch(() => {});
+    }
   },
   onFallback: () => {
     hydrateLocalData();
@@ -222,5 +310,5 @@ initFirebase({
   }
 });
 
-  _mods.main = { switchTab, confirmResetLocalData };
+  _mods.main = { switchTab, confirmResetLocalData, ensureForumPostsLoaded, refreshGalleryWall, refreshForumWall };
 })();
