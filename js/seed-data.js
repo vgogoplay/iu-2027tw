@@ -31,7 +31,7 @@ const EMPTY_IMAGE_PLACEHOLDER = `data:image/svg+xml;utf8,` + encodeURIComponent(
     <rect x="240" y="138" width="120" height="92" rx="14" fill="none" stroke="#B797BB" stroke-width="5"/>
     <circle cx="276" cy="170" r="10" fill="#B797BB"/>
     <path d="M 252 216 L 288 182 L 314 206 L 330 192 L 348 216 Z" fill="#B797BB"/>
-    <text x="300" y="272" text-anchor="middle" fill="#6B5274" font-size="20" font-family="Noto Sans TC, sans-serif" font-weight="600">未上傳圖片</text>
+    <text x="300" y="272" text-anchor="middle" fill="#6B5274" font-size="20" font-family="PingFang TC, Microsoft JhengHei, sans-serif" font-weight="600">未上傳圖片</text>
   </svg>
 `);
 

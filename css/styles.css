@@ -30,7 +30,7 @@
 }
 
 body {
-  font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', sans-serif;
   background-color: var(--bg-paper);
   color: var(--text-main);
   transition: background-color 0.35s ease, color 0.35s ease;
