@@ -5,8 +5,12 @@
 * **前台（`index.html`）**：公開瀏覽與會員互動介面，不含任何後台入口或路由。
 * **後台（`admin.html`）**：獨立管理頁面（已加入 `noindex, nofollow` 與網站圖示），需通過 Firebase Auth 站長 Email／密碼與 `firestore.rules` 的 `isAdmin()` UID 驗證。若要進一步隱藏網址，可自行將 `admin.html` 改名為隨機檔名（並刪除原本的 `admin.html`）。
 
-## 本版優化重點（v39）
+## 本版優化重點（v40）
 
+* **v40 深度減負與效能優化**
+  * **省流量／省讀寫**：拔除討論區 `views` 瀏覽計數寫入（停止因瀏覽推播整張 Base64 附圖）；`adjustDocCounter()` 改用原子 `increment(±1)` 取代 `runTransaction`（每次互動省下 1 次讀取）；`listenWorks`／`listenPosts`／`listenReports` 改用 `Map`＋`snap.docChanges()` 增量更新；前台 `getMemberCloud()` 加上 1 小時本機節流；後台次要集合（`work_comments`／`post_comments`／`members`）改為單次讀取＋操作後即時更新（掛機監聽器從 7 個降至 4 個）。
+  * **省 CPU／記憶體**：`refreshIcons()` 改為 `requestAnimationFrame` 合併批次並跳過無待渲染圖示；新增共用 `debounce()`（180ms）套用至全站 6 個搜尋框與上傳即時預覽；討論區新增 `updatePostCardUI()` 局部重繪；後台監聽渲染改為 `scheduleAdminRender()` 合併執行；`printQueue` 改為不將 Base64 圖片寫入 `localStorage`（自動瘦身舊紀錄）；`compressImage()` 改用 `URL.createObjectURL` 並於完成後歸零 `canvas` 記憶體、修正縮圖等比例；抽出共用 `sha256Hex()` 與 5 碼備用碼工具至 `js/state.js`，移除未使用的 `LS_KEYS`。
+  * **首屏載入減重**：5 張底部導覽圖轉為 WebP（q=82，省 61.2% 體積）並補齊 `width`/`height`/`decoding="async"`；主視覺 `hero-bg.webp` 補齊 `fetchpriority="high"`；前後台本地 `<script>` 全數加上 `defer`；精簡 Google Fonts 未使用的字重（`Noto Serif TC` 移除 `500`、`JetBrains Mono` 改為 `600;700;800`）。
 * **安全性補強（需同步發布 `firestore.rules`）**
   * `members/{memberId}` 改為僅本人（`authUid == request.auth.uid`）或站長可讀取，防堵匿名訪客讀出備用碼明碼。
   * `member_codes/{codeHash}` 禁止對既有會員新增偽造登入碼（僅限註冊新會員時透過 `writeBatch` + `getAfter()` 成對建立），並鎖定 `update` 僅限站長。
@@ -25,11 +29,12 @@
 
 ## 儲存庫整理與部署步驟
 
-1. **上傳覆蓋本更新包（`iu-2027tw-optimize-v39.zip`）內的檔案**（路徑直接對應儲存庫根目錄）。
+1. **上傳覆蓋本更新包（`iu-2027tw-optimize-v40.zip`）內的檔案**（路徑直接對應儲存庫根目錄）。
 2. **發布最新 `firestore.rules`（必要）**：到 **Firebase Console → Firestore Database → 規則（Rules）**，貼上最新版 `firestore.rules` 全文並按 **「發布（Publish）」**。
 3. **在 GitHub 儲存庫手動刪除以下舊檔／冗餘檔**：
    * `iu-ops-8k3p9x.html`（舊版高雄單場後台）
    * `images/hero-bg.jpg`（已改由 `images/hero-bg.webp` 取代）
+   * `images/nav-gallery.jpg`、`images/nav-forum.jpg`、`images/nav-upload.jpg`、`images/nav-guide.jpg`、`images/nav-queue.jpg`（已改由 `.webp` 取代）
    * `.DS_Store`、`js/.DS_Store`（與任何 `__MACOSX/` 目錄）
 4. 等 GitHub Pages 部署完成（約 1～2 分鐘）後強制重新整理測試。
 
@@ -46,7 +51,7 @@
 | `favicon.png` / `og-cover.png` | 壓縮後網站圖示與社群分享封面 |
 | `css/styles.css` | 薰衣草淡紫色票主題樣式（已移除舊主題選擇器） |
 | `images/hero-bg.webp` | 主視覺人像 WebP 圖（取代原 JPG） |
-| `images/nav-*.jpg` | 手機版底部導覽列 5 張頭像 |
+| `images/nav-*.webp` | 手機版底部導覽列 5 張頭像（WebP） |
 | `js/seed-data.js` | 分類、看板與預設設定 |
 | `js/state.js` | 共用狀態、圖片壓縮預設與工具函式 |
 | `js/firebase.js` | Firebase 11.6.1 封裝（多頁籤本機快取、延遲載入留言、安全登入流程） |

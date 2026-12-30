@@ -206,44 +206,98 @@ async function checkSiteConfigExists() {
   }
 }
 
-function listenAllWorkComments(cb, onErr) {
+// 使用 Map + snap.docChanges() 增量維護集合陣列，避免單筆讚數／計數變動時重解析全部含 Base64 的文件
+function createIncrementalListener(targetRef, mapDoc, sortFn, cb, onErr, errLabel) {
   if (IS_LOCAL_MODE || !db || !sdkFs) return () => {};
-  return sdkFs.onSnapshot(sdkFs.collection(db, 'work_comments'), (snap) => {
-    const items = [];
-    snap.forEach((d) => {
-      const data = d.data();
-      items.push({
-        id: d.id,
-        ...data,
-        createdAtMs: data.createdAt?.toMillis ? data.createdAt.toMillis() : Number(data.createdAtMs || Date.now())
+  const cache = new Map();
+  let initialized = false;
+  return sdkFs.onSnapshot(targetRef, (snap) => {
+    if (typeof snap.docChanges === 'function') {
+      const changes = snap.docChanges();
+      if (initialized && changes.length === 0) return;
+      changes.forEach((change) => {
+        if (change.type === 'removed') {
+          cache.delete(change.doc.id);
+        } else {
+          cache.set(change.doc.id, mapDoc(change.doc));
+        }
       });
-    });
-    items.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+    } else {
+      cache.clear();
+      snap.forEach((d) => cache.set(d.id, mapDoc(d)));
+    }
+    initialized = true;
+    const items = Array.from(cache.values());
+    if (sortFn) items.sort(sortFn);
     if (cb) cb(items);
   }, (err) => {
-    console.warn('all work_comments listen error:', err);
+    console.warn(`${errLabel} listen error:`, err);
     if (onErr) onErr(err);
   });
 }
 
+function mapCommentDoc(d) {
+  const data = d.data();
+  return {
+    id: d.id,
+    ...data,
+    createdAtMs: data.createdAt?.toMillis ? data.createdAt.toMillis() : Number(data.createdAtMs || Date.now())
+  };
+}
+
+function mapWorkOrPostDoc(d) {
+  const data = d.data();
+  return {
+    id: d.id,
+    ...data,
+    commentsCount: Number(data.commentsCount ?? data.commentCount ?? 0),
+    createdAtMs: data.createdAt?.toMillis ? data.createdAt.toMillis() : Number(data.createdAtMs || Date.now())
+  };
+}
+
+function mapMemberDoc(d) {
+  const data = d.data();
+  return {
+    id: d.id,
+    ...data,
+    createdAtMs: data.createdAt?.toMillis ? data.createdAt.toMillis() : Number(data.createdAtMs || 0),
+    updatedAtMs: data.updatedAt?.toMillis ? data.updatedAt.toMillis() : Number(data.updatedAtMs || data.createdAtMs || 0)
+  };
+}
+
+const sortDescByCreated = (a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0);
+
+// 後台按需單次讀取（取代長期掛載閒置的次要集合即時監聽器）
+async function fetchAllWorkCommentsOnce() {
+  if (IS_LOCAL_MODE || !db || !sdkFs) return [];
+  const snap = await sdkFs.getDocs(sdkFs.collection(db, 'work_comments'));
+  const items = snap.docs.map(mapCommentDoc);
+  items.sort(sortDescByCreated);
+  return items;
+}
+
+async function fetchAllPostCommentsOnce() {
+  if (IS_LOCAL_MODE || !db || !sdkFs) return [];
+  const snap = await sdkFs.getDocs(sdkFs.collection(db, 'post_comments'));
+  const items = snap.docs.map(mapCommentDoc);
+  items.sort(sortDescByCreated);
+  return items;
+}
+
+async function fetchAllMembersOnce() {
+  if (IS_LOCAL_MODE || !db || !sdkFs) return [];
+  const snap = await sdkFs.getDocs(sdkFs.collection(db, 'members'));
+  const items = snap.docs.map(mapMemberDoc);
+  items.sort(sortDescByCreated);
+  return items;
+}
+
+function listenAllWorkComments(cb, onErr) {
+  return createIncrementalListener(sdkFs.collection(db, 'work_comments'), mapCommentDoc, sortDescByCreated, cb, onErr, 'all work_comments');
+}
+
 function listenAllPostComments(cb, onErr) {
-  if (IS_LOCAL_MODE || !db || !sdkFs) return () => {};
-  return sdkFs.onSnapshot(sdkFs.collection(db, 'post_comments'), (snap) => {
-    const items = [];
-    snap.forEach((d) => {
-      const data = d.data();
-      items.push({
-        id: d.id,
-        ...data,
-        createdAtMs: data.createdAt?.toMillis ? data.createdAt.toMillis() : Number(data.createdAtMs || Date.now())
-      });
-    });
-    items.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
-    if (cb) cb(items);
-  }, (err) => {
-    console.warn('all post_comments listen error:', err);
-    if (onErr) onErr(err);
-  });
+  return createIncrementalListener(sdkFs.collection(db, 'post_comments'), mapCommentDoc, sortDescByCreated, cb, onErr, 'all post_comments');
 }
 
 async function adminDeleteSingleWorkComment(commentId, workId) {
@@ -287,41 +341,11 @@ async function adminDeleteSinglePostComment(commentId, postId) {
 }
 
 function listenWorks(cb) {
-  if (IS_LOCAL_MODE || !db || !sdkFs) return () => {};
-  return sdkFs.onSnapshot(sdkFs.collection(db, 'works'), (snap) => {
-    const items = [];
-    snap.forEach((d) => {
-      const data = d.data();
-      items.push({
-        id: d.id,
-        ...data,
-        commentsCount: Number(data.commentsCount ?? data.commentCount ?? 0),
-        createdAtMs: data.createdAt?.toMillis ? data.createdAt.toMillis() : Number(data.createdAtMs || Date.now())
-      });
-    });
-    if (cb) cb(items);
-  }, (err) => {
-    console.warn('works listen error:', err);
-  });
+  return createIncrementalListener(sdkFs.collection(db, 'works'), mapWorkOrPostDoc, null, cb, null, 'works');
 }
 
 function listenPosts(cb) {
-  if (IS_LOCAL_MODE || !db || !sdkFs) return () => {};
-  return sdkFs.onSnapshot(sdkFs.collection(db, 'posts'), (snap) => {
-    const items = [];
-    snap.forEach((d) => {
-      const data = d.data();
-      items.push({
-        id: d.id,
-        ...data,
-        commentsCount: Number(data.commentsCount ?? data.commentCount ?? 0),
-        createdAtMs: data.createdAt?.toMillis ? data.createdAt.toMillis() : Number(data.createdAtMs || Date.now())
-      });
-    });
-    if (cb) cb(items);
-  }, (err) => {
-    console.warn('posts listen error:', err);
-  });
+  return createIncrementalListener(sdkFs.collection(db, 'posts'), mapWorkOrPostDoc, null, cb, null, 'posts');
 }
 
 function listenWorkComments(workId, cb) {
@@ -367,24 +391,7 @@ function listenPostComments(postId, cb) {
 }
 
 function listenMembers(cb, onErr) {
-  if (IS_LOCAL_MODE || !db || !sdkFs) return () => {};
-  return sdkFs.onSnapshot(sdkFs.collection(db, 'members'), (snap) => {
-    const items = [];
-    snap.forEach((d) => {
-      const data = d.data();
-      items.push({
-        id: d.id,
-        ...data,
-        createdAtMs: data.createdAt?.toMillis ? data.createdAt.toMillis() : Number(data.createdAtMs || 0),
-        updatedAtMs: data.updatedAt?.toMillis ? data.updatedAt.toMillis() : Number(data.updatedAtMs || data.createdAtMs || 0)
-      });
-    });
-    items.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
-    if (cb) cb(items);
-  }, (err) => {
-    console.warn('members listen error:', err);
-    if (onErr) onErr(err);
-  });
+  return createIncrementalListener(sdkFs.collection(db, 'members'), mapMemberDoc, sortDescByCreated, cb, onErr, 'members');
 }
 
 async function adminResetMemberCodeCloud({ memberId, nextCodeGen, oldCodeHash, backupCode, newCodeHash }) {
@@ -422,30 +429,22 @@ async function adminDeleteMember(memberId, oldCodeHash) {
 }
 
 function listenReports(cb, onErr) {
-  if (IS_LOCAL_MODE || !db || !sdkFs) return () => {};
-  return sdkFs.onSnapshot(sdkFs.collection(db, 'reports'), (snap) => {
-    const items = [];
-    snap.forEach((d) => {
-      const data = d.data();
-      items.push({
-        id: d.id,
-        ...data,
-        createdAtMs: data.createdAt?.toMillis ? data.createdAt.toMillis() : Number(data.createdAtMs || Date.now())
-      });
-    });
-    items.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
-    cb(items);
-  }, (err) => {
-    console.warn('reports listen error:', err);
-    if (onErr) onErr(err);
-  });
+  return createIncrementalListener(sdkFs.collection(db, 'reports'), mapCommentDoc, sortDescByCreated, cb, onErr, 'reports');
 }
 
-// 使用 Transaction 確保計數欄位皆為 int >= 0 且每次變動幅度 <= 1（嚴格符合 firestore.rules validStepDelta）
+// 改用原子 increment(±1) + updateDoc，省下 runTransaction 每次額外的 1 次讀取與重試成本
+// 若結果低於 0 會由 firestore.rules validStepDelta()（>= 0 且 |delta| <= 1）直接擋下
 async function adjustDocCounter(colName, docId, field, delta) {
   if (IS_LOCAL_MODE || !db || !sdkFs || !state.firebaseReady) return;
   const step = delta >= 0 ? 1 : -1;
   const ref = sdkFs.doc(db, colName, docId);
+  if (typeof sdkFs.increment === 'function') {
+    await sdkFs.updateDoc(ref, {
+      [field]: sdkFs.increment(step),
+      updatedAt: sdkFs.serverTimestamp()
+    });
+    return;
+  }
   await sdkFs.runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists()) return;
@@ -801,5 +800,5 @@ async function fetchAllForBackup() {
   return result;
 }
 
-  _mods.firebase = { isValidFirebaseConfig, getDb, getAuthInstance, verifyAdminPermission, initFirebase, listenSiteConfig, checkSiteConfigExists, listenAllWorkComments, listenAllPostComments, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, listenWorks, listenPosts, listenWorkComments, listenPostComments, listenMembers, listenReports, adminResetMemberCodeCloud, adminDeleteMember, adjustDocCounter, uploadImageIfEnabled, createWorkDoc, createWorkCommentDoc, createPostDoc, createPostCommentDoc, createReportDoc, adminUpdateDoc, ownerUpdateDoc, ownerDeleteDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteDoc, adminSaveSiteConfig, adminLoginWithEmail, adminLogoutToAnon, fetchAllForBackup, checkMemberCodeExistsCloud, createMemberCloud, loginMemberWithCodeCloud, getMemberCloud, updateMemberNameCloud, regenerateMemberCodesCloud };
+  _mods.firebase = { isValidFirebaseConfig, getDb, getAuthInstance, verifyAdminPermission, initFirebase, listenSiteConfig, checkSiteConfigExists, listenAllWorkComments, listenAllPostComments, fetchAllWorkCommentsOnce, fetchAllPostCommentsOnce, fetchAllMembersOnce, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, listenWorks, listenPosts, listenWorkComments, listenPostComments, listenMembers, listenReports, adminResetMemberCodeCloud, adminDeleteMember, adjustDocCounter, uploadImageIfEnabled, createWorkDoc, createWorkCommentDoc, createPostDoc, createPostCommentDoc, createReportDoc, adminUpdateDoc, ownerUpdateDoc, ownerDeleteDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteDoc, adminSaveSiteConfig, adminLoginWithEmail, adminLogoutToAnon, fetchAllForBackup, checkMemberCodeExistsCloud, createMemberCloud, loginMemberWithCodeCloud, getMemberCloud, updateMemberNameCloud, regenerateMemberCodesCloud };
 })();

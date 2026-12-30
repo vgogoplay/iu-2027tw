@@ -5,7 +5,7 @@
   'use strict';
   const _mods = (window.IU_MODULES = window.IU_MODULES || {});
   const { EMPTY_IMAGE_PLACEHOLDER } = _mods.seedData;
-  const { state, LS_KEYS, SITE_OPTIONS, getLS, setLS, showToast, compressImage, validateNickname, checkNicknameInput, isUploadsBlocked, checkCooldown, recordCooldown, refreshIcons, safeHttpUrl } = _mods.state;
+  const { state, LS_KEYS, SITE_OPTIONS, getLS, setLS, showToast, compressImage, validateNickname, checkNicknameInput, isUploadsBlocked, checkCooldown, recordCooldown, refreshIcons, debounce, safeHttpUrl } = _mods.state;
   const { requireMemberLogin } = _mods.member;
   const { createWorkDoc, uploadImageIfEnabled } = _mods.firebase;
   const { buildCardHTML, mergeAndRender } = _mods.gallery;
@@ -285,8 +285,10 @@ window.handleImageFile = handleImageFile;
 window.toggleUploadCategoryFields = toggleUploadCategoryFields;
 window.toggleShareMode = toggleShareMode;
 window.toggleExpiryMode = toggleExpiryMode;
+const debouncedUpdateLivePreview = debounce(updateLivePreview, 180);
 window.updateLivePreview = updateLivePreview;
+window.debouncedUpdateLivePreview = debouncedUpdateLivePreview;
 window.handleUploadSubmit = handleUploadSubmit;
 
-  _mods.upload = { handleImageFile, initUploadDropzone, toggleUploadCategoryFields, toggleShareMode, toggleExpiryMode, updateLivePreview, handleUploadSubmit };
+  _mods.upload = { handleImageFile, initUploadDropzone, toggleUploadCategoryFields, toggleShareMode, toggleExpiryMode, updateLivePreview, debouncedUpdateLivePreview, handleUploadSubmit };
 })();

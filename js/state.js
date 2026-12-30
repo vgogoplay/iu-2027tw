@@ -7,7 +7,6 @@
   const { SEED_ITEMS, SEED_FORUM_POSTS, DEFAULT_SITE_CONFIG } = _mods.seedData;
 
 const LS_KEYS = {
-  theme: 'iu_ibon_theme_v1',
   galleryViewMode: 'iu_gallery_view_mode_v1',
   queue: 'iu_ibon_queue_v1',
   likes: 'iu_ibon_likes_v1',
@@ -18,7 +17,6 @@ const LS_KEYS = {
   forumLikedComments: 'iu_forum_liked_comments_v1',
   forumFallbackPosts: 'iu_forum_posts_v1',
   forumFallbackComments: 'iu_forum_comments_v1',
-  forumUserNick: 'iu_forum_user_nick_v1',
   cooldown: 'iu_cooldown_v1',
   siteConfigLocal: 'iu_site_config_local_v1',
   reportsLocal: 'iu_reports_local_v1',
@@ -26,7 +24,8 @@ const LS_KEYS = {
   localAdminSession: 'iu_local_admin_session_v1',
   membersLocal: 'iu_members_local_v1',
   memberSessionLocal: 'iu_member_session_local_v1',
-  memberSessionCloud: 'iu_member_session_cloud_v1'
+  memberSessionCloud: 'iu_member_session_cloud_v1',
+  memberRefreshedAt: 'iu_member_refreshed_at_v1'
 };
 
 function detectLocalTestMode() {
@@ -127,6 +126,23 @@ const SITE_OPTIONS = {
   FRONTEND_URL: String(rawOpts.FRONTEND_URL || 'https://vgogoplay.github.io/iu-2027tw/')
 };
 
+function loadLeanPrintQueue() {
+  const raw = getLS(LS_KEYS.queue, []);
+  if (!Array.isArray(raw)) return [];
+  let stripped = false;
+  const clean = raw.map((q) => {
+    if (!q || typeof q !== 'object') return null;
+    if ('imageUrl' in q) {
+      stripped = true;
+      const { imageUrl, ...rest } = q;
+      return rest;
+    }
+    return q;
+  }).filter(Boolean);
+  if (stripped) setLS(LS_KEYS.queue, clean);
+  return clean;
+}
+
 const state = {
   currentTab: 'gallery',
   activeCategory: '全部',
@@ -143,7 +159,7 @@ const state = {
   allItems: [...SEED_ITEMS],
   workCommentCounts: {},
   likedIds: new Set(getLS(LS_KEYS.likes, [])),
-  printQueue: getLS(LS_KEYS.queue, []),
+  printQueue: loadLeanPrintQueue(),
   currentDetailItemId: null,
 
   forumBoard: 'all',
@@ -248,10 +264,132 @@ async function copyText(text) {
   }
 }
 
-function refreshIcons() {
-  if (typeof window !== 'undefined' && window.lucide && typeof window.lucide.createIcons === 'function') {
-    window.lucide.createIcons();
+let _iconRafId = null;
+function refreshIcons(rootEl) {
+  if (typeof window === 'undefined' || !window.lucide || typeof window.lucide.createIcons !== 'function') return;
+  const scope = (rootEl && typeof rootEl.querySelector === 'function') ? rootEl : document;
+  if (!scope || !scope.querySelector('i[data-lucide]')) return;
+  if (_iconRafId !== null) return;
+  const schedule = typeof requestAnimationFrame === 'function'
+    ? requestAnimationFrame
+    : (cb) => setTimeout(cb, 16);
+  _iconRafId = schedule(() => {
+    _iconRafId = null;
+    if (document.querySelector('i[data-lucide]')) {
+      window.lucide.createIcons();
+    }
+  });
+}
+
+function debounce(fn, wait = 180) {
+  let timer = null;
+  return function debounced(...args) {
+    if (timer !== null) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      fn.apply(this, args);
+    }, wait);
+  };
+}
+
+// 共用純 JS SHA-256 與 5 碼備用碼工具（供 member.js / admin-page.js 共用，相容 file://）
+const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const HASH_PREFIX = 'iu2027:';
+const SHA_K = [
+  0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+  0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+  0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+  0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+  0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+  0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+  0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+  0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+];
+const SHA_H0 = [
+  0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19
+];
+
+function _rotr(x, n) {
+  return (x >>> n) | (x << (32 - n));
+}
+
+function _utf8Bytes(str) {
+  const out = [];
+  for (let i = 0; i < str.length; i += 1) {
+    let c = str.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff && i + 1 < str.length) {
+      const next = str.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        c = 0x10000 + ((c - 0xd800) << 10) + (next - 0xdc00);
+        i += 1;
+      }
+    }
+    if (c < 0x80) out.push(c);
+    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));
+    else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
+    else out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 0x3f), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
   }
+  return out;
+}
+
+function sha256Hex(str) {
+  const bytes = _utf8Bytes(str);
+  const bitLen = bytes.length * 8;
+  bytes.push(0x80);
+  while (bytes.length % 64 !== 56) bytes.push(0);
+  const hi = Math.floor(bitLen / 0x100000000);
+  const lo = bitLen >>> 0;
+  bytes.push((hi >>> 24) & 0xff, (hi >>> 16) & 0xff, (hi >>> 8) & 0xff, hi & 0xff);
+  bytes.push((lo >>> 24) & 0xff, (lo >>> 16) & 0xff, (lo >>> 8) & 0xff, lo & 0xff);
+
+  const h = SHA_H0.slice();
+  const w = new Array(64);
+  for (let off = 0; off < bytes.length; off += 64) {
+    for (let i = 0; i < 16; i += 1) {
+      const j = off + i * 4;
+      w[i] = ((bytes[j] << 24) | (bytes[j + 1] << 16) | (bytes[j + 2] << 8) | bytes[j + 3]) >>> 0;
+    }
+    for (let i = 16; i < 64; i += 1) {
+      const s0 = (_rotr(w[i - 15], 7) ^ _rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3)) >>> 0;
+      const s1 = (_rotr(w[i - 2], 17) ^ _rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10)) >>> 0;
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+    for (let i = 0; i < 64; i += 1) {
+      const S1 = (_rotr(e, 6) ^ _rotr(e, 11) ^ _rotr(e, 25)) >>> 0;
+      const ch = ((e & f) ^ ((~e) & g)) >>> 0;
+      const temp1 = (hh + S1 + ch + SHA_K[i] + w[i]) >>> 0;
+      const S0 = (_rotr(a, 2) ^ _rotr(a, 13) ^ _rotr(a, 22)) >>> 0;
+      const maj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+      const temp2 = (S0 + maj) >>> 0;
+      hh = g; g = f; f = e; e = (d + temp1) >>> 0;
+      d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+    }
+    h[0] = (h[0] + a) >>> 0; h[1] = (h[1] + b) >>> 0; h[2] = (h[2] + c) >>> 0; h[3] = (h[3] + d) >>> 0;
+    h[4] = (h[4] + e) >>> 0; h[5] = (h[5] + f) >>> 0; h[6] = (h[6] + g) >>> 0; h[7] = (h[7] + hh) >>> 0;
+  }
+  return h.map((v) => v.toString(16).padStart(8, '0')).join('');
+}
+
+function normalizeBackupCode(raw) {
+  return String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function hashBackupCode(raw) {
+  return sha256Hex(HASH_PREFIX + normalizeBackupCode(raw));
+}
+
+function generateBackupCode(len = 5) {
+  const n = Number.isInteger(len) && len > 0 ? len : 5;
+  const arr = new Uint8Array(n);
+  if (typeof window !== 'undefined' && window.crypto && typeof window.crypto.getRandomValues === 'function') {
+    window.crypto.getRandomValues(arr);
+  } else {
+    for (let i = 0; i < n; i += 1) arr[i] = Math.floor(Math.random() * 256);
+  }
+  let s = '';
+  for (let i = 0; i < n; i += 1) s += CODE_ALPHABET[arr[i] % CODE_ALPHABET.length];
+  return s;
 }
 
 function formatRelativeTime(ms) {
@@ -401,41 +539,80 @@ function compressImage(file, maxWidth = 800, quality = 0.72, maxChars = 300000) 
       reject(new Error('Invalid image file'));
       return;
     }
-    const reader = new FileReader();
-    reader.onload = (ev) => {
+    const useObjectUrl = typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function';
+    let objectUrl = '';
+    const cleanupUrl = () => {
+      if (objectUrl && useObjectUrl && typeof URL.revokeObjectURL === 'function') {
+        try { URL.revokeObjectURL(objectUrl); } catch {}
+        objectUrl = '';
+      }
+    };
+
+    const loadImg = (src) => {
       const img = new Image();
       img.onload = () => {
-        let w = img.width;
-        let h = img.height;
-        const scale = Math.min(1, maxWidth / w);
-        w = Math.max(1, Math.round(w * scale));
-        h = Math.max(1, Math.round(h * scale));
-
         const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, w, h);
+        try {
+          let w = img.width || 1;
+          let h = img.height || 1;
+          const scale = Math.min(1, maxWidth / w);
+          w = Math.max(1, Math.round(w * scale));
+          h = Math.max(1, Math.round(h * scale));
 
-        let q = quality;
-        let dataUrl = canvas.toDataURL('image/jpeg', q);
-        while (dataUrl.length > maxChars && q > 0.35) {
-          q -= 0.1;
-          dataUrl = canvas.toDataURL('image/jpeg', q);
+          canvas.width = w;
+          canvas.height = h;
+          let ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+
+          let q = quality;
+          let dataUrl = canvas.toDataURL('image/jpeg', q);
+          while (dataUrl.length > maxChars && q > 0.35) {
+            q -= 0.1;
+            dataUrl = canvas.toDataURL('image/jpeg', q);
+          }
+          // 若還是太大則依等比例縮小尺寸（避免長寬變形）
+          if (dataUrl.length > maxChars) {
+            const shrink = Math.min(0.95, Math.sqrt(maxChars / dataUrl.length) * 0.9);
+            const sw = Math.max(1, Math.round(w * shrink));
+            const sh = Math.max(1, Math.round(h * shrink));
+            canvas.width = sw;
+            canvas.height = sh;
+            ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, sw, sh);
+            dataUrl = canvas.toDataURL('image/jpeg', 0.6);
+          }
+          resolve(dataUrl);
+        } catch (err) {
+          reject(err);
+        } finally {
+          canvas.width = 0;
+          canvas.height = 0;
+          img.onload = null;
+          img.onerror = null;
+          img.src = '';
+          cleanupUrl();
         }
-        // 若還是太大則進一步縮小尺寸
-        if (dataUrl.length > maxChars) {
-          const shrink = Math.sqrt(maxChars / dataUrl.length) * 0.9;
-          canvas.width = Math.max(320, Math.round(w * shrink));
-          canvas.height = Math.max(240, Math.round(h * shrink));
-          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-          dataUrl = canvas.toDataURL('image/jpeg', 0.6);
-        }
-        resolve(dataUrl);
       };
-      img.onerror = reject;
-      img.src = ev.target.result;
+      img.onerror = (err) => {
+        img.onload = null;
+        img.onerror = null;
+        cleanupUrl();
+        reject(err);
+      };
+      img.src = src;
     };
+
+    if (useObjectUrl) {
+      try {
+        objectUrl = URL.createObjectURL(file);
+        loadImg(objectUrl);
+        return;
+      } catch {
+        cleanupUrl();
+      }
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => loadImg(ev.target.result);
     reader.onerror = reject;
     reader.readAsDataURL(file);
   });
@@ -542,5 +719,5 @@ window.dismissAnnouncement = dismissAnnouncement;
 window.closeConfirmModal = closeConfirmModal;
 window.runConfirmAction = runConfirmAction;
 
-  _mods.state = { LS_KEYS, detectLocalTestMode, IS_LOCAL_MODE, clearAllLocalTestData, removeLocalWorkComments, removeLocalPostComments, getLS, setLS, SITE_OPTIONS, state, escapeHtml, safeUrl, safeHttpUrl, isMemberLoggedIn, isOwnerOfRecord, escapeAttrJs, fallbackCopy, copyText, refreshIcons, formatRelativeTime, formatDateTime, getTaiwanTodayStr, isExpiredItem, getWorkCommentCount, getPostCommentCount, getNicknameStats, validateNickname, checkNicknameInput, showToast, compressImage, dataUrlToBlob, checkCooldown, recordCooldown, isUploadsBlocked, applySiteConfigUI, dismissAnnouncement, openConfirmModal, closeConfirmModal, runConfirmAction };
+  _mods.state = { LS_KEYS, detectLocalTestMode, IS_LOCAL_MODE, clearAllLocalTestData, removeLocalWorkComments, removeLocalPostComments, getLS, setLS, SITE_OPTIONS, state, escapeHtml, safeUrl, safeHttpUrl, isMemberLoggedIn, isOwnerOfRecord, escapeAttrJs, fallbackCopy, copyText, refreshIcons, debounce, CODE_ALPHABET, HASH_PREFIX, sha256Hex, normalizeBackupCode, hashBackupCode, generateBackupCode, formatRelativeTime, formatDateTime, getTaiwanTodayStr, isExpiredItem, getWorkCommentCount, getPostCommentCount, getNicknameStats, validateNickname, checkNicknameInput, showToast, compressImage, dataUrlToBlob, checkCooldown, recordCooldown, isUploadsBlocked, applySiteConfigUI, dismissAnnouncement, openConfirmModal, closeConfirmModal, runConfirmAction };
 })();

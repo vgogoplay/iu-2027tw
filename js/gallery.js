@@ -5,7 +5,7 @@
   'use strict';
   const _mods = (window.IU_MODULES = window.IU_MODULES || {});
   const { CATEGORIES, EMPTY_IMAGE_PLACEHOLDER } = _mods.seedData;
-  const { state, LS_KEYS, SITE_OPTIONS, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, safeHttpUrl, isMemberLoggedIn, isOwnerOfRecord, copyText, refreshIcons, showToast, isExpiredItem, getWorkCommentCount, validateNickname, checkNicknameInput, isUploadsBlocked, checkCooldown, recordCooldown, openConfirmModal, formatRelativeTime, removeLocalWorkComments } = _mods.state;
+  const { state, LS_KEYS, SITE_OPTIONS, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, safeHttpUrl, isMemberLoggedIn, isOwnerOfRecord, copyText, refreshIcons, debounce, showToast, isExpiredItem, getWorkCommentCount, validateNickname, checkNicknameInput, isUploadsBlocked, checkCooldown, recordCooldown, openConfirmModal, formatRelativeTime, removeLocalWorkComments } = _mods.state;
   const { adjustDocCounter, listenWorkComments, createWorkCommentDoc, ownerUpdateDoc, ownerDeleteDoc, uploadImageIfEnabled } = _mods.firebase;
   const { requireMemberLogin } = _mods.member;
   const { compressImage } = _mods.state;
@@ -248,7 +248,7 @@ function buildCompactCardHTML(item) {
   return `
     <article onclick="openDetailModal('${safeId}')" title="${escapeHtml(item.title || '查看應援作品詳情')}" class="theme-surface rounded-xl sm:rounded-2xl overflow-hidden card-hover cursor-pointer ${expired ? 'card-expired' : ''}">
       <div class="relative aspect-[10/7] bg-gray-100 overflow-hidden">
-        <img src="${imgSrc}" alt="${escapeHtml(item.title || '應援作品')}" class="w-full h-full object-cover" loading="lazy" />
+        <img src="${imgSrc}" alt="${escapeHtml(item.title || '應援作品')}" class="w-full h-full object-cover" loading="lazy" decoding="async" />
       </div>
     </article>
   `;
@@ -344,7 +344,7 @@ function buildCardHTML(item, isPreview = false) {
   return `
     <article ${isPreview ? '' : `data-work-id="${safeId}" onclick="openDetailModal('${safeId}')"`} class="theme-surface rounded-2xl overflow-hidden flex flex-col ${isPreview ? '' : 'card-hover cursor-pointer'} ${expired ? 'card-expired' : ''}">
       <div class="preview-img-wrap relative aspect-[10/7] bg-gray-100 overflow-hidden">
-        <img src="${imgSrc}" alt="${escapeHtml(item.title)}" class="w-full h-full object-cover" loading="lazy" />
+        <img src="${imgSrc}" alt="${escapeHtml(item.title)}" class="w-full h-full object-cover" loading="lazy" decoding="async" />
         <div class="absolute top-2.5 left-2.5 flex flex-wrap gap-1.5">
           ${item.pinned ? `<span class="pin-badge px-2 py-0.5 rounded-full text-[10px] font-bold shadow-sm inline-flex items-center gap-0.5">📌 置頂</span>` : ''}
           <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/95 shadow-sm" style="color: var(--secondary);">${escapeHtml(item.category || '應援')}</span>
@@ -520,7 +520,6 @@ function toggleQueue(id) {
       id: item.id,
       title: item.title,
       ibonCode: item.ibonCode || '',
-      imageUrl: safeUrl(item.imageUrl, EMPTY_IMAGE_PLACEHOLDER),
       settings: item.settings || [],
       done: false
     });
@@ -576,11 +575,12 @@ function updateQueueUI() {
     container.innerHTML = state.printQueue.map((q) => {
       const qId = escapeAttrJs(q.id);
       const qCode = escapeAttrJs(q.ibonCode || '');
-      const qImg = safeUrl(q.imageUrl, EMPTY_IMAGE_PLACEHOLDER);
+      const liveItem = state.allItems.find((x) => x.id === q.id);
+      const qImg = safeUrl(liveItem?.imageUrl || q.imageUrl, EMPTY_IMAGE_PLACEHOLDER);
       return `
         <div class="bg-white rounded-2xl p-3 border flex gap-3 items-start ${q.done ? 'opacity-65' : ''}" style="border-color: var(--border-subtle);">
           <input type="checkbox" ${q.done ? 'checked' : ''} onchange="toggleQueueDone('${qId}')" class="w-4 h-4 mt-1 rounded accent-[#128050] cursor-pointer" />
-          <img src="${qImg}" alt="" class="w-14 h-14 rounded-xl object-cover shrink-0 bg-gray-100" loading="lazy" />
+          <img src="${qImg}" alt="" class="w-14 h-14 rounded-xl object-cover shrink-0 bg-gray-100" loading="lazy" decoding="async" />
           <div class="flex-1 min-w-0 space-y-1">
             <div class="text-xs font-bold truncate ${q.done ? 'line-through' : ''}" style="color: var(--secondary);">${escapeHtml(q.title)}</div>
             ${q.ibonCode ? `
@@ -648,7 +648,7 @@ function openDetailModal(id) {
             <button type="button" onclick="switchModalMedia('qr')" id="mm-btn-qr" class="flex-1 py-1.5 rounded-lg text-xs font-bold opacity-70">QR Code</button>
           </div>` : ''}
         <div class="rounded-2xl overflow-hidden bg-gray-100 border" style="border-color: var(--border-subtle);">
-          <img id="modal-media-preview" src="${imgSrc}" alt="${escapeHtml(item.title)}" class="w-full h-auto max-h-[420px] object-contain mx-auto" />
+          <img id="modal-media-preview" src="${imgSrc}" alt="${escapeHtml(item.title)}" class="w-full h-auto max-h-[420px] object-contain mx-auto" decoding="async" />
           ${qrSrc ? `
             <div id="modal-media-qr" class="hidden p-6 bg-white text-center space-y-3">
               <img src="${qrSrc}" alt="QR Code" onclick="openQrLightbox('${safeQrAttr}', '${safeCode}')" class="max-h-64 mx-auto cursor-zoom-in border rounded-xl p-2" />
@@ -1266,7 +1266,9 @@ function confirmDeleteWork(id) {
 
 // 綁定至 window（支援 HTML inline event）
 window.renderCategoryPills = renderCategoryPills;
+const debouncedApplyFilters = debounce(() => applyFilters(true), 180);
 window.applyFilters = applyFilters;
+window.debouncedApplyFilters = debouncedApplyFilters;
 window.goToGalleryPage = goToGalleryPage;
 window.setGalleryViewMode = setGalleryViewMode;
 window.syncGalleryViewModeUI = syncGalleryViewModeUI;
@@ -1533,11 +1535,11 @@ async function submitUserEditWork(e) {
     // 同步更新列印清單裡的縮圖／標題／編號
     const qIdx = state.printQueue.findIndex((q) => q.id === id);
     if (qIdx >= 0) {
+      const { imageUrl: _droppedImg, ...prevQ } = state.printQueue[qIdx];
       state.printQueue[qIdx] = {
-        ...state.printQueue[qIdx],
+        ...prevQ,
         title: patch.title || '未命名應援作品',
         ibonCode: patch.ibonCode || '',
-        imageUrl: safeUrl(patch.imageUrl, EMPTY_IMAGE_PLACEHOLDER),
         settings: patch.settings
       };
       setLS(LS_KEYS.queue, state.printQueue);
@@ -1568,5 +1570,5 @@ window.handleUserEditImage = handleUserEditImage;
 window.clearUserEditImage = clearUserEditImage;
 window.submitUserEditWork = submitUserEditWork;
 
-  _mods.gallery = { renderCategoryPills, applyFilters, goToGalleryPage, setGalleryViewMode, syncGalleryViewModeUI, resetFilters, scrollToWall, jumpToSession, mergeAndRender, buildCardHTML, buildCompactCardHTML, copyIbonCode, toggleLike, toggleQueue, toggleQueueDone, clearCompletedQueue, updateQueueUI, openQueueDrawer, closeQueueDrawer, openDetailModal, closeDetailModal, switchModalMedia, openQrLightbox, closeQrLightbox, downloadUploadedImage, submitComment, startEditWorkComment, cancelEditWorkComment, saveEditWorkComment, handleEditWorkCommentKeydown, confirmDeleteWorkComment, confirmDeleteWork, openUserEditWorkModal, closeUserEditWorkModal };
+  _mods.gallery = { renderCategoryPills, applyFilters, debouncedApplyFilters, goToGalleryPage, setGalleryViewMode, syncGalleryViewModeUI, resetFilters, scrollToWall, jumpToSession, mergeAndRender, buildCardHTML, buildCompactCardHTML, copyIbonCode, toggleLike, toggleQueue, toggleQueueDone, clearCompletedQueue, updateQueueUI, openQueueDrawer, closeQueueDrawer, openDetailModal, closeDetailModal, switchModalMedia, openQrLightbox, closeQrLightbox, downloadUploadedImage, submitComment, startEditWorkComment, cancelEditWorkComment, saveEditWorkComment, handleEditWorkCommentKeydown, confirmDeleteWorkComment, confirmDeleteWork, openUserEditWorkModal, closeUserEditWorkModal };
 })();

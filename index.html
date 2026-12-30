@@ -32,7 +32,7 @@
   <meta name="twitter:image" content="https://vgogoplay.github.io/iu-2027tw/og-cover.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600;700;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <link rel="stylesheet" href="./css/styles.css" />
@@ -141,7 +141,7 @@
 
       <!-- Blended Portrait Band -->
       <div class="hero-portrait-stage relative z-10 w-full mx-auto -mt-4 sm:-mt-5">
-        <img src="./images/hero-bg.webp" alt="2027 IU〈A Known Person〉主視覺背景" class="hero-portrait-img w-full h-full object-cover" />
+        <img src="./images/hero-bg.webp" alt="2027 IU〈A Known Person〉主視覺背景" width="1024" height="682" fetchpriority="high" decoding="async" class="hero-portrait-img w-full h-full object-cover" />
         <div class="hero-portrait-fade pointer-events-none absolute inset-0" aria-hidden="true"></div>
         <svg class="hero-sparkle hero-sparkle-5 pointer-events-none" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path d="M12 0C12.8 7.6 16.4 11.2 24 12C16.4 12.8 12.8 16.4 12 24C11.2 16.4 7.6 12.8 0 12C7.6 11.2 11.2 7.6 12 0Z" />
@@ -183,7 +183,7 @@
         <div class="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
           <div class="relative flex-1 max-w-xl">
             <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
-            <input id="search-input" type="text" placeholder="搜尋作品名稱、創作者、ibon 取件編號或標籤..." class="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm outline-none transition border" style="background-color: var(--bg-paper); border-color: var(--border-subtle); color: var(--text-main);" oninput="applyFilters(true)" />
+            <input id="search-input" type="text" placeholder="搜尋作品名稱、創作者、ibon 取件編號或標籤..." class="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm outline-none transition border" style="background-color: var(--bg-paper); border-color: var(--border-subtle); color: var(--text-main);" oninput="debouncedApplyFilters()" />
           </div>
           <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
             <select id="session-filter" onchange="applyFilters(true)" class="flex-1 sm:flex-none px-3.5 py-2.5 rounded-xl text-sm border outline-none cursor-pointer" style="background-color: var(--bg-paper); border-color: var(--border-subtle); color: var(--text-main);">
@@ -278,7 +278,7 @@
             <div class="p-3 flex flex-wrap sm:flex-nowrap items-center gap-2" style="background-color: var(--bg-soft);">
               <div class="relative flex-1 min-w-[180px]">
                 <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
-                <input id="forum-search-input" type="text" placeholder="搜尋討論標題或內文..." oninput="renderForumFeed()" class="w-full pl-9 pr-3 py-2 rounded-xl text-xs sm:text-sm bg-white border outline-none" style="border-color: var(--border-subtle); color: var(--text-main);" />
+                <input id="forum-search-input" type="text" placeholder="搜尋討論標題或內文..." oninput="debouncedRenderForumFeed()" class="w-full pl-9 pr-3 py-2 rounded-xl text-xs sm:text-sm bg-white border outline-none" style="border-color: var(--border-subtle); color: var(--text-main);" />
               </div>
               <button type="button" id="forum-clear-filter-btn" onclick="resetForumFilters()" class="hidden shrink-0 px-3 py-2 rounded-xl text-xs font-semibold bg-white border hover:opacity-80" style="border-color: var(--border-subtle); color: var(--primary);">清除篩選</button>
             </div>
@@ -378,16 +378,16 @@
           <div class="grid sm:grid-cols-2 gap-4">
             <div class="sm:col-span-2">
               <label class="block text-sm font-bold mb-1.5">作品名稱 <span class="font-normal text-xs" style="color: var(--text-muted);">（選填）</span></label>
-              <input id="f-title" type="text" maxlength="80" placeholder="例如：〈A Known Person〉高雄／台北場票夾" oninput="updateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+              <input id="f-title" type="text" maxlength="80" placeholder="例如：〈A Known Person〉高雄／台北場票夾" oninput="debouncedUpdateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
             </div>
             <div>
               <label class="block text-sm font-bold mb-1.5">創作者暱稱 <span class="font-normal text-xs" style="color: var(--text-muted);">（選填）</span></label>
-              <input id="f-creator" type="text" maxlength="10" placeholder="例如：知恩的小星星" oninput="updateLivePreview(); checkNicknameInput('f-creator', 'f-creator-hint');" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+              <input id="f-creator" type="text" maxlength="10" placeholder="例如：知恩的小星星" oninput="debouncedUpdateLivePreview(); checkNicknameInput('f-creator', 'f-creator-hint');" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
               <p id="f-creator-hint" class="text-[11px] mt-1" style="color: var(--text-muted);">中文最多 6 字、英文最多 10 字</p>
             </div>
             <div>
               <label class="block text-sm font-bold mb-1.5">Threads / IG 帳號 <span class="font-normal text-xs" style="color: var(--text-muted);">（選填）</span></label>
-              <input id="f-handle" type="text" maxlength="40" placeholder="例如：@uaena_art" oninput="updateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+              <input id="f-handle" type="text" maxlength="40" placeholder="例如：@uaena_art" oninput="debouncedUpdateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
             </div>
           </div>
 
@@ -406,7 +406,7 @@
             </div>
             <div>
               <label class="block text-sm font-bold mb-1.5">版本標籤 <span class="font-normal text-xs" style="color: var(--text-muted);">（選填）</span></label>
-              <input id="f-version" type="text" maxlength="30" placeholder="例如：Ver.A" oninput="updateLivePreview()" class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+              <input id="f-version" type="text" maxlength="30" placeholder="例如：Ver.A" oninput="debouncedUpdateLivePreview()" class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
             </div>
           </div>
 
@@ -426,11 +426,11 @@
               <div class="grid sm:grid-cols-2 gap-4">
                 <div>
                   <label class="block text-xs font-bold mb-1">ibon 取件編號 <span class="font-normal" style="color: var(--text-muted);">（選填）</span></label>
-                  <input id="f-ibon-code" type="text" maxlength="20" placeholder="請輸入英數取件編號" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g,''); updateLivePreview();" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono-code font-bold border outline-none bg-white" style="border-color: var(--border-subtle);" />
+                  <input id="f-ibon-code" type="text" maxlength="20" placeholder="請輸入英數取件編號" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g,''); debouncedUpdateLivePreview();" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono-code font-bold border outline-none bg-white" style="border-color: var(--border-subtle);" />
                 </div>
                 <div>
                   <label class="block text-xs font-bold mb-1">檔案名稱資訊 <span class="font-normal" style="color: var(--text-muted);">（選填）</span></label>
-                  <input id="f-filename" type="text" maxlength="80" placeholder="例如：2027IU 票夾_高雄台北.pdf" oninput="updateLivePreview()" class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none bg-white" style="border-color: var(--border-subtle);" />
+                  <input id="f-filename" type="text" maxlength="80" placeholder="例如：2027IU 票夾_高雄台北.pdf" oninput="debouncedUpdateLivePreview()" class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none bg-white" style="border-color: var(--border-subtle);" />
                 </div>
               </div>
               <div class="flex flex-wrap items-center gap-4">
@@ -484,12 +484,12 @@
 
           <div>
             <label class="block text-sm font-bold mb-1.5">宣傳自己的文章 <span class="font-normal text-xs" style="color: var(--text-muted);">（選填）</span></label>
-            <input id="f-promo-url" type="url" maxlength="300" placeholder="https://...（輸入 Threads / IG / 討論區文章網址）" oninput="updateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+            <input id="f-promo-url" type="url" maxlength="300" placeholder="https://...（輸入 Threads / IG / 討論區文章網址）" oninput="debouncedUpdateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
           </div>
 
           <div>
             <label for="f-notes" class="block text-sm font-bold mb-1.5">告訴大家如何領取/發放...等等文案說明 <span class="text-red-500">*</span> <span class="font-semibold text-xs text-red-500">（必填）</span></label>
-            <textarea id="f-notes" rows="3" required aria-required="true" maxlength="800" placeholder="例如：領取時間與地點、發放條件，或票夾列印注意事項（如請勿勾選自動縮放）..." oninput="updateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);"></textarea>
+            <textarea id="f-notes" rows="3" required aria-required="true" maxlength="800" placeholder="例如：領取時間與地點、發放條件，或票夾列印注意事項（如請勿勾選自動縮放）..." oninput="debouncedUpdateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);"></textarea>
           </div>
 
           <div class="space-y-3 pt-1">
@@ -654,32 +654,32 @@
   <div id="mobile-bottom-nav" class="md:hidden fixed bottom-0 inset-x-0 z-40 border-t backdrop-blur-md px-1.5 py-1.5 flex items-center justify-around" style="border-color: var(--border-subtle);">
     <button type="button" onclick="switchTab('gallery')" class="mob-nav-btn flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[11px] font-medium" data-mob-nav="gallery">
       <span class="relative inline-flex shrink-0">
-        <img src="./images/nav-gallery.jpg" alt="應援牆" class="mob-nav-icon w-8 h-8 rounded-xl object-cover shadow-sm" />
+        <img src="./images/nav-gallery.webp" width="32" height="32" decoding="async" alt="應援牆" class="mob-nav-icon w-8 h-8 rounded-xl object-cover shadow-sm" />
       </span>
       <span>應援牆</span>
     </button>
     <button type="button" onclick="switchTab('forum')" class="mob-nav-btn flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[11px] font-medium" data-mob-nav="forum">
       <span class="relative inline-flex shrink-0">
-        <img src="./images/nav-forum.jpg" alt="討論區" class="mob-nav-icon w-8 h-8 rounded-xl object-cover shadow-sm" />
+        <img src="./images/nav-forum.webp" width="32" height="32" decoding="async" alt="討論區" class="mob-nav-icon w-8 h-8 rounded-xl object-cover shadow-sm" />
         <span class="absolute -top-1.5 -right-2 text-[13px] leading-none drop-shadow-sm select-none pointer-events-none" aria-label="熱門">💜</span>
       </span>
       <span>討論區</span>
     </button>
     <button type="button" onclick="switchTab('upload')" class="mob-nav-btn flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[11px] font-medium" data-mob-nav="upload">
       <span class="relative inline-flex shrink-0">
-        <img src="./images/nav-upload.jpg" alt="上傳" class="mob-nav-icon w-8 h-8 rounded-xl object-cover shadow-sm" />
+        <img src="./images/nav-upload.webp" width="32" height="32" decoding="async" alt="上傳" class="mob-nav-icon w-8 h-8 rounded-xl object-cover shadow-sm" />
       </span>
       <span>上傳</span>
     </button>
     <button type="button" onclick="switchTab('guide')" class="mob-nav-btn flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[11px] font-medium" data-mob-nav="guide">
       <span class="relative inline-flex shrink-0">
-        <img src="./images/nav-guide.jpg" alt="教學" class="mob-nav-icon w-8 h-8 rounded-xl object-cover shadow-sm" />
+        <img src="./images/nav-guide.webp" width="32" height="32" decoding="async" alt="教學" class="mob-nav-icon w-8 h-8 rounded-xl object-cover shadow-sm" />
       </span>
       <span>教學</span>
     </button>
     <button type="button" onclick="openQueueDrawer()" class="flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[11px] font-medium" style="color: var(--secondary);">
       <span class="relative inline-flex shrink-0">
-        <img src="./images/nav-queue.jpg" alt="清單" class="mob-nav-icon w-8 h-8 rounded-xl object-cover shadow-sm" />
+        <img src="./images/nav-queue.webp" width="32" height="32" decoding="async" alt="清單" class="mob-nav-icon w-8 h-8 rounded-xl object-cover shadow-sm" />
         <span id="mob-queue-badge" class="absolute -top-1 -right-1.5 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold text-white flex items-center justify-center ring-1 ring-white" style="background-color: var(--primary);">0</span>
       </span>
       <span>清單</span>
@@ -1155,15 +1155,15 @@
   </div>
 
   <!-- 改用傳統 <script> 依序載入（直接雙擊 file:// 開啟即可測試，免啟動本地伺服器） -->
-  <script src="./config.js"></script>
-  <script src="./js/seed-data.js"></script>
-  <script src="./js/state.js"></script>
-  <script src="./js/firebase.js"></script>
-  <script src="./js/member.js"></script>
-  <script src="./js/gallery.js"></script>
-  <script src="./js/upload.js"></script>
-  <script src="./js/forum.js"></script>
-  <script src="./js/report.js"></script>
-  <script src="./js/main.js"></script>
+  <script defer src="./config.js"></script>
+  <script defer src="./js/seed-data.js"></script>
+  <script defer src="./js/state.js"></script>
+  <script defer src="./js/firebase.js"></script>
+  <script defer src="./js/member.js"></script>
+  <script defer src="./js/gallery.js"></script>
+  <script defer src="./js/upload.js"></script>
+  <script defer src="./js/forum.js"></script>
+  <script defer src="./js/report.js"></script>
+  <script defer src="./js/main.js"></script>
 </body>
 </html>

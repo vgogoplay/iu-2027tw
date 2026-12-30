@@ -6,7 +6,7 @@
   'use strict';
   const _mods = (window.IU_MODULES = window.IU_MODULES || {});
   const { FORUM_BOARDS } = _mods.seedData;
-  const { state, LS_KEYS, SITE_OPTIONS, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, isMemberLoggedIn, isOwnerOfRecord, copyText, refreshIcons, formatRelativeTime, getPostCommentCount, showToast, compressImage, isUploadsBlocked, checkCooldown, recordCooldown, openConfirmModal, removeLocalPostComments } = _mods.state;
+  const { state, LS_KEYS, SITE_OPTIONS, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, isMemberLoggedIn, isOwnerOfRecord, copyText, refreshIcons, debounce, formatRelativeTime, getPostCommentCount, showToast, compressImage, isUploadsBlocked, checkCooldown, recordCooldown, openConfirmModal, removeLocalPostComments } = _mods.state;
   const { adjustDocCounter, listenPostComments, createPostDoc, createPostCommentDoc, ownerUpdateDoc, ownerDeleteDoc, uploadImageIfEnabled } = _mods.firebase;
   const { requireMemberLogin } = _mods.member;
 
@@ -26,7 +26,6 @@ function isCloudForumComment(commentId) {
     && !String(commentId).startsWith('fc-')
   );
 }
-const viewedPostIds = new Set();
 const LEGACY_BOARD_MAP = { '世運交通住宿': '高雄交通住宿' };
 function normalizeBoardName(board) {
   return LEGACY_BOARD_MAP[board] || board || '應援物討論';
@@ -187,7 +186,7 @@ function renderForumFeed() {
       const cCount = getPostCommentCount(p);
 
       return `
-        <article onclick="openPostModal('${safeId}')" class="p-4 sm:p-5 bg-white hover:bg-[#FAF3FB]/80 transition cursor-pointer">
+        <article data-post-id="${safeId}" onclick="openPostModal('${safeId}')" class="p-4 sm:p-5 bg-white hover:bg-[#FAF3FB]/80 transition cursor-pointer">
           <div class="flex items-center justify-between gap-2 mb-2">
             <div class="flex items-center gap-2 min-w-0 text-xs">
               <div class="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold text-white shrink-0" style="background-color: ${avatarBg};">${escapeHtml(avatarTxt)}</div>
@@ -206,20 +205,20 @@ function renderForumFeed() {
               </h3>
               <p class="text-xs sm:text-sm line-clamp-2 leading-relaxed" style="color: var(--text-muted);">${escapeHtml(String(p.content || '').replace(/\n+/g, ' '))}</p>
             </div>
-            ${thumb ? `<img src="${thumb}" alt="附圖縮圖" class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl object-cover shrink-0 border" style="border-color: var(--border-subtle);" loading="lazy" />` : ''}
+            ${thumb ? `<img src="${thumb}" alt="附圖縮圖" class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl object-cover shrink-0 border" style="border-color: var(--border-subtle);" loading="lazy" decoding="async" />` : ''}
           </div>
 
           <div class="mt-3 flex items-center justify-between gap-2 text-xs">
             <div class="flex items-center gap-3.5">
-              <button type="button" onclick="event.stopPropagation(); toggleForumPostLike('${safeId}')" class="inline-flex items-center gap-1 font-semibold transition ${liked ? 'text-rose-500' : ''}" style="${liked ? '' : 'color: var(--text-muted);'}">
+              <button type="button" data-role="post-like-btn" onclick="event.stopPropagation(); toggleForumPostLike('${safeId}')" class="inline-flex items-center gap-1 font-semibold transition ${liked ? 'text-rose-500' : ''}" style="${liked ? '' : 'color: var(--text-muted);'}">
                 <i data-lucide="heart" class="w-4 h-4 ${liked ? 'fill-rose-500' : ''}"></i>
-                <span>${p.likes || 0}</span>
+                <span data-role="post-like-count">${p.likes || 0}</span>
               </button>
               <span class="inline-flex items-center gap-1" style="color: var(--text-muted);">
                 <i data-lucide="message-circle" class="w-4 h-4"></i>
-                <span>${cCount}</span>
+                <span data-role="post-comment-count">${cCount}</span>
               </span>
-              <button type="button" onclick="event.stopPropagation(); toggleForumPostSave('${safeId}')" class="inline-flex items-center gap-1 transition" style="${saved ? 'color: var(--primary);' : 'color: var(--text-muted);'}" title="收藏文章">
+              <button type="button" data-role="post-save-btn" onclick="event.stopPropagation(); toggleForumPostSave('${safeId}')" class="inline-flex items-center gap-1 transition" style="${saved ? 'color: var(--primary);' : 'color: var(--text-muted);'}" title="收藏文章">
                 <i data-lucide="bookmark" class="w-4 h-4 ${saved ? 'fill-current' : ''}"></i>
               </button>
             </div>
@@ -230,6 +229,38 @@ function renderForumFeed() {
     }).join('');
   }
   refreshIcons();
+}
+
+// 局部更新單篇討論文章卡片的讚數、留言數與收藏狀態（避免整串討論區重繪）
+function updatePostCardUI(postId) {
+  const p = state.forumAllPosts.find((x) => x.id === postId);
+  const container = document.getElementById('forum-feed-list');
+  if (!p || !container) return;
+  const card = [...container.querySelectorAll('article[data-post-id]')].find((el) => el.dataset.postId === postId);
+  if (!card) return;
+
+  const liked = state.forumLikedPosts.has(postId);
+  const saved = state.forumSavedPosts.has(postId);
+
+  const likeBtn = card.querySelector('[data-role="post-like-btn"]');
+  if (likeBtn) {
+    likeBtn.classList.toggle('text-rose-500', liked);
+    likeBtn.style.color = liked ? '' : 'var(--text-muted)';
+    const icon = likeBtn.querySelector('svg, i');
+    if (icon) icon.classList.toggle('fill-rose-500', liked);
+  }
+  const likeCnt = card.querySelector('[data-role="post-like-count"]');
+  if (likeCnt) likeCnt.textContent = String(p.likes || 0);
+
+  const cmtCnt = card.querySelector('[data-role="post-comment-count"]');
+  if (cmtCnt) cmtCnt.textContent = String(getPostCommentCount(p));
+
+  const saveBtn = card.querySelector('[data-role="post-save-btn"]');
+  if (saveBtn) {
+    saveBtn.style.color = saved ? 'var(--primary)' : 'var(--text-muted)';
+    const icon = saveBtn.querySelector('svg, i');
+    if (icon) icon.classList.toggle('fill-current', saved);
+  }
 }
 
 async function toggleForumPostLike(postId) {
@@ -245,7 +276,7 @@ async function toggleForumPostLike(postId) {
     p.likes = (p.likes || 0) + 1;
   }
   setLS(LS_KEYS.forumLikedPosts, [...state.forumLikedPosts]);
-  renderForumFeed();
+  updatePostCardUI(postId);
   if (state.currentPostId === postId) renderPostModalContent(p);
 
   if (state.firebaseReady && !p.isSeed && !String(postId).startsWith('fp-local-')) {
@@ -276,7 +307,8 @@ function toggleForumPostSave(postId) {
   }
   setLS(LS_KEYS.forumSavedPosts, [...state.forumSavedPosts]);
   renderForumBoards();
-  renderForumFeed();
+  if (state.forumBoard === 'saved') renderForumFeed();
+  else updatePostCardUI(postId);
   if (state.currentPostId === postId) {
     const p = state.forumAllPosts.find((x) => x.id === postId);
     if (p) renderPostModalContent(p);
@@ -300,11 +332,6 @@ function openPostModal(postId) {
   renderPostModalContent(p);
   loadForumComments(postId);
 
-  // 雲端文章每次瀏覽計數 +1（單次工作階段不重複灌水）
-  if (state.firebaseReady && !p.isSeed && !String(postId).startsWith('fp-local-') && !viewedPostIds.has(postId)) {
-    viewedPostIds.add(postId);
-    adjustDocCounter('posts', postId, 'views', 1).catch(() => {});
-  }
   return true;
 }
 
@@ -393,7 +420,7 @@ function renderPostModalContent(p) {
 
       ${imgSrc ? `
         <div class="rounded-2xl overflow-hidden border bg-gray-50" style="border-color: var(--border-subtle);">
-          <img src="${imgSrc}" alt="文章附圖" onclick="openForumImgLightbox('${escapeAttrJs(imgSrc)}')" class="w-full max-h-[420px] object-contain mx-auto cursor-zoom-in" />
+          <img src="${imgSrc}" alt="文章附圖" onclick="openForumImgLightbox('${escapeAttrJs(imgSrc)}')" class="w-full max-h-[420px] object-contain mx-auto cursor-zoom-in" decoding="async" />
         </div>` : ''}
 
 
@@ -446,7 +473,7 @@ function loadForumComments(postId) {
     unsubPostComments = listenPostComments(postId, (items) => {
       state.currentPostComments = items;
       state.postCommentCounts[postId] = items.length;
-      renderForumFeed();
+      updatePostCardUI(postId);
       renderForumComments();
     });
   } else {
@@ -454,7 +481,7 @@ function loadForumComments(postId) {
     const arr = [...(allLocal[postId] || [])];
     state.currentPostComments = arr;
     state.postCommentCounts[postId] = arr.length;
-    renderForumFeed();
+    updatePostCardUI(postId);
     renderForumComments();
   }
 }
@@ -725,7 +752,7 @@ function confirmDeleteForumComment(commentId) {
         if (editingCommentId === commentId) editingCommentId = '';
 
         renderForumComments();
-        renderForumFeed();
+        updatePostCardUI(postId);
         showToast('已刪除留言');
       } catch (err) {
         console.error('Delete forum comment failed:', err);
@@ -856,7 +883,7 @@ async function submitForumComment(e) {
       post.commentCount = post.commentsCount;
     }
     recordCooldown('post_comment');
-    renderForumFeed();
+    updatePostCardUI(state.currentPostId);
     showToast(`已留言至 B${nextFloor}！`, 'success');
     setTimeout(() => {
       document.getElementById(`comment-floor-${nextFloor}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1144,7 +1171,9 @@ window.setForumBoard = setForumBoard;
 window.setForumTag = setForumTag;
 window.setForumSort = setForumSort;
 window.resetForumFilters = resetForumFilters;
+const debouncedRenderForumFeed = debounce(renderForumFeed, 180);
 window.renderForumFeed = renderForumFeed;
+window.debouncedRenderForumFeed = debouncedRenderForumFeed;
 window.toggleForumPostLike = toggleForumPostLike;
 window.toggleForumPostSave = toggleForumPostSave;
 window.openPostModal = openPostModal;
@@ -1168,5 +1197,5 @@ window.clearForumImage = clearForumImage;
 window.submitNewPost = submitNewPost;
 window.openConfirmDelete = openConfirmDelete;
 
-  _mods.forum = { refreshForumAll, renderForumBoards, setForumBoard, setForumTag, setForumSort, resetForumFilters, renderForumFeed, toggleForumPostLike, toggleForumPostSave, openPostModal, closePostModal, shareCurrentPost, setForumCommentSort, replyToFloor, toggleCommentLike, submitForumComment, startEditForumComment, cancelEditForumComment, saveEditForumComment, handleEditCommentKeydown, confirmDeleteForumComment, openForumImgLightbox, openComposeModal, openEditOwnPost, closeComposeModal, handleForumImageUpload, clearForumImage, submitNewPost, openConfirmDelete, renderCurrentPostModal };
+  _mods.forum = { refreshForumAll, renderForumBoards, setForumBoard, setForumTag, setForumSort, resetForumFilters, renderForumFeed, debouncedRenderForumFeed, toggleForumPostLike, toggleForumPostSave, openPostModal, closePostModal, shareCurrentPost, setForumCommentSort, replyToFloor, toggleCommentLike, submitForumComment, startEditForumComment, cancelEditForumComment, saveEditForumComment, handleEditCommentKeydown, confirmDeleteForumComment, openForumImgLightbox, openComposeModal, openEditOwnPost, closeComposeModal, handleForumImageUpload, clearForumImage, submitNewPost, openConfirmDelete, renderCurrentPostModal };
 })();

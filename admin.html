@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" sizes="512x512" href="./favicon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600;700;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <link rel="stylesheet" href="./css/styles.css" />
@@ -229,7 +229,7 @@
             <div class="flex flex-1 flex-wrap sm:flex-nowrap items-center gap-2">
               <div class="relative flex-1 min-w-[180px]">
                 <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
-                <input id="works-search" type="text" placeholder="搜尋作品名稱、作者、ibon 編號..." oninput="renderWorksPanel()" class="w-full pl-9 pr-3 py-2 rounded-xl text-xs border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+                <input id="works-search" type="text" placeholder="搜尋作品名稱、作者、ibon 編號..." oninput="debouncedRenderWorksPanel()" class="w-full pl-9 pr-3 py-2 rounded-xl text-xs border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
               </div>
               <select id="works-filter" onchange="renderWorksPanel()" class="px-3 py-2 rounded-xl text-xs border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
                 <option value="all">全部狀態</option>
@@ -252,7 +252,7 @@
             <div class="flex flex-1 flex-wrap sm:flex-nowrap items-center gap-2">
               <div class="relative flex-1 min-w-[180px]">
                 <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
-                <input id="posts-search" type="text" placeholder="搜尋文章標題、內文、作者..." oninput="renderPostsPanel()" class="w-full pl-9 pr-3 py-2 rounded-xl text-xs border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+                <input id="posts-search" type="text" placeholder="搜尋文章標題、內文、作者..." oninput="debouncedRenderPostsPanel()" class="w-full pl-9 pr-3 py-2 rounded-xl text-xs border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
               </div>
               <select id="posts-board-filter" onchange="renderPostsPanel()" class="px-3 py-2 rounded-xl text-xs border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
                 <option value="all">全部看板</option>
@@ -281,7 +281,7 @@
             </div>
             <div class="relative flex-1 sm:max-w-xs">
               <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
-              <input id="comments-search" type="text" placeholder="搜尋留言內容、暱稱或所屬標題..." oninput="renderCommentsPanel()" class="w-full pl-9 pr-3 py-2 rounded-xl text-xs border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+              <input id="comments-search" type="text" placeholder="搜尋留言內容、暱稱或所屬標題..." oninput="debouncedRenderCommentsPanel()" class="w-full pl-9 pr-3 py-2 rounded-xl text-xs border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
             </div>
           </div>
           <div id="comments-list-wrap" class="space-y-2.5"></div>
@@ -299,7 +299,7 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div class="relative flex-1">
               <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
-              <input id="members-search" type="text" placeholder="搜尋會員名稱、會員 ID 或 authUid..." oninput="renderMembersPanel()" class="w-full pl-9 pr-3 py-2 rounded-xl text-xs border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+              <input id="members-search" type="text" placeholder="搜尋會員名稱、會員 ID 或 authUid..." oninput="debouncedRenderMembersPanel()" class="w-full pl-9 pr-3 py-2 rounded-xl text-xs border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
             </div>
             <select id="members-sort" onchange="renderMembersPanel()" class="px-3 py-2 rounded-xl text-xs border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
               <option value="newest">排序：最新註冊</option>
@@ -681,10 +681,10 @@
   <div id="toast-container" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[80] pointer-events-none flex flex-col gap-2 items-center"></div>
 
   <!-- 改用傳統 <script> 依序載入（直接雙擊 file:// 開啟即可測試，免啟動本地伺服器） -->
-  <script src="./config.js"></script>
-  <script src="./js/seed-data.js"></script>
-  <script src="./js/state.js"></script>
-  <script src="./js/firebase.js"></script>
-  <script src="./js/admin-page.js"></script>
+  <script defer src="./config.js"></script>
+  <script defer src="./js/seed-data.js"></script>
+  <script defer src="./js/state.js"></script>
+  <script defer src="./js/firebase.js"></script>
+  <script defer src="./js/admin-page.js"></script>
 </body>
 </html>

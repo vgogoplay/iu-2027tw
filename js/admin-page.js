@@ -7,8 +7,8 @@
   'use strict';
   const _mods = (window.IU_MODULES = window.IU_MODULES || {});
   const { DEFAULT_SITE_CONFIG, EMPTY_IMAGE_PLACEHOLDER } = _mods.seedData;
-  const { state, LS_KEYS, SITE_OPTIONS, IS_LOCAL_MODE, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, safeHttpUrl, copyText, refreshIcons, formatDateTime, isExpiredItem, getPostCommentCount, validateNickname, checkNicknameInput, showToast, openConfirmModal, closeConfirmModal, runConfirmAction, clearAllLocalTestData, removeLocalWorkComments, removeLocalPostComments } = _mods.state;
-  const { initFirebase, isValidFirebaseConfig, checkSiteConfigExists, listenWorks, listenPosts, listenSiteConfig, listenAllWorkComments, listenAllPostComments, listenMembers, listenReports, adminResetMemberCodeCloud, adminDeleteMember, adminLoginWithEmail, adminLogoutToAnon, adminUpdateDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, adminDeleteDoc, adminSaveSiteConfig, fetchAllForBackup } = _mods.firebase;
+  const { state, LS_KEYS, SITE_OPTIONS, IS_LOCAL_MODE, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, safeHttpUrl, copyText, refreshIcons, debounce, hashBackupCode, generateBackupCode, formatDateTime, isExpiredItem, getPostCommentCount, validateNickname, checkNicknameInput, showToast, openConfirmModal, closeConfirmModal, runConfirmAction, clearAllLocalTestData, removeLocalWorkComments, removeLocalPostComments } = _mods.state;
+  const { initFirebase, isValidFirebaseConfig, checkSiteConfigExists, listenWorks, listenPosts, listenSiteConfig, fetchAllWorkCommentsOnce, fetchAllPostCommentsOnce, fetchAllMembersOnce, listenReports, adminResetMemberCodeCloud, adminDeleteMember, adminLoginWithEmail, adminLogoutToAnon, adminUpdateDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, adminDeleteDoc, adminSaveSiteConfig, fetchAllForBackup } = _mods.firebase;
 
 const PANEL_META = {
   overview: { title: '總覽與系統診斷', subtitle: '掌握全站數據、檢查 Firebase 權限與初始化公告' },
@@ -38,103 +38,43 @@ let lastResetName = '';
 let lastWrongUid = '';
 let unsubs = [];
 
-// 純 JS SHA-256（供站長協助會員重設固定備用碼使用，相容 file://）
-const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-const HASH_PREFIX = 'iu2027:';
-const SHA_K = [
-  0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
-  0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
-  0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
-  0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
-  0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
-  0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
-  0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
-  0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
-];
-const SHA_H0 = [
-  0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19
-];
-
-function rotr(x, n) {
-  return (x >>> n) | (x << (32 - n));
-}
-
-function utf8Bytes(str) {
-  const out = [];
-  for (let i = 0; i < str.length; i += 1) {
-    let c = str.charCodeAt(i);
-    if (c >= 0xd800 && c <= 0xdbff && i + 1 < str.length) {
-      const next = str.charCodeAt(i + 1);
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        c = 0x10000 + ((c - 0xd800) << 10) + (next - 0xdc00);
-        i += 1;
-      }
-    }
-    if (c < 0x80) out.push(c);
-    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));
-    else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
-    else out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 0x3f), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
-  }
-  return out;
-}
-
-function sha256Hex(str) {
-  const bytes = utf8Bytes(str);
-  const bitLen = bytes.length * 8;
-  bytes.push(0x80);
-  while (bytes.length % 64 !== 56) bytes.push(0);
-  const hi = Math.floor(bitLen / 0x100000000);
-  const lo = bitLen >>> 0;
-  bytes.push((hi >>> 24) & 0xff, (hi >>> 16) & 0xff, (hi >>> 8) & 0xff, hi & 0xff);
-  bytes.push((lo >>> 24) & 0xff, (lo >>> 16) & 0xff, (lo >>> 8) & 0xff, lo & 0xff);
-  const h = SHA_H0.slice();
-  const w = new Array(64);
-  for (let off = 0; off < bytes.length; off += 64) {
-    for (let i = 0; i < 16; i += 1) {
-      const j = off + i * 4;
-      w[i] = ((bytes[j] << 24) | (bytes[j + 1] << 16) | (bytes[j + 2] << 8) | bytes[j + 3]) >>> 0;
-    }
-    for (let i = 16; i < 64; i += 1) {
-      const s0 = (rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3)) >>> 0;
-      const s1 = (rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10)) >>> 0;
-      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
-    }
-    let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
-    for (let i = 0; i < 64; i += 1) {
-      const S1 = (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) >>> 0;
-      const ch = ((e & f) ^ ((~e) & g)) >>> 0;
-      const temp1 = (hh + S1 + ch + SHA_K[i] + w[i]) >>> 0;
-      const S0 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) >>> 0;
-      const maj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
-      const temp2 = (S0 + maj) >>> 0;
-      hh = g; g = f; f = e; e = (d + temp1) >>> 0;
-      d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
-    }
-    h[0] = (h[0] + a) >>> 0; h[1] = (h[1] + b) >>> 0; h[2] = (h[2] + c) >>> 0; h[3] = (h[3] + d) >>> 0;
-    h[4] = (h[4] + e) >>> 0; h[5] = (h[5] + f) >>> 0; h[6] = (h[6] + g) >>> 0; h[7] = (h[7] + hh) >>> 0;
-  }
-  return h.map((v) => v.toString(16).padStart(8, '0')).join('');
-}
-
 const LEGACY_BOARD_MAP = { '世運交通住宿': '高雄交通住宿' };
 function normalizeBoardName(board) {
   return LEGACY_BOARD_MAP[board] || board || '應援物討論';
 }
+const generateOneCode = () => generateBackupCode(5);
 
-function generateOneCode() {
-  const arr = new Uint8Array(5);
-  if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
-    window.crypto.getRandomValues(arr);
-  } else {
-    for (let i = 0; i < 5; i += 1) arr[i] = Math.floor(Math.random() * 256);
-  }
-  let s = '';
-  for (let i = 0; i < 5; i += 1) s += CODE_ALPHABET[arr[i] % CODE_ALPHABET.length];
-  return s;
+let adminRenderRaf = null;
+function scheduleAdminRender() {
+  if (adminRenderRaf !== null) return;
+  const schedule = typeof requestAnimationFrame === 'function'
+    ? requestAnimationFrame
+    : (cb) => setTimeout(cb, 16);
+  adminRenderRaf = schedule(() => {
+    adminRenderRaf = null;
+    renderAll();
+  });
 }
 
-function hashBackupCode(raw) {
-  return sha256Hex(HASH_PREFIX + String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
+async function loadAdminSecondaryOnce() {
+  const [wcRes, pcRes, memRes] = await Promise.allSettled([
+    fetchAllWorkCommentsOnce(),
+    fetchAllPostCommentsOnce(),
+    fetchAllMembersOnce()
+  ]);
+  if (wcRes.status === 'fulfilled') allWorkComments = wcRes.value;
+  if (pcRes.status === 'fulfilled') allPostComments = pcRes.value;
+  if (memRes.status === 'fulfilled') {
+    allMembers = memRes.value;
+    state.membersList = memRes.value;
+    membersLoadError = '';
+  } else {
+    const err = memRes.reason;
+    membersLoadError = err?.code === 'permission-denied'
+      ? '讀取 members 集合被拒絕，請確認已在 Firebase Console 發布最新版 firestore.rules。'
+      : (err?.message || '會員資料讀取失敗');
+  }
+  scheduleAdminRender();
 }
 
 function bindFrontendLinks() {
@@ -374,42 +314,26 @@ async function attachCloudListeners() {
   clearListeners();
   await checkSiteConfigExists();
 
+  // 核心即時監聽保留 4 個（site_config / works / posts / reports）
+  // 次要集合（work_comments / post_comments / members）改為單次讀取 + 手動重新整理，降低掛機連線負擔
   unsubs.push(listenSiteConfig((cfg) => {
     state.siteConfig = { ...DEFAULT_SITE_CONFIG, ...cfg };
     fillSettingsForm();
-    renderAll();
+    scheduleAdminRender();
   }));
   unsubs.push(listenWorks((items) => {
     state.remoteItems = items;
-    renderAll();
+    scheduleAdminRender();
   }));
   unsubs.push(listenPosts((items) => {
     state.forumRemotePosts = items;
-    renderAll();
-  }));
-  unsubs.push(listenAllWorkComments((items) => {
-    allWorkComments = items;
-    renderAll();
-  }));
-  unsubs.push(listenAllPostComments((items) => {
-    allPostComments = items;
-    renderAll();
-  }));
-  unsubs.push(listenMembers((items) => {
-    allMembers = items;
-    state.membersList = items;
-    membersLoadError = '';
-    renderAll();
-  }, (err) => {
-    membersLoadError = err?.code === 'permission-denied'
-      ? '讀取 members 集合被拒絕，請確認已在 Firebase Console 發布最新版 firestore.rules。'
-      : (err?.message || '會員資料讀取失敗');
-    renderAll();
+    scheduleAdminRender();
   }));
   unsubs.push(listenReports((items) => {
     state.reportsList = items;
-    renderAll();
+    scheduleAdminRender();
   }));
+  await loadAdminSecondaryOnce();
 }
 
 async function signOutOrExitPreview() {
@@ -703,7 +627,7 @@ function renderWorksPanel() {
     return `
       <div class="p-3.5 rounded-2xl border bg-white flex flex-col md:flex-row md:items-center justify-between gap-3" style="border-color: var(--border-subtle);">
         <div class="flex items-start gap-3 min-w-0">
-          <img src="${thumb}" alt="" class="w-16 h-12 rounded-xl object-cover shrink-0 bg-gray-100 border" style="border-color: var(--border-subtle);" loading="lazy" />
+          <img src="${thumb}" alt="" class="w-16 h-12 rounded-xl object-cover shrink-0 bg-gray-100 border" style="border-color: var(--border-subtle);" loading="lazy" decoding="async" />
           <div class="min-w-0 space-y-1">
             <div class="flex flex-wrap items-center gap-1.5">
               ${w.pinned ? `<span class="pin-badge px-2 py-0.5 rounded-full text-[10px] font-bold">置頂</span>` : ''}
@@ -908,6 +832,8 @@ function confirmDeleteWorkAdmin(id, title) {
           renderAll();
         } else {
           await adminDeleteWorkCascade(id);
+          allWorkComments = allWorkComments.filter((c) => c.workId !== id);
+          scheduleAdminRender();
         }
         showToast('已刪除作品與相關留言');
       } catch (err) {
@@ -1075,6 +1001,8 @@ function confirmDeletePostAdmin(id, title) {
           renderAll();
         } else {
           await adminDeletePostCascade(id);
+          allPostComments = allPostComments.filter((c) => c.postId !== id);
+          scheduleAdminRender();
         }
         showToast('已刪除文章與相關留言');
       } catch (err) {
@@ -1210,8 +1138,14 @@ function confirmDeleteComment(type, commentId, parentId) {
           }
           renderAll();
         } else {
-          if (type === 'work') await adminDeleteSingleWorkComment(commentId, parentId);
-          else await adminDeleteSinglePostComment(commentId, parentId);
+          if (type === 'work') {
+            await adminDeleteSingleWorkComment(commentId, parentId);
+            allWorkComments = allWorkComments.filter((c) => c.id !== commentId);
+          } else {
+            await adminDeleteSinglePostComment(commentId, parentId);
+            allPostComments = allPostComments.filter((c) => c.id !== commentId);
+          }
+          scheduleAdminRender();
         }
         showToast('已刪除該則留言');
       } catch (err) {
@@ -1447,6 +1381,10 @@ async function submitEditMemberName(e) {
       renderAll();
     } else {
       await adminUpdateDoc('members', id, { name: newName });
+      const tm = allMembers.find((x) => x.id === id);
+      if (tm) { tm.name = newName; tm.updatedAtMs = Date.now(); }
+      state.membersList = allMembers;
+      scheduleAdminRender();
     }
     closeEditMemberModal();
     showToast('已更新會員顯示名稱！', 'success');
@@ -1493,6 +1431,16 @@ function confirmResetMemberCode(id, name) {
             backupCode: newCode,
             newCodeHash: newHash
           });
+          const tm = allMembers.find((x) => x.id === id);
+          if (tm) {
+            tm.backupCode = newCode;
+            tm.codeHash = newHash;
+            tm.totalCodes = 1;
+            tm.codeGen = nextGen;
+            tm.updatedAtMs = Date.now();
+          }
+          state.membersList = allMembers;
+          scheduleAdminRender();
         }
         lastResetCode = newCode;
         lastResetName = m.name || name;
@@ -1560,6 +1508,9 @@ function confirmDeleteMember(id, name) {
           renderAll();
         } else {
           await adminDeleteMember(id, m?.codeHash || '');
+          allMembers = allMembers.filter((x) => x.id !== id);
+          state.membersList = allMembers;
+          scheduleAdminRender();
         }
         showToast('已刪除該會員帳號與備用碼');
       } catch (err) {
@@ -1694,9 +1645,15 @@ function deleteTargetAndResolve(reportId, targetType, targetId, targetTitle) {
           setLS(LS_KEYS.reportsLocal, state.reportsList);
           renderAll();
         } else {
-          if (targetType === 'work') await adminDeleteWorkCascade(targetId);
-          else await adminDeletePostCascade(targetId);
+          if (targetType === 'work') {
+            await adminDeleteWorkCascade(targetId);
+            allWorkComments = allWorkComments.filter((c) => c.workId !== targetId);
+          } else {
+            await adminDeletePostCascade(targetId);
+            allPostComments = allPostComments.filter((c) => c.postId !== targetId);
+          }
           await adminUpdateDoc('reports', reportId, { status: 'resolved' });
+          scheduleAdminRender();
         }
         showToast('已刪除內容並完成結案！', 'success');
       } catch (err) {
@@ -1799,7 +1756,7 @@ function previewWork(id) {
   const img = safeUrl(w.imageUrl, EMPTY_IMAGE_PLACEHOLDER);
   const qr = safeUrl(w.qrUrl, '');
   document.getElementById('preview-modal-body').innerHTML = `
-    <img src="${img}" alt="" class="w-full max-h-72 object-contain rounded-2xl bg-gray-100 border" style="border-color: var(--border-subtle);" />
+    <img src="${img}" alt="" class="w-full max-h-72 object-contain rounded-2xl bg-gray-100 border" style="border-color: var(--border-subtle);" loading="lazy" decoding="async" />
     <div class="space-y-2">
       <div class="flex flex-wrap gap-1.5 text-xs">
         <span class="px-2 py-0.5 rounded-full theme-soft font-semibold">${escapeHtml(w.category || '應援')}</span>
@@ -1811,7 +1768,7 @@ function previewWork(id) {
       <div class="flex flex-wrap gap-1">${(w.settings || []).map((s) => `<span class="text-[11px] px-2 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200">${escapeHtml(s)}</span>`).join('')}</div>
       ${safeHttpUrl(w.promoUrl || '') ? `<a href="${escapeHtml(safeHttpUrl(w.promoUrl))}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-bold underline" style="color: var(--primary);">宣傳文章連結：${escapeHtml(safeHttpUrl(w.promoUrl))}</a>` : ''}
       <p class="text-xs leading-relaxed whitespace-pre-line">${escapeHtml(w.notes || '')}</p>
-      ${qr ? `<div class="pt-2"><div class="text-xs font-bold mb-1">QR Code 截圖：</div><img src="${qr}" class="max-h-48 border rounded-xl p-1" /></div>` : ''}
+      ${qr ? `<div class="pt-2"><div class="text-xs font-bold mb-1">QR Code 截圖：</div><img src="${qr}" class="max-h-48 border rounded-xl p-1" loading="lazy" decoding="async" /></div>` : ''}
     </div>
   `;
   document.getElementById('admin-preview-modal')?.classList.remove('hidden');
@@ -1831,7 +1788,7 @@ function previewPost(id) {
       </div>
       <h4 class="font-serif-tc text-xl font-bold" style="color: var(--secondary);">${escapeHtml(p.title)}</h4>
       <p class="text-sm leading-relaxed whitespace-pre-line">${escapeHtml(p.content)}</p>
-      ${img ? `<img src="${img}" class="w-full max-h-72 object-contain rounded-2xl border bg-gray-50" style="border-color: var(--border-subtle);" />` : ''}
+      ${img ? `<img src="${img}" class="w-full max-h-72 object-contain rounded-2xl border bg-gray-50" style="border-color: var(--border-subtle);" loading="lazy" decoding="async" />` : ''}
       ${(p.tags || []).length ? `<div class="flex flex-wrap gap-1.5">${p.tags.map((t) => `<span class="px-2 py-0.5 rounded-full text-xs font-semibold" style="background-color: var(--primary-soft); color: var(--primary);">#${escapeHtml(t)}</span>`).join('')}</div>` : ''}
     </div>
   `;
@@ -1895,6 +1852,7 @@ window.refreshAllData = refreshAllData;
 window.switchAdminPanel = switchAdminPanel;
 window.initDefaultSiteConfig = initDefaultSiteConfig;
 window.renderWorksPanel = renderWorksPanel;
+window.debouncedRenderWorksPanel = debounce(renderWorksPanel, 180);
 window.openEditWorkModal = openEditWorkModal;
 window.closeEditWorkModal = closeEditWorkModal;
 window.toggleAdminEditCategoryFields = toggleAdminEditCategoryFields;
@@ -1904,6 +1862,7 @@ window.toggleWorkPin = toggleWorkPin;
 window.toggleWorkExpired = toggleWorkExpired;
 window.confirmDeleteWorkAdmin = confirmDeleteWorkAdmin;
 window.renderPostsPanel = renderPostsPanel;
+window.debouncedRenderPostsPanel = debounce(renderPostsPanel, 180);
 window.openEditPostModal = openEditPostModal;
 window.closeEditPostModal = closeEditPostModal;
 window.submitEditPost = submitEditPost;
@@ -1911,8 +1870,10 @@ window.togglePostPin = togglePostPin;
 window.confirmDeletePostAdmin = confirmDeletePostAdmin;
 window.setCommentsSource = setCommentsSource;
 window.renderCommentsPanel = renderCommentsPanel;
+window.debouncedRenderCommentsPanel = debounce(renderCommentsPanel, 180);
 window.confirmDeleteComment = confirmDeleteComment;
 window.renderMembersPanel = renderMembersPanel;
+window.debouncedRenderMembersPanel = debounce(renderMembersPanel, 180);
 window.copyMemberId = copyMemberId;
 window.copyMemberBackupCode = copyMemberBackupCode;
 window.previewMemberActivity = previewMemberActivity;
