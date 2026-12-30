@@ -33,10 +33,21 @@ let galleryCurrentPage = 1;
 // =========================================================================
 // 第 8 節（補回缺失）：分類膠囊、篩選排序、重設篩選、捲動至應援牆
 // =========================================================================
+const MINE_CATEGORY = '我的';
+
+function getGalleryPillCategories() {
+  const base = Array.isArray(CATEGORIES) ? CATEGORIES : ['全部'];
+  const allIdx = base.indexOf('全部');
+  if (allIdx >= 0) {
+    return [...base.slice(0, allIdx + 1), MINE_CATEGORY, ...base.slice(allIdx + 1)];
+  }
+  return ['全部', MINE_CATEGORY, ...base];
+}
+
 function renderCategoryPills() {
   const wrap = document.getElementById('category-pills');
   if (!wrap) return;
-  wrap.innerHTML = CATEGORIES.map((cat) => {
+  wrap.innerHTML = getGalleryPillCategories().map((cat) => {
     const active = state.activeCategory === cat;
     const cls = active
       ? 'pill-active font-bold shadow-sm'
@@ -49,6 +60,11 @@ function renderCategoryPills() {
 }
 
 window.setCategory = (cat) => {
+  if (cat === MINE_CATEGORY && !state.memberProfile?.id) {
+    if (!requireMemberLogin('查看我的應援作品', 'login')) return;
+    showToast('請先登入會員帳號以查看自己上傳的作品');
+    return;
+  }
   state.activeCategory = cat;
   renderCategoryPills();
   applyFilters(true);
@@ -56,12 +72,21 @@ window.setCategory = (cat) => {
 
 function applyFilters(resetPage = false) {
   if (resetPage === true) galleryCurrentPage = 1;
+  // 若於「我的」篩選狀態下登出會員，自動切回「全部」
+  if (state.activeCategory === MINE_CATEGORY && !state.memberProfile?.id) {
+    state.activeCategory = '全部';
+    renderCategoryPills();
+  }
   const q = (document.getElementById('search-input')?.value || '').trim().toLowerCase();
   const sessionFilter = document.getElementById('session-filter')?.value || '全部';
   const sortMode = document.getElementById('sort-select')?.value || 'newest';
 
   let list = state.allItems.filter((item) => {
-    if (state.activeCategory !== '全部' && item.category !== state.activeCategory) return false;
+    if (state.activeCategory === MINE_CATEGORY) {
+      if (!isMyOwnWork(item)) return false;
+    } else if (state.activeCategory !== '全部' && item.category !== state.activeCategory) {
+      return false;
+    }
 
     if (sessionFilter === 'ibon 無期限') {
       if (!(item.shareMode === 'ibon' && item.expiryMode === 'unlimited')) return false;
@@ -129,6 +154,15 @@ function applyFilters(resetPage = false) {
     galleryCurrentPage = 1;
     grid.innerHTML = '';
     grid.classList.add('hidden');
+    const emptyTitle = empty.querySelector('h3');
+    const emptyDesc = empty.querySelector('p');
+    if (state.activeCategory === MINE_CATEGORY && !q && sessionFilter === '全部') {
+      if (emptyTitle) emptyTitle.textContent = '你還沒有上傳過應援作品';
+      if (emptyDesc) emptyDesc.textContent = '切換至「+ 上傳作品」分享你的第一件應援吧！';
+    } else {
+      if (emptyTitle) emptyTitle.textContent = '找不到符合條件的應援作品';
+      if (emptyDesc) emptyDesc.textContent = '試著清除關鍵字或切換其他分類看看吧！';
+    }
     empty.classList.remove('hidden');
     renderGalleryPagination(0, 1, 0, 0);
   } else {
