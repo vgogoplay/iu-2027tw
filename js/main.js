@@ -77,7 +77,7 @@ async function ensureForumPostsLoaded(force = false) {
   if (forumPostsLoaded && !force) return state.forumRemotePosts;
   if (forumPostsLoadingPromise && !force) return forumPostsLoadingPromise;
 
-  const loader = fetchPostsOnce()
+  const loader = fetchPostsOnce(force)
     .then((items) => {
       state.forumRemotePosts = items;
       forumPostsLoaded = true;
@@ -113,7 +113,7 @@ async function refreshGalleryWall() {
   if (btn) btn.disabled = true;
   try {
     const [worksRes, cfgRes] = await Promise.allSettled([
-      fetchWorksOnce(),
+      fetchWorksOnce(true),
       fetchSiteConfigOnce(true)
     ]);
     if (worksRes.status === 'fulfilled') {
@@ -227,15 +227,6 @@ function confirmResetLocalData() {
       showToast('已清空所有本地測試資料與會員帳號', 'success');
     }
   });
-}
-
-function rebuildCommentCountMap(items, idKey) {
-  const map = {};
-  (items || []).forEach((c) => {
-    const k = c?.[idKey];
-    if (k) map[k] = (map[k] || 0) + 1;
-  });
-  return map;
 }
 
 function hydrateLocalData() {

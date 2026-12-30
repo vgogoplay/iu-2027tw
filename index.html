@@ -34,7 +34,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
-  <script defer src="https://unpkg.com/lucide@latest"></script>
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
 <body class="min-h-screen flex flex-col pb-20 md:pb-0">
@@ -152,11 +151,17 @@
       <div class="relative z-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-12 sm:-mt-16 lg:-mt-20 pb-9 sm:pb-12 lg:pb-14">
         <div class="max-w-lg sm:max-w-xl mx-auto space-y-5">
           <div class="hero-glass-card w-full rounded-[22px] divide-y overflow-hidden text-sm sm:text-base">
-            <button type="button" onclick="jumpToSession('高雄場')" class="hero-schedule-row w-full px-4 sm:px-6 py-3.5 sm:py-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4 transition cursor-pointer" title="點擊篩選高雄場應援作品">
-              <span class="inline-flex items-center justify-center min-w-[64px] sm:min-w-[74px] px-3 py-1 rounded-full text-xs sm:text-sm font-bold text-white shrink-0 shadow-sm" style="background-color: var(--primary);">高雄場</span>
-              <span class="inline-flex items-center gap-1.5 sm:gap-2 font-bold text-[13px] sm:text-base tracking-tight whitespace-nowrap" style="color: var(--text-main);">
-                <i data-lucide="calendar-heart" class="w-4 h-4 sm:w-5 sm:h-5 shrink-0" style="color: var(--primary);"></i>
-                <span>2027.02.13 (六) – 02.14 (日)</span>
+            <button type="button" onclick="jumpToSession('高雄場')" class="hero-schedule-row w-full px-4 sm:px-6 py-3.5 sm:py-4 flex flex-col gap-1.5 transition cursor-pointer text-left" title="點擊篩選高雄場應援作品">
+              <span class="w-full flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4">
+                <span class="inline-flex items-center justify-center min-w-[64px] sm:min-w-[74px] px-3 py-1 rounded-full text-xs sm:text-sm font-bold text-white shrink-0 shadow-sm" style="background-color: var(--primary);">高雄場</span>
+                <span class="inline-flex items-center gap-1.5 sm:gap-2 font-bold text-[13px] sm:text-base tracking-tight whitespace-nowrap" style="color: var(--text-main);">
+                  <i data-lucide="calendar-heart" class="w-4 h-4 sm:w-5 sm:h-5 shrink-0" style="color: var(--primary);"></i>
+                  <span>2027.02.13 (六) – 02.14 (日)</span>
+                </span>
+              </span>
+              <span class="w-full flex items-center justify-end gap-1 text-[11px] sm:text-xs font-semibold" style="color: var(--text-muted);">
+                <i data-lucide="ticket" class="w-3.5 h-3.5 shrink-0" style="color: var(--primary);"></i>
+                <span>開演前 2 天取票：02/11、02/12</span>
               </span>
             </button>
             <button type="button" onclick="jumpToSession('台北場')" class="hero-schedule-row w-full px-4 sm:px-6 py-3.5 sm:py-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4 transition cursor-pointer" title="點擊篩選台北場應援作品">
@@ -1164,6 +1169,7 @@
   <!-- 改用傳統 <script> 依序載入（直接雙擊 file:// 開啟即可測試，免啟動本地伺服器） -->
   <script defer src="./config.js"></script>
   <script defer src="./js/seed-data.js"></script>
+  <script defer src="./js/icons.js"></script>
   <script defer src="./js/state.js"></script>
   <script defer src="./js/firebase.js"></script>
   <script defer src="./js/member.js"></script>

@@ -6,11 +6,13 @@
   const _mods = (window.IU_MODULES = window.IU_MODULES || {});
   const { CATEGORIES, EMPTY_IMAGE_PLACEHOLDER } = _mods.seedData;
   const { state, LS_KEYS, SITE_OPTIONS, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, safeHttpUrl, isMemberLoggedIn, isOwnerOfRecord, copyText, refreshIcons, debounce, showToast, isExpiredItem, getWorkCommentCount, validateNickname, checkNicknameInput, isUploadsBlocked, checkCooldown, recordCooldown, openConfirmModal, formatRelativeTime, removeLocalWorkComments } = _mods.state;
-  const { adjustDocCounter, listenWorkComments, createWorkCommentDoc, ownerUpdateDoc, ownerDeleteDoc, uploadImageIfEnabled } = _mods.firebase;
+  const { adjustDocCounter, fetchWorkCommentsOnce, createWorkCommentDoc, ownerUpdateDoc, ownerDeleteDoc, uploadImageIfEnabled } = _mods.firebase;
   const { requireMemberLogin } = _mods.member;
   const { compressImage } = _mods.state;
 
-let unsubWorkComments = null;
+const WORK_COMMENTS_CACHE_TTL_MS = 2 * 60 * 1000;
+const workCommentsCache = new Map();
+let activeWorkCommentReqId = 0;
 let currentWorkComments = [];
 let editingWorkCommentId = '';
 let savingWorkCommentEdit = false;
@@ -754,7 +756,7 @@ function openDetailModal(id) {
         </div>
 
         <div class="pt-4 border-t space-y-3" style="border-color: var(--border-subtle);">
-          <h4 class="font-serif-tc font-bold text-sm" style="color: var(--secondary);">留言區 (<span id="modal-comments-count">${getWorkCommentCount(item)}</span>)</h4>
+          <div class="flex items-center justify-between gap-2"><h4 class="font-serif-tc font-bold text-sm" style="color: var(--secondary);">留言區 (<span id="modal-comments-count">${getWorkCommentCount(item)}</span>)</h4><button type="button" onclick="loadComments('${safeId}', true)" class="inline-flex items-center gap-1 text-[11px] font-semibold hover:underline" style="color: var(--text-muted);" title="重新載入最新留言"><i data-lucide="refresh-cw" class="w-3 h-3"></i><span>更新</span></button></div>
           <div id="modal-comments-list" class="space-y-2 max-h-60 overflow-y-auto pr-1">
             <p class="text-xs" style="color: var(--text-muted);">載入留言中...</p>
           </div>
@@ -778,10 +780,7 @@ function openDetailModal(id) {
 }
 
 function closeDetailModal() {
-  if (unsubWorkComments) {
-    unsubWorkComments();
-    unsubWorkComments = null;
-  }
+  activeWorkCommentReqId += 1;
   document.getElementById('detail-modal')?.classList.add('hidden');
   currentWorkComments = [];
   editingWorkCommentId = '';
@@ -904,22 +903,36 @@ async function downloadUploadedImage(id, kind = 'main') {
   }
 }
 
-function loadComments(workId) {
-  if (unsubWorkComments) {
-    unsubWorkComments();
-    unsubWorkComments = null;
-  }
+async function loadComments(workId, force = false) {
   const listEl = document.getElementById('modal-comments-list');
   if (!listEl) return;
+  const reqId = ++activeWorkCommentReqId;
 
   if (state.firebaseReady && !String(workId).startsWith('seed-') && !String(workId).startsWith('local-')) {
-    unsubWorkComments = listenWorkComments(workId, (items) => {
+    const cached = workCommentsCache.get(workId);
+    if (!force && cached && (Date.now() - cached.ts) < WORK_COMMENTS_CACHE_TTL_MS) {
+      state.workCommentCounts[workId] = cached.items.length;
+      const w = state.allItems.find((x) => x.id === workId);
+      if (w) w.commentsCount = cached.items.length;
+      updateWorkCardUI(workId);
+      renderComments(cached.items);
+      return;
+    }
+    try {
+      const items = await fetchWorkCommentsOnce(workId);
+      workCommentsCache.set(workId, { ts: Date.now(), items });
+      if (reqId !== activeWorkCommentReqId || state.currentDetailItemId !== workId) return;
       state.workCommentCounts[workId] = items.length;
       const w = state.allItems.find((x) => x.id === workId);
       if (w) w.commentsCount = items.length;
       updateWorkCardUI(workId);
       renderComments(items);
-    });
+    } catch (err) {
+      console.warn('work_comments fetch error:', err);
+      if (reqId === activeWorkCommentReqId && state.currentDetailItemId === workId) {
+        renderComments(cached ? cached.items : []);
+      }
+    }
   } else {
     const all = getLS(LS_KEYS.fallbackComments, {});
     const arr = all[workId] || [];
@@ -1085,6 +1098,7 @@ async function saveEditWorkComment(e, workId, commentId) {
       await ownerUpdateDoc('work_comments', commentId, { text: newText, editedAtMs });
       c.text = newText;
       c.editedAtMs = editedAtMs;
+      workCommentsCache.set(targetWorkId, { ts: Date.now(), items: currentWorkComments });
     } else {
       const all = getLS(LS_KEYS.fallbackComments, {});
       const arr = all[targetWorkId] || [];
@@ -1147,6 +1161,7 @@ function confirmDeleteWorkComment(workId, commentId) {
             console.warn('work commentsCount decrement skipped:', cntErr);
           }
           const nextArr = currentWorkComments.filter((x) => x.id !== commentId);
+          workCommentsCache.set(targetWorkId, { ts: Date.now(), items: nextArr });
           state.workCommentCounts[targetWorkId] = nextArr.length;
           const w = state.allItems.find((x) => x.id === targetWorkId);
           if (w) w.commentsCount = nextArr.length;
@@ -1218,14 +1233,31 @@ async function submitComment(e, workId) {
 
   try {
     if (isCloudWork) {
-      await createWorkCommentDoc({ workId, author: commentAuthor, memberId: state.memberProfile?.id || '', text });
+      const newCommentId = await createWorkCommentDoc({ workId, author: commentAuthor, memberId: state.memberProfile?.id || '', text });
       try {
         await adjustDocCounter('works', workId, 'commentsCount', 1);
       } catch (cntErr) {
         console.warn('work commentsCount counter update skipped:', cntErr);
       }
+      const createdComment = {
+        id: newCommentId,
+        workId,
+        author: commentAuthor,
+        memberId: state.memberProfile?.id || '',
+        authorUid: state.currentUser?.uid || 'anon',
+        text,
+        likes: 0,
+        createdAtMs: Date.now()
+      };
+      const nextArr = [createdComment, ...currentWorkComments];
+      workCommentsCache.set(workId, { ts: Date.now(), items: nextArr });
+      state.workCommentCounts[workId] = nextArr.length;
+      const w = state.allItems.find((x) => x.id === workId);
+      if (w) w.commentsCount = nextArr.length;
+      updateWorkCardUI(workId);
       recordCooldown('work_comment');
       if (input) input.value = '';
+      if (state.currentDetailItemId === workId) renderComments(nextArr);
       showToast('留言已送出！', 'success');
     } else {
       const all = getLS(LS_KEYS.fallbackComments, {});
@@ -1304,6 +1336,7 @@ window.switchModalMedia = switchModalMedia;
 window.openQrLightbox = openQrLightbox;
 window.closeQrLightbox = closeQrLightbox;
 window.downloadUploadedImage = downloadUploadedImage;
+window.loadComments = loadComments;
 window.submitComment = submitComment;
 window.startEditWorkComment = startEditWorkComment;
 window.cancelEditWorkComment = cancelEditWorkComment;

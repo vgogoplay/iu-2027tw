@@ -7,7 +7,7 @@
   const _mods = (window.IU_MODULES = window.IU_MODULES || {});
   const { FORUM_BOARDS } = _mods.seedData;
   const { state, LS_KEYS, SITE_OPTIONS, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, isMemberLoggedIn, isOwnerOfRecord, copyText, refreshIcons, debounce, formatRelativeTime, getPostCommentCount, showToast, compressImage, isUploadsBlocked, checkCooldown, recordCooldown, openConfirmModal, removeLocalPostComments } = _mods.state;
-  const { adjustDocCounter, listenPostComments, createPostDoc, createPostCommentDoc, ownerUpdateDoc, ownerDeleteDoc, uploadImageIfEnabled } = _mods.firebase;
+  const { adjustDocCounter, fetchPostCommentsOnce, createPostDoc, createPostCommentDoc, ownerUpdateDoc, ownerDeleteDoc, uploadImageIfEnabled } = _mods.firebase;
   const { requireMemberLogin } = _mods.member;
 
 let composeImageBase64 = '';
@@ -15,7 +15,9 @@ let composeEditPostId = '';
 let composeImageCleared = false;
 let editingCommentId = '';
 let savingCommentEdit = false;
-let unsubPostComments = null;
+const POST_COMMENTS_CACHE_TTL_MS = 2 * 60 * 1000;
+const postCommentsCache = new Map();
+let activePostCommentReqId = 0;
 const FORUM_PAGE_SIZE = 15;
 let forumVisibleLimit = FORUM_PAGE_SIZE;
 
@@ -360,10 +362,7 @@ function openPostModal(postId) {
 }
 
 function closePostModal() {
-  if (unsubPostComments) {
-    unsubPostComments();
-    unsubPostComments = null;
-  }
+  activePostCommentReqId += 1;
   document.getElementById('post-detail-modal')?.classList.add('hidden');
   editingCommentId = '';
   state.currentPostId = null;
@@ -467,7 +466,7 @@ function renderPostModalContent(p) {
       </div>
 
       <div class="flex items-center justify-between">
-        <h3 class="font-serif-tc font-bold text-sm" style="color: var(--secondary);">全部留言</h3>
+        <div class="flex items-center gap-2"><h3 class="font-serif-tc font-bold text-sm" style="color: var(--secondary);">全部留言</h3><button type="button" onclick="loadForumComments('${safeId}', true)" class="inline-flex items-center gap-0.5 text-[11px] font-semibold hover:underline" style="color: var(--text-muted);" title="重新載入最新留言"><i data-lucide="refresh-cw" class="w-3 h-3"></i><span>更新</span></button></div>
         <div class="flex items-center gap-1 text-xs">
           <button type="button" onclick="setForumCommentSort('hot')" class="px-2.5 py-1 rounded-full ${state.forumCommentSort === 'hot' ? 'pill-active font-bold' : 'theme-soft'}">熱門留言</button>
           <button type="button" onclick="setForumCommentSort('old')" class="px-2.5 py-1 rounded-full ${state.forumCommentSort === 'old' ? 'pill-active font-bold' : 'theme-soft'}">由舊到新</button>
@@ -488,18 +487,32 @@ function setForumCommentSort(sort) {
   if (p) renderPostModalContent(p);
 }
 
-function loadForumComments(postId) {
-  if (unsubPostComments) {
-    unsubPostComments();
-    unsubPostComments = null;
-  }
+async function loadForumComments(postId, force = false) {
+  const reqId = ++activePostCommentReqId;
   if (state.firebaseReady && !String(postId).startsWith('fp-local-')) {
-    unsubPostComments = listenPostComments(postId, (items) => {
+    const cached = postCommentsCache.get(postId);
+    if (!force && cached && (Date.now() - cached.ts) < POST_COMMENTS_CACHE_TTL_MS) {
+      state.currentPostComments = cached.items;
+      state.postCommentCounts[postId] = cached.items.length;
+      updatePostCardUI(postId);
+      renderForumComments();
+      return;
+    }
+    try {
+      const items = await fetchPostCommentsOnce(postId);
+      postCommentsCache.set(postId, { ts: Date.now(), items });
+      if (reqId !== activePostCommentReqId || state.currentPostId !== postId) return;
       state.currentPostComments = items;
       state.postCommentCounts[postId] = items.length;
       updatePostCardUI(postId);
       renderForumComments();
-    });
+    } catch (err) {
+      console.warn('post_comments fetch error:', err);
+      if (reqId === activePostCommentReqId && state.currentPostId === postId) {
+        state.currentPostComments = cached ? cached.items : [];
+        renderForumComments();
+      }
+    }
   } else {
     const allLocal = getLS(LS_KEYS.forumFallbackComments, {});
     const arr = [...(allLocal[postId] || [])];
@@ -680,6 +693,7 @@ async function saveEditForumComment(e, commentId) {
       await ownerUpdateDoc('post_comments', commentId, { text: newText, editedAtMs });
       c.text = newText;
       c.editedAtMs = editedAtMs;
+      postCommentsCache.set(postId, { ts: Date.now(), items: state.currentPostComments });
     } else {
       const allLocal = getLS(LS_KEYS.forumFallbackComments, {});
       const arr = allLocal[postId] || [];
@@ -741,6 +755,7 @@ function confirmDeleteForumComment(commentId) {
             console.warn('post commentsCount decrement skipped:', cntErr);
           }
           state.currentPostComments = state.currentPostComments.filter((x) => x.id !== commentId);
+          postCommentsCache.set(postId, { ts: Date.now(), items: state.currentPostComments });
           state.postCommentCounts[postId] = state.currentPostComments.length;
           if (post) {
             post.commentsCount = state.currentPostComments.length;
@@ -816,6 +831,7 @@ async function toggleCommentLike(commentId) {
   if (state.firebaseReady && state.currentPostId && !String(state.currentPostId).startsWith('fp-seed-') && !String(commentId).startsWith('fc-')) {
     try {
       await adjustDocCounter('post_comments', commentId, 'likes', already ? -1 : 1);
+      postCommentsCache.set(state.currentPostId, { ts: Date.now(), items: state.currentPostComments });
     } catch (err) {
       console.warn('comment like skipped:', err);
     }
@@ -858,8 +874,9 @@ async function submitForumComment(e) {
 
   try {
     if (isCloudPost) {
-      await createPostCommentDoc({
-        postId: state.currentPostId,
+      const targetPostId = state.currentPostId;
+      const newCommentId = await createPostCommentDoc({
+        postId: targetPostId,
         floor: nextFloor,
         authorName,
         isOp,
@@ -868,8 +885,25 @@ async function submitForumComment(e) {
         memberId: state.memberProfile?.id || ''
       });
       try {
-        await adjustDocCounter('posts', state.currentPostId, 'commentsCount', 1);
+        await adjustDocCounter('posts', targetPostId, 'commentsCount', 1);
       } catch {}
+      const createdComment = {
+        id: newCommentId,
+        postId: targetPostId,
+        floor: nextFloor,
+        authorName,
+        isOp,
+        session,
+        text,
+        memberId: state.memberProfile?.id || '',
+        authorUid: state.currentUser?.uid || 'anon',
+        likes: 0,
+        createdAtMs: Date.now()
+      };
+      state.currentPostComments = [...state.currentPostComments, createdComment];
+      postCommentsCache.set(targetPostId, { ts: Date.now(), items: state.currentPostComments });
+      state.postCommentCounts[targetPostId] = state.currentPostComments.length;
+      if (state.currentPostId === targetPostId) renderForumComments(nextFloor);
     } else {
       const localComment = {
         id: `fc-local-${Date.now()}`,
@@ -903,7 +937,7 @@ async function submitForumComment(e) {
       ta.style.height = 'auto';
     }
     if (post) {
-      post.commentsCount = getPostCommentCount(post) + 1;
+      post.commentsCount = state.currentPostComments.length;
       post.commentCount = post.commentsCount;
     }
     recordCooldown('post_comment');
@@ -1222,6 +1256,7 @@ window.shareCurrentPost = shareCurrentPost;
 window.setForumCommentSort = setForumCommentSort;
 window.replyToFloor = replyToFloor;
 window.toggleCommentLike = toggleCommentLike;
+window.loadForumComments = loadForumComments;
 window.submitForumComment = submitForumComment;
 window.startEditForumComment = startEditForumComment;
 window.cancelEditForumComment = cancelEditForumComment;

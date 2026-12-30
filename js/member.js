@@ -32,6 +32,9 @@
     getMemberCloud
   } = _mods.firebase;
 
+  let latestIssuedCode = '';
+  let latestIssuedName = '';
+  let latestIssuedTitle = '註冊成功！這是你的 5 碼備用碼';
   const generateOneCode = () => generateBackupCode(5);
 
   async function generateUniqueCloudCode() {

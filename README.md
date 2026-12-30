@@ -5,8 +5,14 @@
 * **前台（`index.html`）**：公開瀏覽與會員互動介面，不含任何後台入口或路由。
 * **後台（`admin.html`）**：獨立管理頁面（已加入 `noindex, nofollow` 與網站圖示），需通過 Firebase Auth 站長 Email／密碼與 `firestore.rules` 的 `isAdmin()` UID 驗證。若要進一步隱藏網址，可自行將 `admin.html` 改名為隨機檔名（並刪除原本的 `admin.html`）。
 
-## 本版優化重點（v41）
+## 本版優化重點（v42）
 
+* **v42 快取優先、零常駐監聽與精簡內嵌圖示**
+  * **IndexedDB 快取優先（重整零流量）**：`fetchWorksOnce()` 與 `fetchPostsOnce()` 改為優先讀取 `getDocsFromCache()`（5 分鐘 TTL），短時間內重新整理網頁直接本機秒開（0 讀取、0 傳出流量）；點擊「更新」按鈕時則強制向伺服器同步最新資料。
+  * **純瀏覽訪客延遲載入 Auth**：前台開啟時僅載入 `firebase-app` + `firebase-firestore` 立即抓取作品，不再強制下載 `firebase-auth.js` 或建立一次性匿名帳號；唯有已登入會員或執行按讚、留言、上傳、回報、登入／註冊等操作時才透過 `ensureSignedIn()` 按需驗證。
+  * **單篇留言改單次讀取＋2 分鐘記憶體快取**：作品與討論區留言改由 `fetchWorkCommentsOnce()`／`fetchPostCommentsOnce()` 搭配 2 分鐘記憶體 `Map` 快取（前台全程 **0 個常駐快照監聽器**），重複開關同一篇留言秒開零讀取，留言區標題旁附「更新」按鈕可隨時拉取最新回覆。
+  * **移除外部 Lucide CDN（精簡 60 圖示內嵌）**：新增本地 `js/icons.js`（僅包含全站前後台實際使用之 60 個 SVG 圖示，約 10 KB），完全移除 `unpkg.com/lucide@latest` 外部依賴與整包腳本解析，並修復會員登入狀態切換時頂部圖示即時更新。
+  * **CPU 減負、後台分批渲染與死碼清理**：`js/state.js` 改用單例快取 `Intl.DateTimeFormat` 與 60 秒台灣日期快取；後台作品／文章／留言／會員列表新增每批 **30 筆**「載入更多」；清理 `js/main.js`、`js/firebase.js`、`js/seed-data.js`、`js/state.js` 內未再使用的死碼與匯出。
 * **v41 流量止血、延遲載入與渲染減負**
   * **前台改單次讀取（快照監聽器歸零）**：`site_config/public` 改單次 `getDoc` 搭配 10 分鐘 `sessionStorage` 快取；`works` 與 `posts` 改單次 `getDocs`（徹底消除按讚／複製編號時把 Base64 圖片重推給全員的廣播流量），並於應援牆與討論區加上「更新」手動重整鈕（3 秒防連點）；新發布作品／文章會立即同步進本機畫面。
   * **討論區延遲載入與分批渲染**：訪客未切入討論區（或會員中心／`#post=` 連結）時完全不拉取 `posts`；討論區新增每批 **15 篇**「載入更多文章」按鈕，避免長列表吃記憶體；同時修正 v40 `updatePostCardUI()` 的容器 ID。
@@ -35,7 +41,7 @@
 
 ## 儲存庫整理與部署步驟
 
-1. **上傳覆蓋本更新包（`iu-2027tw-optimize-v41.zip`）內的檔案**（路徑直接對應儲存庫根目錄）。
+1. **上傳覆蓋本更新包（`iu-2027tw-optimize-v42.zip`）內的檔案**（路徑直接對應儲存庫根目錄）。
 2. **發布最新 `firestore.rules`（必要）**：到 **Firebase Console → Firestore Database → 規則（Rules）**，貼上最新版 `firestore.rules` 全文並按 **「發布（Publish）」**。
 3. **在 GitHub 儲存庫手動刪除以下舊檔／冗餘檔**：
    * `iu-ops-8k3p9x.html`（舊版高雄單場後台）
@@ -58,6 +64,7 @@
 | `css/styles.css` | 薰衣草淡紫色票主題樣式（已移除舊主題選擇器） |
 | `images/hero-bg.webp` | 主視覺人像 WebP 圖（取代原 JPG） |
 | `images/nav-*.webp` | 手機版底部導覽列 5 張頭像（WebP） |
+| `js/icons.js` | 精簡內嵌 60 個 SVG 圖示引擎（取代 Lucide CDN） |
 | `js/seed-data.js` | 分類、看板與預設設定 |
 | `js/state.js` | 共用狀態、圖片壓縮預設與工具函式 |
 | `js/firebase.js` | Firebase 11.6.1 封裝（多頁籤本機快取、延遲載入留言、安全登入流程） |

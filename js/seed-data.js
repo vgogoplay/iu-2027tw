@@ -50,11 +50,9 @@ const FORUM_BOARDS = [
   { id: '票務交流', name: '票務交流', icon: 'ticket', color: '#8A5284' }
 ];
 
-const HOT_TAGS = ['世運主場館', '台北場', '情人節場', 'A4特殊用紙', '求票避雷', '手燈', '左營高鐵'];
 
 const SEED_FORUM_POSTS = [];
 
-const SEED_FORUM_COMMENTS = {};
 
-  _mods.seedData = { CATEGORIES, DEFAULT_SITE_CONFIG, EMPTY_IMAGE_PLACEHOLDER, SEED_ITEMS, FORUM_BOARDS, HOT_TAGS, SEED_FORUM_POSTS, SEED_FORUM_COMMENTS };
+  _mods.seedData = { CATEGORIES, DEFAULT_SITE_CONFIG, EMPTY_IMAGE_PLACEHOLDER, SEED_ITEMS, FORUM_BOARDS, SEED_FORUM_POSTS };
 })();

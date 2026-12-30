@@ -25,7 +25,9 @@ const LS_KEYS = {
   membersLocal: 'iu_members_local_v1',
   memberSessionLocal: 'iu_member_session_local_v1',
   memberSessionCloud: 'iu_member_session_cloud_v1',
-  memberRefreshedAt: 'iu_member_refreshed_at_v1'
+  memberRefreshedAt: 'iu_member_refreshed_at_v1',
+  worksFetchedAt: 'iu_works_fetched_at_v1',
+  postsFetchedAt: 'iu_posts_fetched_at_v1'
 };
 
 function detectLocalTestMode() {
@@ -264,18 +266,28 @@ async function copyText(text) {
   }
 }
 
+function _hasPendingIcons(scope) {
+  if (!scope || typeof scope.querySelector !== 'function') return false;
+  if (scope.querySelector('i[data-lucide]')) return true;
+  const svgs = scope.querySelectorAll('svg[data-lucide]');
+  for (let i = 0; i < svgs.length; i += 1) {
+    if (svgs[i].getAttribute('data-lucide') !== svgs[i].getAttribute('data-lucide-rendered')) return true;
+  }
+  return false;
+}
+
 let _iconRafId = null;
 function refreshIcons(rootEl) {
   if (typeof window === 'undefined' || !window.lucide || typeof window.lucide.createIcons !== 'function') return;
   const scope = (rootEl && typeof rootEl.querySelector === 'function') ? rootEl : document;
-  if (!scope || !scope.querySelector('i[data-lucide]')) return;
+  if (!_hasPendingIcons(scope)) return;
   if (_iconRafId !== null) return;
   const schedule = typeof requestAnimationFrame === 'function'
     ? requestAnimationFrame
     : (cb) => setTimeout(cb, 16);
   _iconRafId = schedule(() => {
     _iconRafId = null;
-    if (document.querySelector('i[data-lucide]')) {
+    if (_hasPendingIcons(document)) {
       window.lucide.createIcons();
     }
   });
@@ -405,35 +417,52 @@ function formatRelativeTime(ms) {
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
+let _taipeiDateTimeFmt = null;
+let _taipeiDateFmt = null;
+try {
+  _taipeiDateTimeFmt = new Intl.DateTimeFormat('zh-TW', {
+    timeZone: 'Asia/Taipei',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  });
+  _taipeiDateFmt = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Taipei',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  });
+} catch {}
+
 function formatDateTime(ms) {
   if (!ms) return '--';
   try {
-    return new Intl.DateTimeFormat('zh-TW', {
-      timeZone: 'Asia/Taipei',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false
-    }).format(new Date(ms));
+    const d = new Date(ms);
+    return _taipeiDateTimeFmt ? _taipeiDateTimeFmt.format(d) : d.toLocaleString('zh-TW');
   } catch {
-    return new Date(ms).toLocaleString('zh-TW');
+    return '--';
   }
 }
 
+let _cachedTaiwanToday = '';
+let _cachedTaiwanTodayAt = 0;
 function getTaiwanTodayStr() {
-  try {
-    const parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Asia/Taipei',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit'
-    }).format(new Date());
-    return parts; // YYYY-MM-DD
-  } catch {
-    return new Date().toISOString().slice(0, 10);
+  const now = Date.now();
+  if (_cachedTaiwanToday && (now - _cachedTaiwanTodayAt) < 60000) {
+    return _cachedTaiwanToday;
   }
+  try {
+    _cachedTaiwanToday = _taipeiDateFmt
+      ? _taipeiDateFmt.format(new Date(now))
+      : new Date(now).toISOString().slice(0, 10);
+  } catch {
+    _cachedTaiwanToday = new Date(now).toISOString().slice(0, 10);
+  }
+  _cachedTaiwanTodayAt = now;
+  return _cachedTaiwanToday;
 }
 
 function isExpiredItem(item) {
@@ -736,5 +765,5 @@ window.dismissAnnouncement = dismissAnnouncement;
 window.closeConfirmModal = closeConfirmModal;
 window.runConfirmAction = runConfirmAction;
 
-  _mods.state = { LS_KEYS, detectLocalTestMode, IS_LOCAL_MODE, clearAllLocalTestData, removeLocalWorkComments, removeLocalPostComments, getLS, setLS, SITE_OPTIONS, state, escapeHtml, safeUrl, safeHttpUrl, isMemberLoggedIn, isOwnerOfRecord, escapeAttrJs, fallbackCopy, copyText, refreshIcons, debounce, CODE_ALPHABET, HASH_PREFIX, sha256Hex, normalizeBackupCode, hashBackupCode, generateBackupCode, formatRelativeTime, formatDateTime, getTaiwanTodayStr, isExpiredItem, getWorkCommentCount, getPostCommentCount, getNicknameStats, validateNickname, checkNicknameInput, showToast, compressImage, dataUrlToBlob, checkCooldown, recordCooldown, isUploadsBlocked, applySiteConfigUI, dismissAnnouncement, openConfirmModal, closeConfirmModal, runConfirmAction };
+  _mods.state = { LS_KEYS, IS_LOCAL_MODE, clearAllLocalTestData, removeLocalWorkComments, removeLocalPostComments, getLS, setLS, SITE_OPTIONS, state, escapeHtml, safeUrl, safeHttpUrl, isMemberLoggedIn, isOwnerOfRecord, escapeAttrJs, copyText, refreshIcons, debounce, sha256Hex, normalizeBackupCode, hashBackupCode, generateBackupCode, formatRelativeTime, formatDateTime, isExpiredItem, getWorkCommentCount, getPostCommentCount, validateNickname, checkNicknameInput, showToast, compressImage, dataUrlToBlob, checkCooldown, recordCooldown, isUploadsBlocked, applySiteConfigUI, dismissAnnouncement, openConfirmModal, closeConfirmModal, runConfirmAction };
 })();

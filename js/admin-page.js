@@ -29,6 +29,20 @@ const PRESET_SETTINGS = [
 let isPreviewMode = false;
 let currentPanel = 'overview';
 let commentsSource = 'work';
+const ADMIN_PAGE_SIZE = 30;
+const adminVisibleLimits = { works: ADMIN_PAGE_SIZE, posts: ADMIN_PAGE_SIZE, comments: ADMIN_PAGE_SIZE, members: ADMIN_PAGE_SIZE };
+function buildAdminLoadMoreBtn(panelKey, remaining) {
+  if (remaining <= 0) return '';
+  return `<div class="pt-2 text-center"><button type="button" onclick="loadMoreAdminPanel('${panelKey}')" class="px-5 py-2 rounded-full text-xs font-bold border bg-white hover:opacity-85 transition shadow-sm" style="border-color: var(--border-subtle); color: var(--secondary);">載入更多（還有 ${remaining} 筆）</button></div>`;
+}
+function loadMoreAdminPanel(panelKey) {
+  if (!(panelKey in adminVisibleLimits)) return;
+  adminVisibleLimits[panelKey] += ADMIN_PAGE_SIZE;
+  if (panelKey === 'works') renderWorksPanel();
+  else if (panelKey === 'posts') renderPostsPanel();
+  else if (panelKey === 'comments') renderCommentsPanel();
+  else if (panelKey === 'members') renderMembersPanel();
+}
 let allWorkComments = [];
 let allPostComments = [];
 let allMembers = [];
@@ -380,6 +394,7 @@ async function refreshAllData() {
 // 3. 面板切換與總計徽章
 function switchAdminPanel(panel) {
   currentPanel = PANEL_META[panel] ? panel : 'overview';
+  if (currentPanel in adminVisibleLimits) adminVisibleLimits[currentPanel] = ADMIN_PAGE_SIZE;
   Object.keys(PANEL_META).forEach((k) => {
     document.getElementById(`panel-${k}`)?.classList.toggle('hidden', k !== currentPanel);
   });
@@ -624,7 +639,8 @@ function renderWorksPanel() {
     if (c.workId) wcCountMap.set(c.workId, (wcCountMap.get(c.workId) || 0) + 1);
   });
 
-  wrap.innerHTML = list.map((w) => {
+  const visibleWorks = list.slice(0, adminVisibleLimits.works);
+  wrap.innerHTML = visibleWorks.map((w) => {
     const safeId = escapeAttrJs(w.id);
     const thumb = safeUrl(w.imageUrl, EMPTY_IMAGE_PLACEHOLDER);
     const exp = Boolean(w.expired || w.isExpired);
@@ -657,7 +673,7 @@ function renderWorksPanel() {
         </div>
       </div>
     `;
-  }).join('');
+  }).join('') + buildAdminLoadMoreBtn('works', list.length - visibleWorks.length);
 }
 
 function openEditWorkModal(id) {
@@ -878,7 +894,8 @@ function renderPostsPanel() {
     if (c.postId) pcCountMap.set(c.postId, (pcCountMap.get(c.postId) || 0) + 1);
   });
 
-  wrap.innerHTML = list.map((p) => {
+  const visiblePosts = list.slice(0, adminVisibleLimits.posts);
+  wrap.innerHTML = visiblePosts.map((p) => {
     const safeId = escapeAttrJs(p.id);
     return `
       <div class="p-3.5 rounded-2xl border bg-white flex flex-col md:flex-row md:items-center justify-between gap-3" style="border-color: var(--border-subtle);">
@@ -902,7 +919,7 @@ function renderPostsPanel() {
         </div>
       </div>
     `;
-  }).join('');
+  }).join('') + buildAdminLoadMoreBtn('posts', list.length - visiblePosts.length);
 }
 
 function openEditPostModal(id) {
@@ -1034,6 +1051,7 @@ function setCommentsSource(src) {
     tw.style.color = commentsSource === 'work' ? '' : 'var(--text-muted)';
     tp.style.color = commentsSource === 'post' ? '' : 'var(--text-muted)';
   }
+  adminVisibleLimits.comments = ADMIN_PAGE_SIZE;
   renderCommentsPanel();
 }
 
@@ -1056,7 +1074,8 @@ function renderCommentsPanel() {
       return;
     }
 
-    wrap.innerHTML = list.map((c) => {
+    const visibleWc = list.slice(0, adminVisibleLimits.comments);
+    wrap.innerHTML = visibleWc.map((c) => {
       const parentTitle = workMap.get(c.workId) || `作品 ID：${c.workId}`;
       return `
         <div class="p-3.5 rounded-2xl border bg-white flex flex-col sm:flex-row sm:items-start justify-between gap-3" style="border-color: var(--border-subtle);">
@@ -1074,7 +1093,7 @@ function renderCommentsPanel() {
           </div>
         </div>
       `;
-    }).join('');
+    }).join('') + buildAdminLoadMoreBtn('comments', list.length - visibleWc.length);
   } else {
     const postMap = new Map(state.forumRemotePosts.map((p) => [p.id, p.title]));
 
@@ -1089,7 +1108,8 @@ function renderCommentsPanel() {
       return;
     }
 
-    wrap.innerHTML = list.map((c) => {
+    const visiblePc = list.slice(0, adminVisibleLimits.comments);
+    wrap.innerHTML = visiblePc.map((c) => {
       const parentTitle = postMap.get(c.postId) || `文章 ID：${c.postId}`;
       return `
         <div class="p-3.5 rounded-2xl border bg-white flex flex-col sm:flex-row sm:items-start justify-between gap-3" style="border-color: var(--border-subtle);">
@@ -1109,7 +1129,7 @@ function renderCommentsPanel() {
           </div>
         </div>
       `;
-    }).join('');
+    }).join('') + buildAdminLoadMoreBtn('comments', list.length - visiblePc.length);
   }
 }
 
@@ -1276,7 +1296,8 @@ function renderMembersPanel() {
     return;
   }
 
-  wrap.innerHTML = list.map(({ member: m, act }) => {
+  const visibleMembers = list.slice(0, adminVisibleLimits.members);
+  wrap.innerHTML = visibleMembers.map(({ member: m, act }) => {
     const safeId = escapeAttrJs(m.id);
     const safeName = escapeAttrJs(m.name || '未命名會員');
     const avatarTxt = String(m.name || 'U').slice(0, 1).toUpperCase();
@@ -1312,7 +1333,7 @@ function renderMembersPanel() {
         </div>
       </div>
     `;
-  }).join('');
+  }).join('') + buildAdminLoadMoreBtn('members', list.length - visibleMembers.length);
 }
 
 async function copyMemberId(id) {
@@ -1905,7 +1926,7 @@ window.refreshAllData = refreshAllData;
 window.switchAdminPanel = switchAdminPanel;
 window.initDefaultSiteConfig = initDefaultSiteConfig;
 window.renderWorksPanel = renderWorksPanel;
-window.debouncedRenderWorksPanel = debounce(renderWorksPanel, 180);
+window.debouncedRenderWorksPanel = debounce(() => { adminVisibleLimits.works = ADMIN_PAGE_SIZE; renderWorksPanel(); }, 180);
 window.openEditWorkModal = openEditWorkModal;
 window.closeEditWorkModal = closeEditWorkModal;
 window.toggleAdminEditCategoryFields = toggleAdminEditCategoryFields;
@@ -1915,7 +1936,7 @@ window.toggleWorkPin = toggleWorkPin;
 window.toggleWorkExpired = toggleWorkExpired;
 window.confirmDeleteWorkAdmin = confirmDeleteWorkAdmin;
 window.renderPostsPanel = renderPostsPanel;
-window.debouncedRenderPostsPanel = debounce(renderPostsPanel, 180);
+window.debouncedRenderPostsPanel = debounce(() => { adminVisibleLimits.posts = ADMIN_PAGE_SIZE; renderPostsPanel(); }, 180);
 window.openEditPostModal = openEditPostModal;
 window.closeEditPostModal = closeEditPostModal;
 window.submitEditPost = submitEditPost;
@@ -1923,10 +1944,11 @@ window.togglePostPin = togglePostPin;
 window.confirmDeletePostAdmin = confirmDeletePostAdmin;
 window.setCommentsSource = setCommentsSource;
 window.renderCommentsPanel = renderCommentsPanel;
-window.debouncedRenderCommentsPanel = debounce(renderCommentsPanel, 180);
+window.debouncedRenderCommentsPanel = debounce(() => { adminVisibleLimits.comments = ADMIN_PAGE_SIZE; renderCommentsPanel(); }, 180);
 window.confirmDeleteComment = confirmDeleteComment;
 window.renderMembersPanel = renderMembersPanel;
-window.debouncedRenderMembersPanel = debounce(renderMembersPanel, 180);
+window.debouncedRenderMembersPanel = debounce(() => { adminVisibleLimits.members = ADMIN_PAGE_SIZE; renderMembersPanel(); }, 180);
+window.loadMoreAdminPanel = loadMoreAdminPanel;
 window.copyMemberId = copyMemberId;
 window.copyMemberBackupCode = copyMemberBackupCode;
 window.previewMemberActivity = previewMemberActivity;
@@ -1988,9 +2010,6 @@ if (IS_LOCAL_MODE) {
 
 initFirebase({
   isAdminPage: true,
-  onSiteConfig: () => {},
-  onWorks: () => {},
-  onPosts: () => {},
   onAuthUpdate: async () => {
     if (IS_LOCAL_MODE) {
       if (getLS(LS_KEYS.localAdminSession, false)) {
