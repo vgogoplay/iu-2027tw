@@ -18,8 +18,8 @@ const DEFAULT_SITE_CONFIG = {
     '2027-04-17',
     '2027-04-18'
   ],
-  venue: '高雄國家體育場（世運主場館）',
-  venueTaipei: '台北場（場館資訊待公告）',
+  venue: '高雄國家體育場',
+  venueTaipei: '臺北大巨蛋',
   showSeedWorks: false,
   showSeedPosts: false
 };
@@ -42,7 +42,7 @@ const FORUM_BOARDS = [
   { id: 'all', name: '全部文章', icon: 'layers', color: '#4B3154' },
   { id: 'saved', name: '我的收藏', icon: 'bookmark', color: '#935B90' },
   { id: '應援物討論', name: '應援物討論', icon: 'palette', color: '#935B90' },
-  { id: '世運交通住宿', name: '世運交通住宿', icon: 'train-front', color: '#78447D' },
+  { id: '高雄交通住宿', name: '高雄交通住宿', icon: 'train-front', color: '#78447D' },
   { id: '台北交通住宿', name: '台北交通住宿', icon: 'train-front', color: '#84508A' },
   { id: '現場認親揪團', name: '現場認親揪團', icon: 'users', color: '#A26C97' },
   { id: '歌單閒聊', name: '歌單閒聊', icon: 'music-2', color: '#6B5274' },

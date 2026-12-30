@@ -283,6 +283,18 @@ function mergeAndRender() {
 // =========================================================================
 // 卡片 HTML 建構（同時供即時預覽使用）
 // =========================================================================
+function buildSessionTagHTML(session, isModal = false) {
+  const label = String(session || '').trim() || '全場通用';
+  let style = 'background-color: var(--bg-soft); color: var(--secondary); border: 1px solid var(--border-subtle);';
+  if (label.includes('高雄') && !label.includes('台北') && !label.includes('臺北')) {
+    style = 'background-color: var(--primary-soft); color: var(--primary);';
+  } else if ((label.includes('台北') || label.includes('臺北')) && !label.includes('高雄')) {
+    style = 'background-color: rgba(75, 49, 84, 0.11); color: var(--secondary);';
+  }
+  const sizeCls = isModal ? 'px-2.5 py-0.5 text-[11px]' : 'px-2 py-0.5 text-[10px]';
+  return `<span class="inline-flex items-center ${sizeCls} rounded-full font-bold shrink-0" style="${style}">${escapeHtml(label)}</span>`;
+}
+
 function buildCardHTML(item, isPreview = false) {
   const liked = state.likedIds.has(item.id);
   const inQueue = state.printQueue.some((q) => q.id === item.id);
@@ -334,10 +346,11 @@ function buildCardHTML(item, isPreview = false) {
       <div class="p-4 flex-1 flex flex-col gap-3">
         <div class="space-y-1">
           <h3 class="font-serif-tc font-bold text-base leading-snug line-clamp-2" style="color: var(--secondary);">${escapeHtml(item.title || '未命名應援作品')}</h3>
-          <div class="flex items-center gap-1.5 text-xs" style="color: var(--text-muted);">
+          <div class="flex flex-wrap items-center gap-1.5 text-xs" style="color: var(--text-muted);">
             <i data-lucide="user" class="w-3.5 h-3.5 shrink-0"></i>
-            <span class="font-medium truncate">${escapeHtml(item.creator || '匿名 UAENA')}</span>
-            ${item.handle ? `<span class="opacity-70 truncate">${escapeHtml(item.handle)}</span>` : ''}
+            <span class="font-medium truncate max-w-[140px]">${escapeHtml(item.creator || '匿名 UAENA')}</span>
+            ${item.handle ? `<span class="opacity-70 truncate max-w-[140px]">${escapeHtml(item.handle)}</span>` : ''}
+            ${buildSessionTagHTML(item.session, false)}
           </div>
           <p class="text-xs line-clamp-2 leading-relaxed pt-0.5" style="color: var(--text-muted);">${escapeHtml(item.notes || (isTicketCard ? '點擊查看完整列印設定與說明' : '點擊查看作品詳情'))}</p>
         </div>
@@ -601,14 +614,16 @@ function openDetailModal(id) {
           ${item.pinned ? `<span class="pin-badge px-2.5 py-0.5 rounded-full text-xs font-bold">📌 置頂</span>` : ''}
           ${expired ? `<span class="expired-badge px-2.5 py-0.5 rounded-full text-xs font-bold">已標記失效／過期</span>` : ''}
           <span class="px-2.5 py-0.5 rounded-full text-xs font-bold" style="background-color: var(--primary-soft); color: var(--primary);">${escapeHtml(item.category)}</span>
-          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold theme-soft">${escapeHtml(item.session || '全場通用')}</span>
           ${item.version ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-gray-100">${escapeHtml(item.version)}</span>` : ''}
           ${item.badgeNote ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">${escapeHtml(item.badgeNote)}</span>` : ''}
         </div>
 
         <div>
           <h2 class="font-serif-tc text-xl sm:text-2xl font-bold leading-snug" style="color: var(--secondary);">${escapeHtml(item.title || '未命名應援作品')}</h2>
-          <p class="text-xs mt-1" style="color: var(--text-muted);">創作者：<strong>${escapeHtml(item.creator || '匿名 UAENA')}</strong> ${item.handle ? `(${escapeHtml(item.handle)})` : ''}</p>
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs mt-1.5" style="color: var(--text-muted);">
+            <span>創作者：<strong>${escapeHtml(item.creator || '匿名 UAENA')}</strong>${item.handle ? ` <span class="opacity-80">(${escapeHtml(item.handle)})</span>` : ''}</span>
+            ${buildSessionTagHTML(item.session, true)}
+          </div>
         </div>
 
         ${item.shareMode === 'ibon' && item.ibonCode ? `

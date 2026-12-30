@@ -489,12 +489,18 @@ function applySiteConfigUI() {
   }
 
   const venueEl = document.getElementById('hero-venue-text');
-  if (venueEl && cfg.venue) {
-    venueEl.textContent = cfg.venue;
+  if (venueEl) {
+    const rawVenue = String(cfg.venue || '').trim();
+    venueEl.textContent = (!rawVenue || rawVenue === '高雄國家體育場（世運主場館）')
+      ? '高雄國家體育場'
+      : rawVenue;
   }
   const venueTaipeiEl = document.getElementById('hero-venue-taipei-text');
   if (venueTaipeiEl) {
-    venueTaipeiEl.textContent = String(cfg.venueTaipei || '').trim() || '台北場（場館資訊待公告）';
+    const rawVenueTaipei = String(cfg.venueTaipei || '').trim();
+    venueTaipeiEl.textContent = (!rawVenueTaipei || rawVenueTaipei === '台北場（場館資訊待公告）')
+      ? '臺北大巨蛋'
+      : rawVenueTaipei;
   }
 
   const paused = cfg.uploadsPaused === true;

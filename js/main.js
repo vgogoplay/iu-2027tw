@@ -44,6 +44,7 @@ function switchTab(tab) {
 
   document.querySelectorAll('.mob-nav-btn').forEach((btn) => {
     const active = btn.dataset.mobNav === next;
+    btn.classList.toggle('mob-nav-active', active);
     btn.style.color = active ? 'var(--primary)' : 'var(--text-muted)';
   });
 
