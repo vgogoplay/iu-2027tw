@@ -120,11 +120,11 @@ const rawOpts = (typeof window !== 'undefined' && window.IU_SITE_OPTIONS) || {};
 const SITE_OPTIONS = {
   ENV_MODE: String(rawOpts.ENV_MODE || 'auto'),
   USE_STORAGE: Boolean(rawOpts.USE_STORAGE),
-  COOLDOWN_WORK_SEC: Number.isFinite(rawOpts.COOLDOWN_WORK_SEC) ? rawOpts.COOLDOWN_WORK_SEC : 30,
+  COOLDOWN_WORK_SEC: Number.isFinite(rawOpts.COOLDOWN_WORK_SEC) ? rawOpts.COOLDOWN_WORK_SEC : 3,
   COOLDOWN_POST_SEC: Number.isFinite(rawOpts.COOLDOWN_POST_SEC) ? rawOpts.COOLDOWN_POST_SEC : 20,
   COOLDOWN_COMMENT_SEC: Number.isFinite(rawOpts.COOLDOWN_COMMENT_SEC) ? rawOpts.COOLDOWN_COMMENT_SEC : 5,
   COOLDOWN_REPORT_SEC: Number.isFinite(rawOpts.COOLDOWN_REPORT_SEC) ? rawOpts.COOLDOWN_REPORT_SEC : 10,
-  FRONTEND_URL: String(rawOpts.FRONTEND_URL || 'https://vgogoplay.github.io/iu-2027-kh/')
+  FRONTEND_URL: String(rawOpts.FRONTEND_URL || 'https://vgogoplay.github.io/iu-2027tw/')
 };
 
 const state = {
@@ -395,7 +395,7 @@ function showToast(message, type = 'info') {
   }, 2600);
 }
 
-function compressImage(file, maxWidth = 960, quality = 0.78, maxChars = 560000) {
+function compressImage(file, maxWidth = 800, quality = 0.72, maxChars = 300000) {
   return new Promise((resolve, reject) => {
     if (!file || !file.type.startsWith('image/')) {
       reject(new Error('Invalid image file'));
@@ -486,21 +486,6 @@ function applySiteConfigUI() {
     const show = Boolean(cfg.announcementEnabled && msg && dismissed !== msg);
     textEl.textContent = msg;
     bar.classList.toggle('hidden', !show);
-  }
-
-  const venueEl = document.getElementById('hero-venue-text');
-  if (venueEl) {
-    const rawVenue = String(cfg.venue || '').trim();
-    venueEl.textContent = (!rawVenue || rawVenue === '高雄國家體育場（世運主場館）')
-      ? '高雄國家體育場'
-      : rawVenue;
-  }
-  const venueTaipeiEl = document.getElementById('hero-venue-taipei-text');
-  if (venueTaipeiEl) {
-    const rawVenueTaipei = String(cfg.venueTaipei || '').trim();
-    venueTaipeiEl.textContent = (!rawVenueTaipei || rawVenueTaipei === '台北場（場館資訊待公告）')
-      ? '臺北大巨蛋'
-      : rawVenueTaipei;
   }
 
   const paused = cfg.uploadsPaused === true;

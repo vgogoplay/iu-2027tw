@@ -3,7 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
   <title>站長管理後台 · 2027 IU〈A Known Person〉高雄・台北場</title>
+  <link rel="icon" type="image/png" sizes="512x512" href="./favicon.png" />
+  <link rel="shortcut icon" type="image/png" href="./favicon.png" />
+  <link rel="apple-touch-icon" sizes="512x512" href="./favicon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600;700;900&display=swap" rel="stylesheet" />
@@ -253,7 +257,7 @@
               <select id="posts-board-filter" onchange="renderPostsPanel()" class="px-3 py-2 rounded-xl text-xs border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
                 <option value="all">全部看板</option>
                 <option value="應援物討論">應援物討論</option>
-                <option value="世運交通住宿">世運交通住宿</option>
+                <option value="高雄交通住宿">高雄交通住宿</option>
                 <option value="台北交通住宿">台北交通住宿</option>
                 <option value="現場認親揪團">現場認親揪團</option>
                 <option value="歌單閒聊">歌單閒聊</option>
@@ -414,7 +418,7 @@
   </div>
 
   <!-- MODAL: Edit Work -->
-  <div id="edit-work-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6" onclick="if(event.target===this) closeEditWorkModal()">
+  <div id="edit-work-modal" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-3 sm:p-6" onclick="if(event.target===this) closeEditWorkModal()">
     <div class="w-full max-w-2xl max-h-[92vh] rounded-3xl bg-white flex flex-col overflow-hidden shadow-2xl">
       <div class="px-5 py-4 border-b flex items-center justify-between" style="border-color: var(--border-subtle);">
         <h3 class="font-serif-tc text-lg font-bold" style="color: var(--secondary);">編輯應援作品資料</h3>
@@ -533,7 +537,7 @@
   </div>
 
   <!-- MODAL: Edit Post -->
-  <div id="edit-post-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6" onclick="if(event.target===this) closeEditPostModal()">
+  <div id="edit-post-modal" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-3 sm:p-6" onclick="if(event.target===this) closeEditPostModal()">
     <div class="w-full max-w-xl max-h-[92vh] rounded-3xl bg-white flex flex-col overflow-hidden shadow-2xl">
       <div class="px-5 py-4 border-b flex items-center justify-between" style="border-color: var(--border-subtle);">
         <h3 class="font-serif-tc text-lg font-bold" style="color: var(--secondary);">編輯討論文章</h3>
@@ -545,7 +549,7 @@
           <div>
             <label class="block text-xs font-bold mb-1">看板</label>
             <select id="ep-board" class="w-full px-3 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
-              <option value="應援物討論">應援物討論</option><option value="世運交通住宿">世運交通住宿</option><option value="台北交通住宿">台北交通住宿</option><option value="現場認親揪團">現場認親揪團</option><option value="歌單閒聊">歌單閒聊</option><option value="新手發問">新手發問</option><option value="票務交流">票務交流</option>
+              <option value="應援物討論">應援物討論</option><option value="高雄交通住宿">高雄交通住宿</option><option value="台北交通住宿">台北交通住宿</option><option value="現場認親揪團">現場認親揪團</option><option value="歌單閒聊">歌單閒聊</option><option value="新手發問">新手發問</option><option value="票務交流">票務交流</option>
             </select>
           </div>
           <div>
@@ -592,7 +596,7 @@
   </div>
 
   <!-- MODAL: Edit Member Name -->
-  <div id="edit-member-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeEditMemberModal()">
+  <div id="edit-member-modal" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onclick="if(event.target===this) closeEditMemberModal()">
     <div class="w-full max-w-sm rounded-3xl bg-white p-6 space-y-4 shadow-2xl">
       <div class="flex items-start justify-between">
         <div>
@@ -617,7 +621,7 @@
   </div>
 
   <!-- MODAL: Admin Reset Member Fixed Backup Code -->
-  <div id="reset-member-code-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeResetCodeModal()">
+  <div id="reset-member-code-modal" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onclick="if(event.target===this) closeResetCodeModal()">
     <div class="w-full max-w-md rounded-3xl bg-white p-6 space-y-4 shadow-2xl">
       <div class="flex items-start justify-between">
         <div>
@@ -646,7 +650,7 @@
   </div>
 
   <!-- MODAL: Quick Target Preview -->
-  <div id="admin-preview-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6" onclick="if(event.target===this) closePreviewModal()">
+  <div id="admin-preview-modal" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-3 sm:p-6" onclick="if(event.target===this) closePreviewModal()">
     <div class="w-full max-w-2xl max-h-[90vh] rounded-3xl bg-white flex flex-col overflow-hidden shadow-2xl">
       <div class="px-5 py-3.5 border-b flex items-center justify-between" style="border-color: var(--border-subtle);">
         <h3 id="preview-modal-title" class="font-serif-tc text-base font-bold" style="color: var(--secondary);">內容預覽</h3>
@@ -657,7 +661,7 @@
   </div>
 
   <!-- Universal Custom Confirm Modal -->
-  <div id="confirm-action-modal" class="hidden fixed inset-0 z-[75] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4" onclick="if(event.target===this) closeConfirmModal()">
+  <div id="confirm-action-modal" class="hidden fixed inset-0 z-[75] bg-black/50 flex items-center justify-center p-4" onclick="if(event.target===this) closeConfirmModal()">
     <div class="w-full max-w-xs rounded-2xl bg-white p-5 space-y-4 shadow-xl text-center">
       <div class="w-11 h-11 rounded-full bg-red-50 text-red-600 mx-auto flex items-center justify-center">
         <i data-lucide="alert-triangle" class="w-5 h-5"></i>

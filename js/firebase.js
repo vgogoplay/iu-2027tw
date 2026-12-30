@@ -1,5 +1,5 @@
 // =========================================================================
-// Firebase 11.6.1 初始化、登入驗證、頂層 8 集合封裝與選用 Storage 上傳（同 repo 前後台共用版）
+// Firebase 11.6.1 初始化（含多頁籤本機快取）、登入驗證、頂層 8 集合封裝與選用 Storage 上傳（同 repo 前後台共用版）
 // 完全對齊 firestore.rules：works, work_comments, posts, post_comments, reports, site_config, members, member_codes
 // 本地測試模式（IS_LOCAL_MODE）下：完全不載入 Firebase SDK、不發送任何雲端請求
 // =========================================================================
@@ -25,6 +25,30 @@ function ensureCloudReady() {
   if (IS_LOCAL_MODE || !db || !sdkFs) {
     throw new Error('目前為本地測試模式（純本地儲存），已封鎖所有雲端寫入。');
   }
+}
+
+// 建立 Firestore 連線並優先啟用 IndexedDB 本機持久化快取（支援多分頁共用，失敗時自動退回預設模式）
+const FIRESTORE_CACHE_SIZE_BYTES = 80 * 1024 * 1024; // 80 MiB（超過後自動由 LRU 機制回收舊資料）
+
+function createFirestoreDb(appInstance) {
+  try {
+    if (typeof sdkFs.initializeFirestore === 'function' && typeof sdkFs.persistentLocalCache === 'function') {
+      const cacheOpts = {
+        cacheSizeBytes: FIRESTORE_CACHE_SIZE_BYTES
+      };
+      if (typeof sdkFs.persistentMultipleTabManager === 'function') {
+        cacheOpts.tabManager = sdkFs.persistentMultipleTabManager();
+      }
+      const instance = sdkFs.initializeFirestore(appInstance, {
+        localCache: sdkFs.persistentLocalCache(cacheOpts)
+      });
+      console.info('[Firestore] 已啟用本機持久化快取（多頁籤共用，上限 80 MiB）');
+      return instance;
+    }
+  } catch (cacheErr) {
+    console.warn('Firestore persistent cache unavailable, fallback to default:', cacheErr);
+  }
+  return sdkFs.getFirestore(appInstance);
 }
 
 function isValidFirebaseConfig(cfg) {
@@ -103,7 +127,7 @@ async function initFirebase({ onWorks, onPosts, onSiteConfig, onWorkComments, on
 
     app = sdkApp.initializeApp(cfg);
     auth = sdkAuth.getAuth(app);
-    db = sdkFs.getFirestore(app);
+    db = createFirestoreDb(app);
 
     // 等待初次登入狀態還原（若已登入站長帳號則保留，否則匿名登入）
     const initialUser = await new Promise((resolve) => {
@@ -136,12 +160,14 @@ async function initFirebase({ onWorks, onPosts, onSiteConfig, onWorkComments, on
     setDbIndicator('cloud', SITE_OPTIONS.USE_STORAGE ? '雲端同步（含 Storage）' : '雲端同步中');
     if (onAuthUpdate) onAuthUpdate();
 
-    // 訂閱頂層集合：site_config/public, works, posts（及留言即時統計）
+    // 訂閱頂層集合：site_config/public, works, posts
+    // 前台取消全量訂閱 work_comments / post_comments（留言數改讀文件內 commentsCount，點開彈窗時才載入該篇留言以節省讀取與流量）
+    // 後台（isAdminPage: true）維持全量訂閱以供留言管理使用
     listenSiteConfig(onSiteConfig);
     listenWorks(onWorks);
     listenPosts(onPosts);
-    if (onWorkComments) listenAllWorkComments(onWorkComments);
-    if (onPostComments) listenAllPostComments(onPostComments);
+    if (isAdminPage && onWorkComments) listenAllWorkComments(onWorkComments);
+    if (isAdminPage && onPostComments) listenAllPostComments(onPostComments);
 
     sdkAuth.onAuthStateChanged(auth, (u) => {
       if (u) state.currentUser = u;
@@ -667,25 +693,32 @@ async function loginMemberWithCodeCloud(codeHash, fallbackPlainCode = '') {
     throw new Error('找不到此備用碼，請確認輸入是否正確。');
   }
   const codeData = codeSnap.data();
+  if (codeData.used === true) {
+    throw new Error('此組舊版單次備用碼已使用過，請重新註冊或使用其他備用碼登入。');
+  }
   const memberId = codeData.memberId;
   const memRef = sdkFs.doc(db, 'members', memberId);
+  // 固定單組備用碼可重複使用：先通過 member_codes 驗證並綁定本機 authUid，再讀取本人會員資料（避免他人讀取 backupCode）
+  try {
+    await sdkFs.updateDoc(memRef, {
+      authUid: state.currentUser?.uid || 'anon',
+      lastLoginCodeHash: codeHash,
+      updatedAt: sdkFs.serverTimestamp()
+    });
+  } catch (err) {
+    if (err?.code === 'not-found') {
+      throw new Error('此備用碼對應的會員資料已不存在。');
+    }
+    if (err?.code === 'permission-denied') {
+      throw new Error('此組備用碼已失效（可能已重設為新碼）或無權限驗證。');
+    }
+    throw err;
+  }
   const memSnap = await sdkFs.getDoc(memRef);
   if (!memSnap.exists()) {
     throw new Error('此備用碼對應的會員資料已不存在。');
   }
   const mem = memSnap.data();
-  if (Number(codeData.codeGen || 1) !== Number(mem.codeGen || 1)) {
-    throw new Error('此組備用碼已失效（已重新產生過新的固定備用碼）。');
-  }
-  if (codeData.used === true) {
-    throw new Error('此組舊版單次備用碼已使用過，請重新註冊或使用其他備用碼登入。');
-  }
-  // 固定單組備用碼可重複使用：登入時不標記 used: true
-  await sdkFs.updateDoc(memRef, {
-    authUid: state.currentUser?.uid || 'anon',
-    lastLoginCodeHash: codeHash,
-    updatedAt: sdkFs.serverTimestamp()
-  });
   return {
     id: memberId,
     name: mem.name,

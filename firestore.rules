@@ -39,7 +39,7 @@ service cloud.firestore {
         );
     }
 
-    // 判斷是否為該作品／文章的作者本人（支援以備用碼跨裝置重新登入後之 memberId 綁定）
+    // 判斷是否為該作品／文章／留言的作者本人（支援以備用碼跨裝置重新登入後之 memberId 綁定）
     function isContentOwner() {
       return isSignedIn() && (
         resource.data.get('authorUid', '') == request.auth.uid
@@ -51,6 +51,20 @@ service cloud.firestore {
       );
     }
 
+    // 新增內容時強制驗證 authorUid（與非空 memberId）確實歸屬目前登入者，避免偽造他人身分
+    function validCreateAuthor() {
+      let mid = request.resource.data.get('memberId', '');
+      return request.resource.data.get('authorUid', '') == request.auth.uid
+        && (
+          mid == ''
+          || (
+            mid is string
+            && exists(/databases/$(database)/documents/members/$(mid))
+            && get(/databases/$(database)/documents/members/$(mid)).data.authUid == request.auth.uid
+          )
+        );
+    }
+
     // ========== 1. 應援作品集合 works ==========
     match /works/{workId} {
       allow read: if true;
@@ -59,6 +73,7 @@ service cloud.firestore {
         isSignedIn()
         && uploadsOpen()
         && validSize(32)
+        && validCreateAuthor()
         && request.resource.data.get('pinned', false) == false
         && request.resource.data.get('isPinned', false) == false
       );
@@ -93,7 +108,7 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // ========== 2. 應援返圖／感謝留言 work_comments ==========
+    // ========== 2. 應援留言 work_comments ==========
     match /work_comments/{commentId} {
       allow read: if true;
 
@@ -101,6 +116,7 @@ service cloud.firestore {
         isSignedIn()
         && uploadsOpen()
         && validSize(20)
+        && validCreateAuthor()
       );
 
       allow update: if isAdmin() || (
@@ -131,6 +147,7 @@ service cloud.firestore {
         isSignedIn()
         && uploadsOpen()
         && validSize(32)
+        && validCreateAuthor()
         && request.resource.data.get('pinned', false) == false
         && request.resource.data.get('isPinned', false) == false
       );
@@ -171,6 +188,7 @@ service cloud.firestore {
         isSignedIn()
         && uploadsOpen()
         && validSize(20)
+        && validCreateAuthor()
       );
 
       allow update: if isAdmin() || (
@@ -196,7 +214,9 @@ service cloud.firestore {
     // ========== 5. 檢舉／失效回報 reports（僅站長可讀） ==========
     match /reports/{reportId} {
       allow read: if isAdmin();
-      allow create: if isSignedIn() && validSize(15);
+      allow create: if isSignedIn()
+        && validSize(15)
+        && request.resource.data.get('reporterUid', '') == request.auth.uid;
       allow update, delete: if isAdmin();
     }
 
@@ -206,9 +226,9 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // ========== 7. 會員資料 members（含顯示名稱與 5 碼備用碼，僅限本人取得與站長列出管理） ==========
+    // ========== 7. 會員資料 members（僅本人 authUid 或站長可讀，避免備用碼外洩） ==========
     match /members/{memberId} {
-      allow get: if isSignedIn();
+      allow get: if isAdmin() || (isSignedIn() && resource.data.get('authUid', '') == request.auth.uid);
       allow list: if isAdmin();
 
       allow create: if isAdmin() || (
@@ -219,6 +239,11 @@ service cloud.firestore {
         && request.resource.data.name.size() >= 1
         && request.resource.data.name.size() <= 30
         && request.resource.data.authUid == request.auth.uid
+        && request.resource.data.codeGen == 1
+        && request.resource.data.codeHash is string
+        && request.resource.data.codeHash.size() == 64
+        && !exists(/databases/$(database)/documents/member_codes/$(request.resource.data.codeHash))
+        && getAfter(/databases/$(database)/documents/member_codes/$(request.resource.data.codeHash)).data.memberId == memberId
       );
 
       allow update: if isAdmin() || (
@@ -228,16 +253,17 @@ service cloud.firestore {
         ])
         && request.resource.data.authUid == request.auth.uid
         && request.resource.data.lastLoginCodeHash is string
+        && request.resource.data.lastLoginCodeHash.size() == 64
         && exists(/databases/$(database)/documents/member_codes/$(request.resource.data.lastLoginCodeHash))
         && get(/databases/$(database)/documents/member_codes/$(request.resource.data.lastLoginCodeHash)).data.memberId == memberId
         && get(/databases/$(database)/documents/member_codes/$(request.resource.data.lastLoginCodeHash)).data.used == false
-        && get(/databases/$(database)/documents/member_codes/$(request.resource.data.lastLoginCodeHash)).data.codeGen == resource.data.codeGen
+        && get(/databases/$(database)/documents/member_codes/$(request.resource.data.lastLoginCodeHash)).data.get('codeGen', 1) == resource.data.get('codeGen', 1)
       );
 
       allow delete: if isAdmin();
     }
 
-    // ========== 8. 備用碼雜湊索引 member_codes（嚴禁 list 枚舉） ==========
+    // ========== 8. 備用碼雜湊索引 member_codes（嚴禁 list 枚舉、僅限註冊新會員時成對建立） ==========
     match /member_codes/{codeHash} {
       allow get: if isSignedIn();
       allow list: if false;
@@ -246,17 +272,17 @@ service cloud.firestore {
         isSignedIn()
         && uploadsOpen()
         && validSize(8)
+        && codeHash.size() == 64
         && request.resource.data.used == false
+        && request.resource.data.codeGen == 1
         && request.resource.data.memberId is string
+        && request.resource.data.memberId.size() > 0
+        && !exists(/databases/$(database)/documents/members/$(request.resource.data.memberId))
+        && getAfter(/databases/$(database)/documents/members/$(request.resource.data.memberId)).data.authUid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/members/$(request.resource.data.memberId)).data.codeHash == codeHash
       );
 
-      allow update: if isAdmin() || (
-        isSignedIn()
-        && resource.data.used == false
-        && request.resource.data.used == true
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used', 'usedAt'])
-      );
-
+      allow update: if isAdmin();
       allow delete: if isAdmin();
     }
 

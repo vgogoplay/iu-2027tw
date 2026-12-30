@@ -1,66 +1,59 @@
-# 2027 IU〈A Known Person〉高雄場・台北場 · 應援 ibon 共享站（前後台同儲存庫整合版・16 檔）
+# 2027 IU〈A Known Person〉高雄場・台北場 · 應援 ibon 共享站
 
-本版本已將前台與後台的共用檔（`config.js`、`css/styles.css`、`js/state.js`、`js/firebase.js`）完整合併，可直接整包放進同一個 GitHub 儲存庫（`vgogoplay/iu-2027-kh`），**不會再有同名覆蓋衝突**。
+前後台同儲存庫整合版（GitHub Pages：`vgogoplay/iu-2027tw` + Firebase Spark 免費方案）。
 
-* **前台（`index.html`）**：畫面內**沒有任何後台入口、按鈕、分頁或 `#admin` 路由**。
-* **後台（`admin.html`）**：獨立頁面管理，需通過 **Firebase Auth 站長 Email／密碼** 與 **`firestore.rules` 的 `isAdmin()` UID 驗證** 才能讀取與操作資料。
-  * 若想降低網址被猜到的機率，可直接把 `admin.html` 改名為隨機檔名（例如 `iu-ops-8k3p9x.html`），所有功能皆不受影響。
-  * 前台開啟時不會登出同網域已登入的後台工作階段。
+* **前台（`index.html`）**：公開瀏覽與會員互動介面，不含任何後台入口或路由。
+* **後台（`admin.html`）**：獨立管理頁面（已加入 `noindex, nofollow` 與網站圖示），需通過 Firebase Auth 站長 Email／密碼與 `firestore.rules` 的 `isAdmin()` UID 驗證。若要進一步隱藏網址，可自行將 `admin.html` 改名為隨機檔名（並刪除原本的 `admin.html`）。
 
-## 本版更新重點（v17）
+## 本版優化重點（v39）
 
-* **上傳作品（與編輯作品）調整為「應援分類」顯示在最前面**：
-  * 將 `應援分類`（`#f-category`、`#uew-category`、`#ew-category`）移至表單最上方（主視覺圖片之前）。
-  * **只有選擇「票夾」時**，才會顯示並送出「**分享方式**（提供 7-11 ibon 取件編號／僅提供原圖下載自印、取件編號、檔名資訊、無期限／指定到期日、QR Code 截圖）」與「**建議列印設定**（色彩／單雙面／紙張）」。
-  * 選擇**票夾以外的分類**（小卡、手幅、貼紙、明信片、透卡/杯套、其他）時，自動隱藏上述兩大區塊且免填（送出與預覽時不寫入 ibon 資訊與列印設定，`qrUrl` 清空、`shareMode` 設為 `'download'`、`settings` 為 `[]`）。
-  * 作品卡片與詳情彈窗同步最佳化：非票夾作品不再出現空白列印設定區塊或「重要！建議列印設定」空標題（有填寫備註時改顯示簡潔的「作品說明／提醒」）。
+* **安全性補強（需同步發布 `firestore.rules`）**
+  * `members/{memberId}` 改為僅本人（`authUid == request.auth.uid`）或站長可讀取，防堵匿名訪客讀出備用碼明碼。
+  * `member_codes/{codeHash}` 禁止對既有會員新增偽造登入碼（僅限註冊新會員時透過 `writeBatch` + `getAfter()` 成對建立），並鎖定 `update` 僅限站長。
+  * `works`、`work_comments`、`posts`、`post_comments`、`reports` 的 `create` 規則強制驗證 `authorUid`／`reporterUid` 與非空 `memberId` 歸屬。
+  * 備用碼維持原本 **5 碼**規格（未更動長度與既有操作體驗）。
+* **Firebase 流量與效能優化**
+  * `js/firebase.js` 升級至啟用 IndexedDB 多頁籤本機持久化快取（上限 80 MiB），並取消前台首頁全量訂閱 `work_comments`／`post_comments`（快照監聽器從 5 個降至 3 個，點開彈窗時才載入該篇留言）。
+  * Base64 上傳圖片壓縮上限調降：主圖／討論區附圖上限 `800px` / `q=0.72` / `300,000` 字元；QR Code 上限 `480px` / `q=0.75` / `150,000` 字元。
+  * 靜態圖片瘦身：`favicon.png`（256 色 PNG）、`og-cover.png`（256 色 PNG）、`images/hero-bg.webp`（WebP q=82），總體減少約 61% 靜態圖體積。
+  * 應援牆改為局部更新單張卡片（`updateWorkCardUI`），複製編號、按讚、加減清單與載入留言時不再整牆重繪；補齊清單與後台縮圖 `loading="lazy"`，移除隱藏彈窗背景的 `backdrop-blur`。
+* **功能與舊設定修復**
+  * 補回前台 `#site-announcement-bar` 全站公告橫幅（後台開啟公告即可顯示並支援關閉）。
+  * `config.js` 與 `js/state.js` 同步將作品上傳冷卻設為 `3` 秒、預設網址與備份檔名統一為 `iu-2027tw`，並清理已移除的 `#hero-venue-*` DOM 更新程式。
+  * `index.html` 的 `theme-color` 更新為薰衣草主色 `#935B90`；`admin.html` 看板統一改為「高雄交通住宿」（`js/admin-page.js` 相容舊資料「世運交通住宿」）。
+  * `css/styles.css` 移除未使用的舊主題選擇器；統一作品詳情與卡片上的「留言」文字。
 
-## 既有更新重點（v16）
+## 儲存庫整理與部署步驟
 
-* **新增「台北場（2027.04.17 六 – 04.18 日）」與高雄場（2027.02.13 六 – 02.14 日）並列支援**：
-  * 頁首標題、主視覺（Hero）雙城場次卡與頁尾同步更新，點擊主視覺任一場次即可直接跳轉並篩選該城市應援作品。
-  * 應援牆 `#session-filter` 新增「高雄場 2/13、2/14」、「台北場 4/17、4/18」與「全場通用」篩選，且篩選任一單場時會自動包含對應雙日通用與全場通用（亦相容舊版 `台北場`／`臺北` 字樣）。
-  * 上傳與編輯作品（`#f-session`、`#uew-session`）新增「台北雙日通用（4/17–4/18）」、「台北場 4/17 (六)」、「台北場 4/18 (日)」，預設值改為「高雄＋台北 全場通用」。
-  * 討論區新增 **`台北交通住宿`** 看板、熱門標籤 `台北場` 及台北場次標籤，並把 `p.session` 納入討論區搜尋範圍；編輯舊文章／舊作品時自動保留原有場次值。
-  * 後台全站設定新增 **`台北場場館顯示文字（#cfg-venue-taipei）`**（預設「台北場（場館資訊待公告）」），官方公布場館後可隨時從後台直接更新，不需重傳程式碼；`firestore.rules` 無變動。
+1. **上傳覆蓋本更新包（`iu-2027tw-optimize-v39.zip`）內的檔案**（路徑直接對應儲存庫根目錄）。
+2. **發布最新 `firestore.rules`（必要）**：到 **Firebase Console → Firestore Database → 規則（Rules）**，貼上最新版 `firestore.rules` 全文並按 **「發布（Publish）」**。
+3. **在 GitHub 儲存庫手動刪除以下舊檔／冗餘檔**：
+   * `iu-ops-8k3p9x.html`（舊版高雄單場後台）
+   * `images/hero-bg.jpg`（已改由 `images/hero-bg.webp` 取代）
+   * `.DS_Store`、`js/.DS_Store`（與任何 `__MACOSX/` 目錄）
+4. 等 GitHub Pages 部署完成（約 1～2 分鐘）後強制重新整理測試。
 
-## 既有更新重點（v15）
+## 目前網站檔案結構（共 25 個檔案）
 
-* **修正後台登入錯誤（承 v14）**：`js/admin-page.js` 補齊 `listenAllWorkComments`、`listenAllPostComments` 匯入。
-* **會員中心簡化與鎖定**：
-  * **備用碼狀態**僅保留單行：「`備用碼狀態`｜`5 碼備用碼`｜`複製`」（移除說明文字與「重新產生 5 碼備用碼」按鈕；站長仍可從後台重設）。
-  * **顯示名稱**註冊後不可修改（移除輸入框與「更新」按鈕，並同步收緊 `firestore.rules` 禁止一般使用者修改 `name`）。
-* **討論區發文與留言固定使用會員名稱**：
-  * 發文／編輯文章的「暱稱」自動帶入會員自身名稱且設為唯讀不可修改（送出時亦強制以會員名稱寫入）。
-  * 留言區**移除「匿名留言」選項與自訂暱稱輸入框**，改為固定顯示自身會員名稱且不可修改。
-
-## 既有整合功能（v13）
-
-* 合併 v12 所有最新前台與後台功能，解決 `js/firebase.js` 與 `js/state.js` 混傳衝突。
-* 應援牆支援「**一般／縮圖（2×1 純圖片）**」切換模式並記住偏好。
-* 暱稱／顯示名稱統一限制「**中文最多 6 字、英文最多 10 字**」。
-* 頂部站名與會員暱稱列僅在「應援牆」分頁顯示（手機版其餘分頁隱藏空 header）。
-* 註冊點保存後自動生成 **5 碼備用碼**，會員中心「備用碼狀態」與後台會員列表皆可直接查看與複製。
-* 前台新增「**問題回報給管理員**」（右下角浮動「回報」鈕、頁尾、會員中心），送出至後台回報佇列。
-* 後台含 **會員列表管理**、回報類型篩選（全站回報／作品／文章）、7 集合 JSON 備份；本地測試模式下與同資料夾前台共用 `localStorage`。
-
-## 上傳與部署（16 檔）
-
-| 檔案路徑 | 用途 |
+| 路徑 | 說明 |
 | :--- | :--- |
-| `index.html` | 公開前台主頁（無任何後台介面與連結） |
-| `admin.html` | 站長管理後台主頁（可自行改為隨機檔名） |
-| `config.js` | 共用 Firebase 設定與 `ENV_MODE: 'auto'` |
-| `firestore.rules` | Firestore 安全規則（請貼至 Firebase Console → Rules → Publish；不需上傳到公開網址亦可刪除） |
+| `index.html` | 公開前台主頁（含主視覺、應援牆、討論區、上傳、教學、公告橫幅） |
+| `admin.html` | 站長管理後台主頁（含 `noindex` 與網站圖示） |
+| `config.js` | Firebase 連線設定與冷卻時間（`COOLDOWN_WORK_SEC: 3`） |
+| `firestore.rules` | Firestore 安全規則（含防備用碼外洩與防偽造身分） |
+| `.gitignore` | 排除 macOS／編輯器隱藏檔 |
 | `README.md` | 本說明 |
-| `css/styles.css` | 薰衣草淡紫色票前台＋後台合併樣式 |
-| `js/seed-data.js` | 分類、看板與空預設公告 |
-| `js/state.js` | 合併後共用狀態（含 `galleryViewMode`、`isAdmin`、暱稱長度驗證） |
-| `js/firebase.js` | 合併後 Firebase 11.6.1 封裝（含 `isAdminPage` 隔離、5 碼備用碼、全站回報與全部後台管理 API） |
-| `js/member.js` | 會員註冊（5 碼備用碼）、登入與會員中心 |
-| `js/gallery.js` | 應援牆、一般／縮圖切換、編輯作品與返圖留言 |
-| `js/upload.js` | 全選填上傳表單與即時預覽 |
-| `js/forum.js` | 討論區、文章編輯與樓層留言 |
-| `js/report.js` | 作品／文章檢舉與全站文字回報彈窗 |
-| `js/main.js` | 前台路由與啟動（明確傳入 `isAdminPage: false`） |
-| `js/admin-page.js` | 後台邏輯（明確傳入 `isAdminPage: true`，本地連結自動對接 `./index.html`） |
+| `favicon.png` / `og-cover.png` | 壓縮後網站圖示與社群分享封面 |
+| `css/styles.css` | 薰衣草淡紫色票主題樣式（已移除舊主題選擇器） |
+| `images/hero-bg.webp` | 主視覺人像 WebP 圖（取代原 JPG） |
+| `images/nav-*.jpg` | 手機版底部導覽列 5 張頭像 |
+| `js/seed-data.js` | 分類、看板與預設設定 |
+| `js/state.js` | 共用狀態、圖片壓縮預設與工具函式 |
+| `js/firebase.js` | Firebase 11.6.1 封裝（多頁籤本機快取、延遲載入留言、安全登入流程） |
+| `js/member.js` | 會員系統（維持 5 碼備用碼） |
+| `js/gallery.js` | 應援共享牆、局部更新、作品編輯與留言編輯／刪除 |
+| `js/upload.js` | 上傳作品表單（票夾專屬欄位與緊縮壓縮上限） |
+| `js/forum.js` | 討論區、文章與樓層留言編輯／刪除 |
+| `js/report.js` | 檢舉與全站回報彈窗 |
+| `js/main.js` | 前台分頁路由與啟動入口 |
+| `js/admin-page.js` | 後台邏輯（相容舊看板名稱、5 碼重設、7 集合備份） |

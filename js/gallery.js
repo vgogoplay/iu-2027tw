@@ -342,13 +342,13 @@ function buildCardHTML(item, isPreview = false) {
        </div>`;
 
   return `
-    <article ${isPreview ? '' : `onclick="openDetailModal('${safeId}')"`} class="theme-surface rounded-2xl overflow-hidden flex flex-col ${isPreview ? '' : 'card-hover cursor-pointer'} ${expired ? 'card-expired' : ''}">
+    <article ${isPreview ? '' : `data-work-id="${safeId}" onclick="openDetailModal('${safeId}')"`} class="theme-surface rounded-2xl overflow-hidden flex flex-col ${isPreview ? '' : 'card-hover cursor-pointer'} ${expired ? 'card-expired' : ''}">
       <div class="preview-img-wrap relative aspect-[10/7] bg-gray-100 overflow-hidden">
         <img src="${imgSrc}" alt="${escapeHtml(item.title)}" class="w-full h-full object-cover" loading="lazy" />
         <div class="absolute top-2.5 left-2.5 flex flex-wrap gap-1.5">
           ${item.pinned ? `<span class="pin-badge px-2 py-0.5 rounded-full text-[10px] font-bold shadow-sm inline-flex items-center gap-0.5">📌 置頂</span>` : ''}
           <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/95 shadow-sm" style="color: var(--secondary);">${escapeHtml(item.category || '應援')}</span>
-          ${item.version ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-black/60 text-white backdrop-blur-sm">${escapeHtml(item.version)}</span>` : ''}
+          ${item.version ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-black/65 text-white">${escapeHtml(item.version)}</span>` : ''}
         </div>
         <div class="absolute top-2.5 right-2.5 flex flex-col items-end gap-1">
           ${expiryBadge}
@@ -381,27 +381,68 @@ function buildCardHTML(item, isPreview = false) {
 
         <div class="pt-2 border-t flex items-center justify-between text-xs" style="border-color: var(--border-subtle);">
           <div class="flex items-center gap-3">
-            <button type="button" ${isPreview ? 'disabled' : `onclick="event.stopPropagation(); toggleLike('${safeId}')"`} class="inline-flex items-center gap-1 font-semibold transition hover:opacity-80 ${liked ? 'text-rose-500' : ''}" style="${liked ? '' : 'color: var(--text-muted);'}">
+            <button type="button" data-role="like-btn" ${isPreview ? 'disabled' : `onclick="event.stopPropagation(); toggleLike('${safeId}')"`} class="inline-flex items-center gap-1 font-semibold transition hover:opacity-80 ${liked ? 'text-rose-500' : ''}" style="${liked ? '' : 'color: var(--text-muted);'}">
               <i data-lucide="heart" class="w-4 h-4 ${liked ? 'fill-rose-500' : ''}"></i>
-              <span>${item.likes || 0}</span>
+              <span data-role="like-count">${item.likes || 0}</span>
             </button>
-            <span class="inline-flex items-center gap-1" style="color: var(--text-muted);" title="返圖／感謝留言數">
+            <span class="inline-flex items-center gap-1" style="color: var(--text-muted);" title="留言數">
               <i data-lucide="message-circle" class="w-3.5 h-3.5"></i>
-              <span>${isPreview ? 0 : getWorkCommentCount(item)}</span>
+              <span data-role="comment-count">${isPreview ? 0 : getWorkCommentCount(item)}</span>
             </span>
             <span class="inline-flex items-center gap-1" style="color: var(--text-muted);" title="複製列印次數">
               <i data-lucide="copy" class="w-3.5 h-3.5"></i>
-              <span>${item.copies || 0}</span>
+              <span data-role="copy-count">${item.copies || 0}</span>
             </span>
           </div>
-          <button type="button" ${isPreview ? 'disabled' : `onclick="event.stopPropagation(); toggleQueue('${safeId}')"`} class="inline-flex items-center gap-1 font-semibold px-2.5 py-1 rounded-full transition" style="${inQueue ? 'background-color: var(--primary-soft); color: var(--primary);' : 'color: var(--text-muted);'}">
+          <button type="button" data-role="queue-btn" data-in-queue="${inQueue ? '1' : '0'}" ${isPreview ? 'disabled' : `onclick="event.stopPropagation(); toggleQueue('${safeId}')"`} class="inline-flex items-center gap-1 font-semibold px-2.5 py-1 rounded-full transition" style="${inQueue ? 'background-color: var(--primary-soft); color: var(--primary);' : 'color: var(--text-muted);'}">
             <i data-lucide="${inQueue ? 'bookmark-check' : 'bookmark-plus'}" class="w-4 h-4"></i>
-            <span>${inQueue ? '已加清單' : '列印清單'}</span>
+            <span data-role="queue-label">${inQueue ? '已加清單' : '列印清單'}</span>
           </button>
         </div>
       </div>
     </article>
   `;
+}
+
+// 局部更新單張作品卡片數字與按鈕狀態（避免每次按讚、複製、開彈窗就整牆重繪）
+function updateWorkCardUI(id) {
+  const item = state.allItems.find((i) => i.id === id);
+  if (!item) return;
+  const grid = document.getElementById('gallery-grid');
+  if (!grid) return;
+  const card = [...grid.querySelectorAll('article[data-work-id]')].find((el) => el.dataset.workId === id);
+  if (!card) return;
+
+  const liked = state.likedIds.has(id);
+  const inQueue = state.printQueue.some((q) => q.id === id);
+
+  const likeBtn = card.querySelector('[data-role="like-btn"]');
+  if (likeBtn) {
+    likeBtn.classList.toggle('text-rose-500', liked);
+    likeBtn.style.color = liked ? '' : 'var(--text-muted)';
+    const likeIcon = likeBtn.querySelector('svg, i');
+    if (likeIcon) likeIcon.classList.toggle('fill-rose-500', liked);
+  }
+  const likeCnt = card.querySelector('[data-role="like-count"]');
+  if (likeCnt) likeCnt.textContent = String(item.likes || 0);
+
+  const cmtCnt = card.querySelector('[data-role="comment-count"]');
+  if (cmtCnt) cmtCnt.textContent = String(getWorkCommentCount(item));
+
+  const copyCnt = card.querySelector('[data-role="copy-count"]');
+  if (copyCnt) copyCnt.textContent = String(item.copies || 0);
+
+  const qBtn = card.querySelector('[data-role="queue-btn"]');
+  if (qBtn) {
+    const wasInQueue = qBtn.dataset.inQueue === '1';
+    qBtn.dataset.inQueue = inQueue ? '1' : '0';
+    qBtn.style.backgroundColor = inQueue ? 'var(--primary-soft)' : '';
+    qBtn.style.color = inQueue ? 'var(--primary)' : 'var(--text-muted)';
+    if (wasInQueue !== inQueue) {
+      qBtn.innerHTML = `<i data-lucide="${inQueue ? 'bookmark-check' : 'bookmark-plus'}" class="w-4 h-4"></i><span data-role="queue-label">${inQueue ? '已加清單' : '列印清單'}</span>`;
+      refreshIcons();
+    }
+  }
 }
 
 // =========================================================================
@@ -415,7 +456,7 @@ async function copyIbonCode(id, code) {
   const item = state.allItems.find((i) => i.id === id);
   if (item) {
     item.copies = (item.copies || 0) + 1;
-    applyFilters();
+    updateWorkCardUI(id);
     if (state.firebaseReady && !item.isSeed && !String(id).startsWith('local-')) {
       try {
         await adjustDocCounter('works', id, 'copies', 1);
@@ -447,7 +488,7 @@ async function toggleLike(id) {
     item.likes = (item.likes || 0) + 1;
   }
   setLS(LS_KEYS.likes, [...state.likedIds]);
-  applyFilters();
+  updateWorkCardUI(id);
 
   if (state.firebaseReady && !item.isSeed && !String(id).startsWith('local-')) {
     try {
@@ -487,7 +528,7 @@ function toggleQueue(id) {
   }
   setLS(LS_KEYS.queue, state.printQueue);
   updateQueueUI();
-  applyFilters();
+  updateWorkCardUI(id);
 }
 
 function toggleQueueDone(id) {
@@ -500,10 +541,11 @@ function toggleQueueDone(id) {
 }
 
 function clearCompletedQueue() {
+  const removedIds = state.printQueue.filter((q) => q.done).map((q) => q.id);
   state.printQueue = state.printQueue.filter((q) => !q.done);
   setLS(LS_KEYS.queue, state.printQueue);
   updateQueueUI();
-  applyFilters();
+  removedIds.forEach((rid) => updateWorkCardUI(rid));
 }
 
 function updateQueueUI() {
@@ -538,7 +580,7 @@ function updateQueueUI() {
       return `
         <div class="bg-white rounded-2xl p-3 border flex gap-3 items-start ${q.done ? 'opacity-65' : ''}" style="border-color: var(--border-subtle);">
           <input type="checkbox" ${q.done ? 'checked' : ''} onchange="toggleQueueDone('${qId}')" class="w-4 h-4 mt-1 rounded accent-[#128050] cursor-pointer" />
-          <img src="${qImg}" alt="" class="w-14 h-14 rounded-xl object-cover shrink-0 bg-gray-100" />
+          <img src="${qImg}" alt="" class="w-14 h-14 rounded-xl object-cover shrink-0 bg-gray-100" loading="lazy" />
           <div class="flex-1 min-w-0 space-y-1">
             <div class="text-xs font-bold truncate ${q.done ? 'line-through' : ''}" style="color: var(--secondary);">${escapeHtml(q.title)}</div>
             ${q.ibonCode ? `
@@ -859,7 +901,7 @@ function loadComments(workId) {
       state.workCommentCounts[workId] = items.length;
       const w = state.allItems.find((x) => x.id === workId);
       if (w) w.commentsCount = items.length;
-      applyFilters();
+      updateWorkCardUI(workId);
       renderComments(items);
     });
   } else {
@@ -868,7 +910,7 @@ function loadComments(workId) {
     state.workCommentCounts[workId] = arr.length;
     const w = state.allItems.find((x) => x.id === workId);
     if (w) w.commentsCount = arr.length;
-    applyFilters();
+    updateWorkCardUI(workId);
     renderComments(arr);
   }
 }
@@ -1092,7 +1134,7 @@ function confirmDeleteWorkComment(workId, commentId) {
           state.workCommentCounts[targetWorkId] = nextArr.length;
           const w = state.allItems.find((x) => x.id === targetWorkId);
           if (w) w.commentsCount = nextArr.length;
-          applyFilters();
+          updateWorkCardUI(targetWorkId);
           if (state.currentDetailItemId === targetWorkId) {
             if (editingWorkCommentId === commentId) editingWorkCommentId = '';
             renderComments(nextArr);
@@ -1168,7 +1210,7 @@ async function submitComment(e, workId) {
       }
       recordCooldown('work_comment');
       if (input) input.value = '';
-      showToast('感謝留言已送出！', 'success');
+      showToast('留言已送出！', 'success');
     } else {
       const all = getLS(LS_KEYS.fallbackComments, {});
       all[workId] = [payload, ...(all[workId] || [])];
@@ -1185,7 +1227,7 @@ async function submitComment(e, workId) {
       recordCooldown('work_comment');
       if (input) input.value = '';
       renderComments(all[workId]);
-      showToast('感謝留言已送出！（本地測試）', 'success');
+      showToast('留言已送出！（本地測試）', 'success');
     }
   } catch (err) {
     console.error(err);
@@ -1197,7 +1239,7 @@ function confirmDeleteWork(id) {
   if (!requireMemberLogin('刪除作品')) return;
   openConfirmModal({
     title: '確定要刪除這件作品嗎？',
-    message: '刪除後將一併移除底下的返圖留言，且無法復原。',
+    message: '刪除後將一併移除底下的留言，且無法復原。',
     confirmText: '確認刪除',
     onConfirm: async () => {
       try {
@@ -1367,9 +1409,10 @@ async function handleUserEditImage(event, type) {
   const file = event.target?.files?.[0];
   if (!file) return;
   try {
-    const maxW = type === 'main' ? 960 : 560;
-    const maxChars = type === 'main' ? 540000 : 210000;
-    const dataUrl = await compressImage(file, maxW, 0.78, maxChars);
+    const maxW = type === 'main' ? 800 : 480;
+    const maxChars = type === 'main' ? 300000 : 150000;
+    const quality = type === 'main' ? 0.72 : 0.75;
+    const dataUrl = await compressImage(file, maxW, quality, maxChars);
     if (type === 'main') {
       uewImageData = dataUrl;
       uewImageCleared = false;

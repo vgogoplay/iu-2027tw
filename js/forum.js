@@ -958,7 +958,7 @@ async function handleForumImageUpload(e) {
   const file = e.target?.files?.[0];
   if (!file) return;
   try {
-    composeImageBase64 = await compressImage(file, 960, 0.78, 560000);
+    composeImageBase64 = await compressImage(file, 800, 0.72, 300000);
     composeImageCleared = false;
     const preview = document.getElementById('cp-image-preview');
     if (preview) preview.src = composeImageBase64;

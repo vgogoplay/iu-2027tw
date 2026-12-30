@@ -4,10 +4,7 @@
    ========================================================================== */
 
 :root,
-[data-theme="lavender"],
-[data-theme="purple"],
-[data-theme="green"],
-[data-theme="white"] {
+[data-theme="lavender"] {
   --bg-paper: #FAF3FB;
   --bg-surface: #FFFFFF;
   --bg-soft: #F2E4F5;

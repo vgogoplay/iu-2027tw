@@ -116,6 +116,11 @@ function sha256Hex(str) {
   return h.map((v) => v.toString(16).padStart(8, '0')).join('');
 }
 
+const LEGACY_BOARD_MAP = { '世運交通住宿': '高雄交通住宿' };
+function normalizeBoardName(board) {
+  return LEGACY_BOARD_MAP[board] || board || '應援物討論';
+}
+
 function generateOneCode() {
   const arr = new Uint8Array(5);
   if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
@@ -142,7 +147,7 @@ function bindFrontendLinks() {
     });
     return;
   }
-  const base = safeHttpUrl(SITE_OPTIONS.FRONTEND_URL || 'https://vgogoplay.github.io/iu-2027-kh/');
+  const base = safeHttpUrl(SITE_OPTIONS.FRONTEND_URL || 'https://vgogoplay.github.io/iu-2027tw/');
   if (!base) return;
   const cleanBase = base.split('#')[0];
   document.querySelectorAll('[data-frontend-link]').forEach((a) => {
@@ -698,7 +703,7 @@ function renderWorksPanel() {
     return `
       <div class="p-3.5 rounded-2xl border bg-white flex flex-col md:flex-row md:items-center justify-between gap-3" style="border-color: var(--border-subtle);">
         <div class="flex items-start gap-3 min-w-0">
-          <img src="${thumb}" alt="" class="w-16 h-12 rounded-xl object-cover shrink-0 bg-gray-100 border" style="border-color: var(--border-subtle);" />
+          <img src="${thumb}" alt="" class="w-16 h-12 rounded-xl object-cover shrink-0 bg-gray-100 border" style="border-color: var(--border-subtle);" loading="lazy" />
           <div class="min-w-0 space-y-1">
             <div class="flex flex-wrap items-center gap-1.5">
               ${w.pinned ? `<span class="pin-badge px-2 py-0.5 rounded-full text-[10px] font-bold">置頂</span>` : ''}
@@ -922,7 +927,8 @@ function renderPostsPanel() {
 
   const list = state.forumRemotePosts
     .filter((p) => {
-      if (boardFilter !== 'all' && p.board !== boardFilter) return false;
+      const bName = normalizeBoardName(p.board);
+      if (boardFilter !== 'all' && bName !== boardFilter) return false;
       if (q) {
         const hay = [p.title, p.content, p.authorName, p.board, ...(p.tags || [])].join(' ').toLowerCase();
         if (!hay.includes(q)) return false;
@@ -943,7 +949,7 @@ function renderPostsPanel() {
         <div class="min-w-0 space-y-1">
           <div class="flex flex-wrap items-center gap-1.5">
             ${p.pinned ? `<span class="pin-badge px-2 py-0.5 rounded-full text-[10px] font-bold">置頂</span>` : ''}
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold theme-soft">${escapeHtml(p.board)}</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold theme-soft">${escapeHtml(normalizeBoardName(p.board))}</span>
             <strong class="text-sm truncate max-w-[380px]" style="color: var(--secondary);">${escapeHtml(p.title)}</strong>
           </div>
           <div class="text-[11px] flex flex-wrap items-center gap-x-3 gap-y-0.5" style="color: var(--text-muted);">
@@ -967,7 +973,7 @@ function openEditPostModal(id) {
   const p = state.forumRemotePosts.find((x) => x.id === id);
   if (!p) return;
   document.getElementById('ep-id').value = p.id;
-  document.getElementById('ep-board').value = p.board || '應援物討論';
+  document.getElementById('ep-board').value = normalizeBoardName(p.board);
   document.getElementById('ep-session').value = p.session || '';
   document.getElementById('ep-author').value = p.authorName || '匿名 UAENA';
   document.getElementById('ep-title').value = p.title || '';
@@ -1820,7 +1826,7 @@ function previewPost(id) {
   document.getElementById('preview-modal-body').innerHTML = `
     <div class="space-y-3">
       <div class="flex flex-wrap items-center gap-1.5 text-xs">
-        <span class="px-2 py-0.5 rounded-full theme-soft font-semibold">${escapeHtml(p.board)}</span>
+        <span class="px-2 py-0.5 rounded-full theme-soft font-semibold">${escapeHtml(normalizeBoardName(p.board))}</span>
         <span style="color: var(--text-muted);">${escapeHtml(p.authorName || '匿名 UAENA')} · ${formatDateTime(p.createdAtMs)}</span>
       </div>
       <h4 class="font-serif-tc text-xl font-bold" style="color: var(--secondary);">${escapeHtml(p.title)}</h4>
@@ -1843,7 +1849,7 @@ function inspectReportTarget(targetType, targetId) {
   else previewPost(targetId);
 }
 
-// 11. 匯出 6 集合 JSON 備份
+// 11. 匯出 7 集合 JSON 備份
 async function exportFullBackup() {
   try {
     showToast('正在產生 7 集合 JSON 備份檔...');
@@ -1869,7 +1875,7 @@ async function exportFullBackup() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `iu-2027-kh-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `iu-2027tw-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast('已下載完整 JSON 備份！', 'success');

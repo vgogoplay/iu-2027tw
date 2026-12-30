@@ -24,10 +24,11 @@ async function processSelectedFile(file, type) {
     return;
   }
   try {
-    // 預留總文件空間（Firestore 單筆文件上限 1 MiB）
-    const maxW = type === 'main' ? 960 : 560;
-    const maxChars = type === 'main' ? 540000 : 210000;
-    const dataUrl = await compressImage(file, maxW, 0.78, maxChars);
+    // 降低 Base64 圖片體積以節省 Firestore 每月 10 GiB 傳出流量（並預留文件空間）
+    const maxW = type === 'main' ? 800 : 480;
+    const maxChars = type === 'main' ? 300000 : 150000;
+    const quality = type === 'main' ? 0.72 : 0.75;
+    const dataUrl = await compressImage(file, maxW, quality, maxChars);
     const kb = Math.round((dataUrl.length * 0.75) / 1024);
 
     if (type === 'main') {

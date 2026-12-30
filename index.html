@@ -10,7 +10,7 @@
   <link rel="icon" type="image/png" sizes="512x512" href="./favicon.png" />
   <link rel="shortcut icon" type="image/png" href="./favicon.png" />
   <link rel="apple-touch-icon" sizes="512x512" href="./favicon.png" />
-  <meta name="theme-color" content="#9F3E23" />
+  <meta name="theme-color" content="#935B90" />
 
   <!-- 社群分享預覽 Open Graph（Threads / LINE / FB / Discord） -->
   <meta property="og:type" content="website" />
@@ -81,6 +81,19 @@
     </div>
   </header>
 
+  <!-- Site Announcement Strip (Controlled from Admin Panel) -->
+  <div id="site-announcement-bar" class="hidden announcement-bar px-4 py-2 text-xs sm:text-sm font-medium">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2 min-w-0">
+        <i data-lucide="megaphone" class="w-4 h-4 shrink-0 opacity-90"></i>
+        <span id="site-announcement-text" class="leading-snug break-words"></span>
+      </div>
+      <button type="button" onclick="dismissAnnouncement()" class="shrink-0 w-7 h-7 rounded-full hover:bg-white/15 flex items-center justify-center transition" title="關閉公告" aria-label="關閉公告">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+  </div>
+
   <!-- Emergency Uploads Paused Strip -->
   <div id="global-pause-banner" class="hidden bg-red-600 text-white px-4 py-2 text-xs sm:text-sm font-semibold text-center">
     <span class="inline-flex items-center gap-1.5">
@@ -128,7 +141,7 @@
 
       <!-- Blended Portrait Band -->
       <div class="hero-portrait-stage relative z-10 w-full mx-auto -mt-4 sm:-mt-5">
-        <img src="./images/hero-bg.jpg" alt="2027 IU〈A Known Person〉主視覺背景" class="hero-portrait-img w-full h-full object-cover" />
+        <img src="./images/hero-bg.webp" alt="2027 IU〈A Known Person〉主視覺背景" class="hero-portrait-img w-full h-full object-cover" />
         <div class="hero-portrait-fade pointer-events-none absolute inset-0" aria-hidden="true"></div>
         <svg class="hero-sparkle hero-sparkle-5 pointer-events-none" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path d="M12 0C12.8 7.6 16.4 11.2 24 12C16.4 12.8 12.8 16.4 12 24C11.2 16.4 7.6 12.8 0 12C7.6 11.2 11.2 7.6 12 0Z" />
@@ -674,7 +687,7 @@
   </div>
 
   <!-- Detail Modal -->
-  <div id="detail-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/60 backdrop-blur-sm" onclick="if(event.target===this) closeDetailModal()">
+  <div id="detail-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/60" onclick="if(event.target===this) closeDetailModal()">
     <div class="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-3xl theme-surface relative shadow-2xl">
       <button type="button" onclick="closeDetailModal()" class="sticky top-3 float-right mr-3 mt-3 z-10 w-9 h-9 rounded-full bg-white/90 border flex items-center justify-center shadow hover:bg-gray-100" style="border-color: var(--border-subtle);">
         <i data-lucide="x" class="w-5 h-5"></i>
@@ -692,7 +705,7 @@
   </div>
 
   <!-- Print Queue Drawer -->
-  <div id="queue-drawer-backdrop" class="hidden fixed inset-0 z-50 bg-black/45 backdrop-blur-xs" onclick="closeQueueDrawer()"></div>
+  <div id="queue-drawer-backdrop" class="hidden fixed inset-0 z-50 bg-black/45" onclick="closeQueueDrawer()"></div>
   <aside id="queue-drawer" class="fixed top-0 right-0 z-50 h-full w-full max-w-md bg-white shadow-2xl transform translate-x-full transition-transform duration-300 flex flex-col" style="background-color: var(--bg-paper);">
     <div class="p-5 border-b flex items-center justify-between bg-white" style="border-color: var(--border-subtle);">
       <div>
@@ -715,7 +728,7 @@
   <div id="toast-container" class="fixed bottom-20 md:bottom-8 left-1/2 -translate-x-1/2 z-[80] pointer-events-none flex flex-col gap-2 items-center"></div>
 
   <!-- Forum Post Detail Modal -->
-  <div id="post-detail-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 md:p-6 bg-black/60 backdrop-blur-sm" onclick="if(event.target===this) closePostModal()">
+  <div id="post-detail-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 md:p-6 bg-black/60" onclick="if(event.target===this) closePostModal()">
     <div class="w-full max-w-2xl h-full sm:h-auto sm:max-h-[92vh] sm:rounded-3xl theme-surface flex flex-col overflow-hidden shadow-2xl">
       <div class="px-4 sm:px-6 py-3 border-b flex items-center justify-between gap-2 bg-white shrink-0" style="border-color: var(--border-subtle);">
         <div id="pm-header-board" class="text-xs font-bold px-2.5 py-1 rounded-full" style="background-color: var(--primary-soft); color: var(--primary);">看板</div>
@@ -745,7 +758,7 @@
   </div>
 
   <!-- Compose Post Modal -->
-  <div id="compose-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-sm" onclick="if(event.target===this) closeComposeModal()">
+  <div id="compose-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-black/60" onclick="if(event.target===this) closeComposeModal()">
     <div class="w-full max-w-xl h-full sm:h-auto sm:max-h-[92vh] sm:rounded-3xl theme-surface flex flex-col overflow-hidden shadow-2xl">
       <div class="px-5 py-3.5 border-b flex items-center justify-between bg-white" style="border-color: var(--border-subtle);">
         <h3 id="cp-modal-title" class="font-serif-tc text-base font-bold" style="color: var(--secondary);">發表新文章</h3>
@@ -809,7 +822,7 @@
   </div>
 
   <!-- Report / Expired Feedback Modal -->
-  <div id="report-modal" class="hidden fixed inset-0 z-[68] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4" onclick="if(event.target===this) closeReportModal()">
+  <div id="report-modal" class="hidden fixed inset-0 z-[68] bg-black/55 flex items-center justify-center p-4" onclick="if(event.target===this) closeReportModal()">
     <div class="w-full max-w-md rounded-3xl bg-white p-6 space-y-4 shadow-2xl">
       <div class="flex items-start justify-between gap-2">
         <div>
@@ -839,7 +852,7 @@
 
 
   <!-- General Site Feedback / Report to Admin Modal -->
-  <div id="site-feedback-modal" class="hidden fixed inset-0 z-[69] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4" onclick="if(event.target===this) closeSiteFeedbackModal()">
+  <div id="site-feedback-modal" class="hidden fixed inset-0 z-[69] bg-black/55 flex items-center justify-center p-4" onclick="if(event.target===this) closeSiteFeedbackModal()">
     <div class="w-full max-w-md rounded-3xl bg-white p-6 space-y-4 shadow-2xl max-h-[92vh] overflow-y-auto">
       <div class="flex items-start justify-between gap-2">
         <div>
@@ -881,7 +894,7 @@
   </div>
 
   <!-- Universal Custom Confirm Modal (No native confirm()) -->
-  <div id="confirm-action-modal" class="hidden fixed inset-0 z-[75] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4" onclick="if(event.target===this) closeConfirmModal()">
+  <div id="confirm-action-modal" class="hidden fixed inset-0 z-[75] bg-black/50 flex items-center justify-center p-4" onclick="if(event.target===this) closeConfirmModal()">
     <div class="w-full max-w-xs rounded-2xl bg-white p-5 space-y-4 shadow-xl text-center">
       <div class="w-11 h-11 rounded-full bg-red-50 text-red-600 mx-auto flex items-center justify-center">
         <i data-lucide="alert-triangle" class="w-5 h-5"></i>
@@ -898,7 +911,7 @@
   </div>
 
   <!-- User Edit Own Work Modal -->
-  <div id="user-edit-work-modal" class="hidden fixed inset-0 z-[58] bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6" onclick="if(event.target===this) closeUserEditWorkModal()">
+  <div id="user-edit-work-modal" class="hidden fixed inset-0 z-[58] bg-black/60 flex items-center justify-center p-3 sm:p-6" onclick="if(event.target===this) closeUserEditWorkModal()">
     <div class="w-full max-w-2xl max-h-[92vh] rounded-3xl bg-white flex flex-col overflow-hidden shadow-2xl">
       <div class="px-5 py-4 border-b flex items-center justify-between" style="border-color: var(--border-subtle);">
         <h3 class="font-serif-tc text-lg font-bold" style="color: var(--secondary);">編輯我的應援作品</h3>
@@ -1029,7 +1042,7 @@
   </div>
 
   <!-- Member Auth Modal: Register (Name only -> 1 Fixed Backup Code) / Login (Backup Code) -->
-  <div id="member-auth-modal" class="hidden fixed inset-0 z-[73] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this && document.getElementById('member-codes-view').classList.contains('hidden')) closeMemberAuthModal()">
+  <div id="member-auth-modal" class="hidden fixed inset-0 z-[73] bg-black/60 flex items-center justify-center p-4" onclick="if(event.target===this && document.getElementById('member-codes-view').classList.contains('hidden')) closeMemberAuthModal()">
     <div class="w-full max-w-md rounded-3xl bg-white p-6 space-y-5 shadow-2xl max-h-[92vh] overflow-y-auto">
       <div class="flex items-start justify-between gap-2">
         <div>
@@ -1092,7 +1105,7 @@
   </div>
 
   <!-- Member Center Modal -->
-  <div id="member-center-modal" class="hidden fixed inset-0 z-[73] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeMemberCenterModal()">
+  <div id="member-center-modal" class="hidden fixed inset-0 z-[73] bg-black/60 flex items-center justify-center p-4" onclick="if(event.target===this) closeMemberCenterModal()">
     <div class="w-full max-w-md rounded-3xl bg-white p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto">
       <div class="flex items-start justify-between">
         <div>
