@@ -70,11 +70,9 @@
       <div class="hidden md:flex w-full items-center">
         <nav class="flex items-center gap-1 p-1 rounded-full theme-soft">
           <button type="button" data-nav="gallery" onclick="switchTab('gallery')" class="nav-btn px-4 py-1.5 rounded-full text-sm font-medium transition-all">應援共享牆</button>
-          <button type="button" data-nav="forum" onclick="switchTab('forum')" class="nav-btn px-4 py-1.5 rounded-full text-sm font-medium transition-all inline-flex items-center gap-1.5">
+          <button type="button" data-nav="forum" onclick="switchTab('forum')" class="nav-btn px-4 py-1.5 rounded-full text-sm font-medium transition-all inline-flex items-center gap-1">
             <span>討論區</span>
-            <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold text-white leading-none" style="background-color: #C93B52;" aria-label="熱門">
-              <i data-lucide="flame" class="w-3 h-3 shrink-0 fill-current"></i><span>Hot</span>
-            </span>
+            <span class="text-xs leading-none" aria-label="熱門">💜</span>
           </button>
           <button type="button" data-nav="upload" onclick="switchTab('upload')" class="nav-btn px-4 py-1.5 rounded-full text-sm font-medium transition-all">+ 上傳作品</button>
           <button type="button" data-nav="guide" onclick="switchTab('guide')" class="nav-btn px-4 py-1.5 rounded-full text-sm font-medium transition-all">ibon 列印教學</button>
@@ -650,9 +648,7 @@
     <button type="button" onclick="switchTab('forum')" class="mob-nav-btn flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[11px] font-medium" data-mob-nav="forum">
       <span class="relative inline-flex shrink-0">
         <img src="./images/nav-forum.jpg" alt="討論區" class="mob-nav-icon w-8 h-8 rounded-xl object-cover shadow-sm" />
-        <span class="absolute -top-1 -right-1.5 w-4 h-4 rounded-full text-white flex items-center justify-center shadow-sm ring-1 ring-white" style="background-color: #C93B52;" aria-label="熱門">
-          <i data-lucide="flame" class="w-2.5 h-2.5 fill-current"></i>
-        </span>
+        <span class="absolute -top-1.5 -right-2 text-[13px] leading-none drop-shadow-sm select-none pointer-events-none" aria-label="熱門">💜</span>
       </span>
       <span>討論區</span>
     </button>
