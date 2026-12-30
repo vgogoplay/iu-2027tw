@@ -30,7 +30,11 @@ let isPreviewMode = false;
 let currentPanel = 'overview';
 let commentsSource = 'work';
 const ADMIN_PAGE_SIZE = 30;
-const adminVisibleLimits = { works: ADMIN_PAGE_SIZE, posts: ADMIN_PAGE_SIZE, comments: ADMIN_PAGE_SIZE, members: ADMIN_PAGE_SIZE };
+const MEMBERS_PAGE_SIZE = 5;
+const adminVisibleLimits = { works: ADMIN_PAGE_SIZE, posts: ADMIN_PAGE_SIZE, comments: ADMIN_PAGE_SIZE };
+let membersCurrentPage = 1;
+let lastMembersQuery = '';
+let lastMembersSort = 'newest';
 function buildAdminLoadMoreBtn(panelKey, remaining) {
   if (remaining <= 0) return '';
   return `<div class="pt-2 text-center"><button type="button" onclick="loadMoreAdminPanel('${panelKey}')" class="px-5 py-2 rounded-full text-xs font-bold border bg-white hover:opacity-85 transition shadow-sm" style="border-color: var(--border-subtle); color: var(--secondary);">載入更多（還有 ${remaining} 筆）</button></div>`;
@@ -41,7 +45,6 @@ function loadMoreAdminPanel(panelKey) {
   if (panelKey === 'works') renderWorksPanel();
   else if (panelKey === 'posts') renderPostsPanel();
   else if (panelKey === 'comments') renderCommentsPanel();
-  else if (panelKey === 'members') renderMembersPanel();
 }
 let allWorkComments = [];
 let allPostComments = [];
@@ -398,6 +401,7 @@ async function refreshAllData() {
 function switchAdminPanel(panel) {
   currentPanel = PANEL_META[panel] ? panel : 'overview';
   if (currentPanel in adminVisibleLimits) adminVisibleLimits[currentPanel] = ADMIN_PAGE_SIZE;
+  if (currentPanel === 'members') membersCurrentPage = 1;
   Object.keys(PANEL_META).forEach((k) => {
     document.getElementById(`panel-${k}`)?.classList.toggle('hidden', k !== currentPanel);
   });
@@ -1271,6 +1275,11 @@ function renderMembersPanel() {
 
   const q = (document.getElementById('members-search')?.value || '').trim().toLowerCase();
   const sortMode = document.getElementById('members-sort')?.value || 'newest';
+  if (q !== lastMembersQuery || sortMode !== lastMembersSort) {
+    membersCurrentPage = 1;
+    lastMembersQuery = q;
+    lastMembersSort = sortMode;
+  }
 
   const list = allMembers
     .filter((m) => {
@@ -1302,11 +1311,16 @@ function renderMembersPanel() {
   });
 
   if (!list.length) {
+    membersCurrentPage = 1;
     wrap.innerHTML = `<p class="text-xs py-10 text-center" style="color: var(--text-muted);">目前沒有符合條件的註冊會員。</p>`;
     return;
   }
 
-  const visibleMembers = list.slice(0, adminVisibleLimits.members);
+  const totalPages = Math.max(1, Math.ceil(list.length / MEMBERS_PAGE_SIZE));
+  if (membersCurrentPage > totalPages) membersCurrentPage = totalPages;
+  if (membersCurrentPage < 1) membersCurrentPage = 1;
+  const startIdx = (membersCurrentPage - 1) * MEMBERS_PAGE_SIZE;
+  const visibleMembers = list.slice(startIdx, startIdx + MEMBERS_PAGE_SIZE);
   wrap.innerHTML = visibleMembers.map(({ member: m, act }) => {
     const safeId = escapeAttrJs(m.id);
     const safeName = escapeAttrJs(m.name || '未命名會員');
@@ -1343,7 +1357,66 @@ function renderMembersPanel() {
         </div>
       </div>
     `;
-  }).join('') + buildAdminLoadMoreBtn('members', list.length - visibleMembers.length);
+  }).join('') + buildMembersPaginationHTML(list.length, totalPages, startIdx + 1, startIdx + visibleMembers.length);
+  refreshIcons();
+}
+
+function buildMembersPageNumbers(current, total) {
+  if (total <= 7) {
+    const arr = [];
+    for (let i = 1; i <= total; i += 1) arr.push(i);
+    return arr;
+  }
+  if (current <= 3) return [1, 2, 3, 4, '...', total];
+  if (current >= total - 2) return [1, '...', total - 3, total - 2, total - 1, total];
+  return [1, '...', current - 1, current, current + 1, '...', total];
+}
+
+function buildMembersPaginationHTML(totalItems, totalPages, rangeStart, rangeEnd) {
+  if (totalItems <= MEMBERS_PAGE_SIZE || totalPages <= 1) return '';
+  const prevDisabled = membersCurrentPage <= 1;
+  const nextDisabled = membersCurrentPage >= totalPages;
+  const pages = buildMembersPageNumbers(membersCurrentPage, totalPages);
+
+  const pageBtns = pages.map((p) => {
+    if (p === '...') {
+      return `<span class="px-1.5 py-1 text-xs font-bold select-none" style="color: var(--text-muted);">…</span>`;
+    }
+    const active = p === membersCurrentPage;
+    return `<button type="button" onclick="goToMembersPage(${p})" ${active ? 'aria-current="page"' : ''} class="min-w-[34px] h-8 px-2.5 rounded-xl text-xs font-bold border transition ${active ? 'pill-active shadow-sm' : 'bg-white hover:opacity-85'}" style="${active ? '' : 'border-color: var(--border-subtle); color: var(--secondary);'}">${p}</button>`;
+  }).join('');
+
+  const rangeText = rangeStart === rangeEnd
+    ? `顯示第 ${rangeStart} 位`
+    : `顯示第 ${rangeStart}–${rangeEnd} 位`;
+
+  return `
+    <nav id="members-pagination" aria-label="會員列表分頁" class="pt-4 flex flex-col items-center gap-2">
+      <div class="flex flex-wrap items-center justify-center gap-1.5">
+        <button type="button" onclick="goToMembersPage(${membersCurrentPage - 1})" ${prevDisabled ? 'disabled' : ''} class="h-8 px-3 rounded-xl text-xs font-bold border bg-white inline-flex items-center gap-1 transition hover:opacity-85 disabled:opacity-40 disabled:cursor-not-allowed" style="border-color: var(--border-subtle); color: var(--secondary);">
+          <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i><span>上一頁</span>
+        </button>
+        ${pageBtns}
+        <button type="button" onclick="goToMembersPage(${membersCurrentPage + 1})" ${nextDisabled ? 'disabled' : ''} class="h-8 px-3 rounded-xl text-xs font-bold border bg-white inline-flex items-center gap-1 transition hover:opacity-85 disabled:opacity-40 disabled:cursor-not-allowed" style="border-color: var(--border-subtle); color: var(--secondary);">
+          <span>下一頁</span><i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+      <p class="text-[11px]" style="color: var(--text-muted);">第 ${membersCurrentPage} / ${totalPages} 頁・${rangeText}，共 ${totalItems} 位會員</p>
+    </nav>
+  `;
+}
+
+function goToMembersPage(page) {
+  const next = Number(page);
+  if (!Number.isFinite(next)) return;
+  const target = Math.max(1, Math.floor(next));
+  if (target === membersCurrentPage) return;
+  membersCurrentPage = target;
+  renderMembersPanel();
+  const el = document.getElementById('panel-members');
+  if (el && typeof el.scrollIntoView === 'function') {
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
 
 async function copyMemberId(id) {
@@ -2115,7 +2188,8 @@ window.renderCommentsPanel = renderCommentsPanel;
 window.debouncedRenderCommentsPanel = debounce(() => { adminVisibleLimits.comments = ADMIN_PAGE_SIZE; renderCommentsPanel(); }, 180);
 window.confirmDeleteComment = confirmDeleteComment;
 window.renderMembersPanel = renderMembersPanel;
-window.debouncedRenderMembersPanel = debounce(() => { adminVisibleLimits.members = ADMIN_PAGE_SIZE; renderMembersPanel(); }, 180);
+window.debouncedRenderMembersPanel = debounce(() => { membersCurrentPage = 1; renderMembersPanel(); }, 180);
+window.goToMembersPage = goToMembersPage;
 window.loadMoreAdminPanel = loadMoreAdminPanel;
 window.copyMemberId = copyMemberId;
 window.copyMemberBackupCode = copyMemberBackupCode;
@@ -2217,5 +2291,5 @@ initFirebase({
   }
 });
 
-  _mods.adminPage = { handleGateLogin, copyWrongUid, enterLocalPreview, confirmResetLocalData, signOutOrExitPreview, refreshAllData, switchAdminPanel, initDefaultSiteConfig, renderWorksPanel, openEditWorkModal, closeEditWorkModal, toggleAdminEditCategoryFields, toggleEditWorkShareMode, submitEditWork, toggleWorkPin, toggleWorkExpired, confirmDeleteWorkAdmin, renderPostsPanel, openEditPostModal, closeEditPostModal, submitEditPost, togglePostPin, confirmDeletePostAdmin, setCommentsSource, renderCommentsPanel, confirmDeleteComment, renderMembersPanel, copyMemberId, copyMemberBackupCode, previewMemberActivity, openEditMemberModal, closeEditMemberModal, submitEditMemberName, confirmResetMemberCode, closeResetCodeModal, copyResetMemberCode, downloadResetMemberCodeTxt, confirmDeleteMember, renderReportsPanel, openReplyReportModal, closeReplyReportModal, submitAdminReportReply, updateReportStatus, markExpiredAndResolve, deleteTargetAndResolve, confirmDeleteReport, updateSettingsPreview, saveSettingsForm, previewWork, previewPost, closePreviewModal, inspectReportTarget, openProtectedLinkModal, closeProtectedLinkModal, submitProtectedLink, exportFullBackup };
+  _mods.adminPage = { handleGateLogin, copyWrongUid, enterLocalPreview, confirmResetLocalData, signOutOrExitPreview, refreshAllData, switchAdminPanel, initDefaultSiteConfig, renderWorksPanel, openEditWorkModal, closeEditWorkModal, toggleAdminEditCategoryFields, toggleEditWorkShareMode, submitEditWork, toggleWorkPin, toggleWorkExpired, confirmDeleteWorkAdmin, renderPostsPanel, openEditPostModal, closeEditPostModal, submitEditPost, togglePostPin, confirmDeletePostAdmin, setCommentsSource, renderCommentsPanel, confirmDeleteComment, renderMembersPanel, goToMembersPage, copyMemberId, copyMemberBackupCode, previewMemberActivity, openEditMemberModal, closeEditMemberModal, submitEditMemberName, confirmResetMemberCode, closeResetCodeModal, copyResetMemberCode, downloadResetMemberCodeTxt, confirmDeleteMember, renderReportsPanel, openReplyReportModal, closeReplyReportModal, submitAdminReportReply, updateReportStatus, markExpiredAndResolve, deleteTargetAndResolve, confirmDeleteReport, updateSettingsPreview, saveSettingsForm, previewWork, previewPost, closePreviewModal, inspectReportTarget, openProtectedLinkModal, closeProtectedLinkModal, submitProtectedLink, exportFullBackup };
 })();

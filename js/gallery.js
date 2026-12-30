@@ -13,6 +13,12 @@
 const WORK_COMMENTS_CACHE_TTL_MS = 2 * 60 * 1000;
 const workCommentsCache = new Map();
 let activeWorkCommentReqId = 0;
+const WORK_COMMENTS_PAGE_SIZE_KEY = 'iu_work_comments_page_size_v1';
+let workCommentsPageSize = (() => {
+  const saved = Number(getLS(WORK_COMMENTS_PAGE_SIZE_KEY, 5));
+  return saved === 10 ? 10 : 5;
+})();
+let workCommentsCurrentPage = 1;
 let currentWorkComments = [];
 let editingWorkCommentId = '';
 let savingWorkCommentEdit = false;
@@ -675,6 +681,7 @@ function openDetailModal(id) {
   if (!item) return;
   state.currentDetailItemId = id;
   currentWorkComments = [];
+  workCommentsCurrentPage = 1;
   editingWorkCommentId = '';
   const expired = isExpiredItem(item);
   const loggedIn = isMemberLoggedIn();
@@ -791,10 +798,20 @@ function openDetailModal(id) {
         </div>
 
         <div class="pt-4 border-t space-y-3" style="border-color: var(--border-subtle);">
-          <div class="flex items-center justify-between gap-2"><h4 class="font-serif-tc font-bold text-sm" style="color: var(--secondary);">留言區 (<span id="modal-comments-count">${getWorkCommentCount(item)}</span>)</h4><button type="button" onclick="loadComments('${safeId}', true)" class="inline-flex items-center gap-1 text-[11px] font-semibold hover:underline" style="color: var(--text-muted);" title="重新載入最新留言"><i data-lucide="refresh-cw" class="w-3 h-3"></i><span>更新</span></button></div>
-          <div id="modal-comments-list" class="space-y-2 max-h-60 overflow-y-auto pr-1">
+          <div id="modal-comments-header" class="flex flex-wrap items-center justify-between gap-2">
+            <h4 class="font-serif-tc font-bold text-sm" style="color: var(--secondary);">留言區 (<span id="modal-comments-count">${getWorkCommentCount(item)}</span>)</h4>
+            <div class="flex items-center gap-2 shrink-0">
+              <div class="inline-flex items-center p-0.5 rounded-lg theme-soft" role="group" aria-label="每頁顯示留言則數">
+                <button type="button" id="wc-size-btn-5" onclick="setWorkCommentsPageSize(5)" aria-pressed="${workCommentsPageSize === 5 ? 'true' : 'false'}" class="px-2 py-0.5 rounded-md text-[11px] font-bold transition ${workCommentsPageSize === 5 ? 'bg-white shadow-sm' : 'opacity-70 hover:opacity-100'}" style="color: ${workCommentsPageSize === 5 ? 'var(--secondary)' : 'var(--text-muted)'};">5 則</button>
+                <button type="button" id="wc-size-btn-10" onclick="setWorkCommentsPageSize(10)" aria-pressed="${workCommentsPageSize === 10 ? 'true' : 'false'}" class="px-2 py-0.5 rounded-md text-[11px] font-bold transition ${workCommentsPageSize === 10 ? 'bg-white shadow-sm' : 'opacity-70 hover:opacity-100'}" style="color: ${workCommentsPageSize === 10 ? 'var(--secondary)' : 'var(--text-muted)'};">10 則</button>
+              </div>
+              <button type="button" onclick="loadComments('${safeId}', true)" class="inline-flex items-center gap-1 text-[11px] font-semibold hover:underline" style="color: var(--text-muted);" title="重新載入最新留言"><i data-lucide="refresh-cw" class="w-3 h-3"></i><span>更新</span></button>
+            </div>
+          </div>
+          <div id="modal-comments-list" class="space-y-2 ${workCommentsPageSize === 10 ? 'max-h-[34rem]' : 'max-h-[28rem]'} overflow-y-auto pr-1">
             <p class="text-xs" style="color: var(--text-muted);">載入留言中...</p>
           </div>
+          <nav id="modal-comments-pagination" aria-label="留言區分頁" class="hidden pt-1 flex flex-col items-center gap-1.5"></nav>
           ${loggedIn ? `
             <form onsubmit="submitComment(event, '${safeId}')" class="flex gap-2">
               <input id="comment-input" type="text" required maxlength="300" placeholder="${isUploadsBlocked() ? '目前暫停新增留言' : '請輸入'}" ${isUploadsBlocked() ? 'disabled' : ''} class="flex-1 px-3 py-2 rounded-xl text-xs border outline-none disabled:opacity-60" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
@@ -818,6 +835,7 @@ function closeDetailModal() {
   activeWorkCommentReqId += 1;
   document.getElementById('detail-modal')?.classList.add('hidden');
   currentWorkComments = [];
+  workCommentsCurrentPage = 1;
   editingWorkCommentId = '';
   state.currentDetailItemId = null;
 }
@@ -941,6 +959,7 @@ async function downloadUploadedImage(id, kind = 'main') {
 async function loadComments(workId, force = false) {
   const listEl = document.getElementById('modal-comments-list');
   if (!listEl) return;
+  if (force) workCommentsCurrentPage = 1;
   const reqId = ++activeWorkCommentReqId;
 
   if (state.firebaseReady && !String(workId).startsWith('seed-') && !String(workId).startsWith('local-')) {
@@ -982,17 +1001,109 @@ async function loadComments(workId, force = false) {
   }
 }
 
+function syncWorkCommentsPageSizeUI() {
+  [5, 10].forEach((sz) => {
+    const btn = document.getElementById(`wc-size-btn-${sz}`);
+    if (!btn) return;
+    const active = workCommentsPageSize === sz;
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    btn.className = active
+      ? 'px-2 py-0.5 rounded-md text-[11px] font-bold transition bg-white shadow-sm'
+      : 'px-2 py-0.5 rounded-md text-[11px] font-bold transition opacity-70 hover:opacity-100';
+    btn.style.color = active ? 'var(--secondary)' : 'var(--text-muted)';
+  });
+  const list = document.getElementById('modal-comments-list');
+  if (list) {
+    list.classList.toggle('max-h-[28rem]', workCommentsPageSize !== 10);
+    list.classList.toggle('max-h-[34rem]', workCommentsPageSize === 10);
+  }
+}
+
+function renderWorkCommentsPagination(totalItems, totalPages, rangeStart, rangeEnd) {
+  const nav = document.getElementById('modal-comments-pagination');
+  if (!nav) return;
+  if (totalItems <= workCommentsPageSize || totalPages <= 1) {
+    nav.innerHTML = '';
+    nav.classList.add('hidden');
+    return;
+  }
+  const prevDisabled = workCommentsCurrentPage <= 1;
+  const nextDisabled = workCommentsCurrentPage >= totalPages;
+  const pages = buildGalleryPageNumbers(workCommentsCurrentPage, totalPages);
+
+  const pageBtns = pages.map((p) => {
+    if (p === '...') {
+      return `<span class="px-1 py-0.5 text-[11px] font-bold select-none" style="color: var(--text-muted);">…</span>`;
+    }
+    const active = p === workCommentsCurrentPage;
+    return `<button type="button" onclick="goToWorkCommentsPage(${p})" ${active ? 'aria-current="page"' : ''} class="min-w-[28px] h-7 px-2 rounded-lg text-[11px] font-bold border transition ${active ? 'pill-active shadow-sm' : 'bg-white hover:opacity-85'}" style="${active ? '' : 'border-color: var(--border-subtle); color: var(--secondary);'}">${p}</button>`;
+  }).join('');
+
+  const rangeText = rangeStart === rangeEnd
+    ? `顯示第 ${rangeStart} 則`
+    : `顯示第 ${rangeStart}–${rangeEnd} 則`;
+
+  nav.innerHTML = `
+    <div class="flex flex-wrap items-center justify-center gap-1">
+      <button type="button" onclick="goToWorkCommentsPage(${workCommentsCurrentPage - 1})" ${prevDisabled ? 'disabled' : ''} class="h-7 px-2 rounded-lg text-[11px] font-bold border bg-white inline-flex items-center gap-0.5 transition hover:opacity-85 disabled:opacity-40 disabled:cursor-not-allowed" style="border-color: var(--border-subtle); color: var(--secondary);">
+        <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i><span>上一頁</span>
+      </button>
+      ${pageBtns}
+      <button type="button" onclick="goToWorkCommentsPage(${workCommentsCurrentPage + 1})" ${nextDisabled ? 'disabled' : ''} class="h-7 px-2 rounded-lg text-[11px] font-bold border bg-white inline-flex items-center gap-0.5 transition hover:opacity-85 disabled:opacity-40 disabled:cursor-not-allowed" style="border-color: var(--border-subtle); color: var(--secondary);">
+        <span>下一頁</span><i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>
+    <p class="text-[10px]" style="color: var(--text-muted);">第 ${workCommentsCurrentPage} / ${totalPages} 頁・${rangeText}，共 ${totalItems} 則（最新優先）</p>
+  `;
+  nav.classList.remove('hidden');
+}
+
+function setWorkCommentsPageSize(size) {
+  const next = Number(size) === 10 ? 10 : 5;
+  if (next === workCommentsPageSize) return;
+  workCommentsPageSize = next;
+  workCommentsCurrentPage = 1;
+  setLS(WORK_COMMENTS_PAGE_SIZE_KEY, next);
+  renderComments(currentWorkComments);
+}
+
+function goToWorkCommentsPage(page) {
+  const next = Number(page);
+  if (!Number.isFinite(next)) return;
+  const totalPages = Math.max(1, Math.ceil(currentWorkComments.length / workCommentsPageSize));
+  const target = Math.min(totalPages, Math.max(1, Math.floor(next)));
+  if (target === workCommentsCurrentPage) return;
+  workCommentsCurrentPage = target;
+  renderComments(currentWorkComments);
+  const list = document.getElementById('modal-comments-list');
+  if (list) list.scrollTop = 0;
+  const hdr = document.getElementById('modal-comments-header');
+  if (hdr && typeof hdr.scrollIntoView === 'function') {
+    hdr.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+}
+
 function renderComments(comments) {
-  currentWorkComments = Array.isArray(comments) ? comments : [];
+  currentWorkComments = sortCommentsNewestFirst(Array.isArray(comments) ? comments : []);
+  syncWorkCommentsPageSizeUI();
   const list = document.getElementById('modal-comments-list');
   const cntEl = document.getElementById('modal-comments-count');
   if (cntEl) cntEl.textContent = String(currentWorkComments.length);
   if (!list) return;
   if (!currentWorkComments.length) {
+    workCommentsCurrentPage = 1;
     editingWorkCommentId = '';
     list.innerHTML = `<p class="text-xs py-2" style="color: var(--text-muted);">還沒有留言，快來留下一句感謝給創作者吧！</p>`;
+    renderWorkCommentsPagination(0, 1, 0, 0);
     return;
   }
+
+  const totalItems = currentWorkComments.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / workCommentsPageSize));
+  if (workCommentsCurrentPage > totalPages) workCommentsCurrentPage = totalPages;
+  if (workCommentsCurrentPage < 1) workCommentsCurrentPage = 1;
+  const startIdx = (workCommentsCurrentPage - 1) * workCommentsPageSize;
+  const pageComments = currentWorkComments.slice(startIdx, startIdx + workCommentsPageSize);
 
   // 若正在編輯留言且即時監聽重新渲染，保留使用者輸入中的草稿與游標位置
   const existingEditEl = editingWorkCommentId ? document.getElementById('edit-work-comment-input') : null;
@@ -1001,7 +1112,7 @@ function renderComments(comments) {
   const selStart = existingEditEl ? existingEditEl.selectionStart : null;
   const selEnd = existingEditEl ? existingEditEl.selectionEnd : null;
 
-  if (editingWorkCommentId && !currentWorkComments.some((x) => x.id === editingWorkCommentId)) {
+  if (editingWorkCommentId && !pageComments.some((x) => x.id === editingWorkCommentId)) {
     editingWorkCommentId = '';
   }
 
@@ -1009,7 +1120,7 @@ function renderComments(comments) {
   const workId = state.currentDetailItemId || '';
   const safeWorkId = escapeAttrJs(workId);
 
-  list.innerHTML = currentWorkComments.map((c) => {
+  list.innerHTML = pageComments.map((c) => {
     const cId = escapeAttrJs(c.id);
     const canManage = !c.isSeed && loggedIn && isOwnerOfRecord(c);
     const isEditing = canManage && editingWorkCommentId === c.id;
@@ -1043,6 +1154,7 @@ function renderComments(comments) {
       </div>
     `;
   }).join('');
+  renderWorkCommentsPagination(totalItems, totalPages, startIdx + 1, startIdx + pageComments.length);
   refreshIcons();
 
   if (editingWorkCommentId && preservedDraft !== null) {
@@ -1299,6 +1411,7 @@ async function submitComment(e, workId) {
       updateWorkCardUI(workId);
       recordCooldown('work_comment');
       if (input) input.value = '';
+      workCommentsCurrentPage = 1;
       if (state.currentDetailItemId === workId) renderComments(nextArr);
       showToast('留言已送出！', 'success');
     } else {
@@ -1317,6 +1430,7 @@ async function submitComment(e, workId) {
       mergeAndRender();
       recordCooldown('work_comment');
       if (input) input.value = '';
+      workCommentsCurrentPage = 1;
       renderComments(all[workId]);
       showToast('留言已送出！（本地測試）', 'success');
     }
@@ -1380,6 +1494,8 @@ window.openQrLightbox = openQrLightbox;
 window.closeQrLightbox = closeQrLightbox;
 window.downloadUploadedImage = downloadUploadedImage;
 window.loadComments = loadComments;
+window.setWorkCommentsPageSize = setWorkCommentsPageSize;
+window.goToWorkCommentsPage = goToWorkCommentsPage;
 window.submitComment = submitComment;
 window.startEditWorkComment = startEditWorkComment;
 window.cancelEditWorkComment = cancelEditWorkComment;
@@ -2164,5 +2280,5 @@ window.handleUserEditImage = handleUserEditImage;
 window.clearUserEditImage = clearUserEditImage;
 window.submitUserEditWork = submitUserEditWork;
 
-  _mods.gallery = { renderCategoryPills, applyFilters, debouncedApplyFilters, goToGalleryPage, setGalleryViewMode, syncGalleryViewModeUI, resetFilters, scrollToWall, jumpToSession, mergeAndRender, flushPendingGalleryRender, buildCardHTML, buildCompactCardHTML, copyIbonCode, toggleLike, toggleQueue, toggleQueueDone, clearCompletedQueue, updateQueueUI, openQueueDrawer, closeQueueDrawer, openDetailModal, closeDetailModal, switchModalMedia, openQrLightbox, closeQrLightbox, downloadUploadedImage, submitComment, startEditWorkComment, cancelEditWorkComment, saveEditWorkComment, handleEditWorkCommentKeydown, confirmDeleteWorkComment, confirmDeleteWork, openUserEditWorkModal, closeUserEditWorkModal, syncNotifBadge, openNotifModal, closeNotifModal };
+  _mods.gallery = { renderCategoryPills, applyFilters, debouncedApplyFilters, goToGalleryPage, setGalleryViewMode, syncGalleryViewModeUI, resetFilters, scrollToWall, jumpToSession, mergeAndRender, flushPendingGalleryRender, buildCardHTML, buildCompactCardHTML, copyIbonCode, toggleLike, toggleQueue, toggleQueueDone, clearCompletedQueue, updateQueueUI, openQueueDrawer, closeQueueDrawer, openDetailModal, closeDetailModal, switchModalMedia, openQrLightbox, closeQrLightbox, downloadUploadedImage, setWorkCommentsPageSize, goToWorkCommentsPage, submitComment, startEditWorkComment, cancelEditWorkComment, saveEditWorkComment, handleEditWorkCommentKeydown, confirmDeleteWorkComment, confirmDeleteWork, openUserEditWorkModal, closeUserEditWorkModal, syncNotifBadge, openNotifModal, closeNotifModal };
 })();
