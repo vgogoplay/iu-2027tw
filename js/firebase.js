@@ -114,15 +114,43 @@ async function ensureSignedIn() {
   return cred.user;
 }
 
-// 透過實際讀取僅限站長可讀的 reports 集合，向 Firestore 驗證此 UID 是否在 isAdmin() 名單內
-async function verifyAdminPermission() {
-  if (IS_LOCAL_MODE || !db || !sdkFs || !auth?.currentUser || auth.currentUser.isAnonymous) return false;
-  try {
-    await sdkFs.getDocs(sdkFs.query(sdkFs.collection(db, 'reports'), sdkFs.limit(1)));
-    return true;
-  } catch {
-    return false;
+// 透過實際向伺服器讀取僅限站長可讀的 reports 集合，向 Firestore 驗證此 UID 是否在 isAdmin() 名單內
+// 回傳 { ok, error } 以區分「真正的 permission-denied」與「額度滿／離線／權杖尚未同步」等錯誤，避免誤報 UID 不在名單
+async function probeAdminPermission() {
+  if (IS_LOCAL_MODE || !db || !sdkFs || !auth?.currentUser || auth.currentUser.isAnonymous) {
+    return { ok: false, error: null };
   }
+  if (typeof auth.currentUser.getIdToken === 'function') {
+    try {
+      await auth.currentUser.getIdToken(true);
+    } catch (tokErr) {
+      console.warn('[AdminAuth] ID token refresh warning:', tokErr?.code || '', tokErr?.message || tokErr);
+    }
+  }
+  const q = sdkFs.query(sdkFs.collection(db, 'reports'), sdkFs.limit(1));
+  const readFn = typeof sdkFs.getDocsFromServer === 'function' ? sdkFs.getDocsFromServer : sdkFs.getDocs;
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      await readFn(q);
+      return { ok: true, error: null };
+    } catch (err) {
+      lastErr = err;
+      console.error(`[AdminAuth] reports verify attempt ${attempt + 1} failed:`, err?.code, err?.message, err);
+      // 剛切換成站長帳號時，Firestore WebChannel 權杖偶有短暫延遲，僅針對 permission-denied 重試一次
+      if (err?.code === 'permission-denied' && attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 450));
+        continue;
+      }
+      break;
+    }
+  }
+  return { ok: false, error: lastErr };
+}
+
+async function verifyAdminPermission() {
+  const res = await probeAdminPermission();
+  return res.ok;
 }
 
 async function initFirebase({ onWorks, onSiteConfig, onAuthUpdate, onFallback, isAdminPage = false }) {
@@ -150,22 +178,37 @@ async function initFirebase({ onWorks, onSiteConfig, onAuthUpdate, onFallback, i
   }
 
   try {
-    const [appMod, fsMod] = await Promise.all([
-      import(FIREBASE_APP_URL),
-      import(FIREBASE_FS_URL)
-    ]);
-    sdkApp = appMod;
-    sdkFs = fsMod;
-
-    app = sdkApp.initializeApp(cfg);
-    db = createFirestoreDb(app);
-    state.firebaseReady = true;
-
     if (isAdminPage) {
-      // 後台頁面：立即載入 Auth 並檢查既有站長工作階段
-      await ensureAuthReady();
+      // 後台頁面：與 app / firestore 並行載入 firebase-auth.js，並確保 getAuth(app) 先於 initializeFirestore(app) 註冊
+      // 避免 Firestore 先建立憑證提供者而遺漏站長登入權杖（request.auth 變成 null）
+      const [appMod, authMod, fsMod] = await Promise.all([
+        import(FIREBASE_APP_URL),
+        import(FIREBASE_AUTH_URL),
+        import(FIREBASE_FS_URL)
+      ]);
+      sdkApp = appMod;
+      sdkAuth = authMod;
+      sdkFs = fsMod;
+
+      app = sdkApp.initializeApp(cfg);
+      auth = sdkAuth.getAuth(app);
+      db = createFirestoreDb(app);
+      state.firebaseReady = true;
+
+      const initialUser = await new Promise((resolve) => {
+        const unsub = sdkAuth.onAuthStateChanged(auth, (u) => {
+          unsub();
+          resolve(u);
+        });
+      });
+      if (initialUser) state.currentUser = initialUser;
+      sdkAuth.onAuthStateChanged(auth, (u) => {
+        if (u) state.currentUser = u;
+      });
+      authReadyPromise = Promise.resolve(auth);
+
       if (state.currentUser && !state.currentUser.isAnonymous) {
-        const ok = await verifyAdminPermission();
+        const { ok } = await probeAdminPermission();
         state.isAdmin = ok;
         state.adminEmail = ok ? (state.currentUser.email || '') : '';
       } else {
@@ -176,6 +219,17 @@ async function initFirebase({ onWorks, onSiteConfig, onAuthUpdate, onFallback, i
       if (onAuthUpdate) onAuthUpdate();
       return true;
     }
+
+    const [appMod, fsMod] = await Promise.all([
+      import(FIREBASE_APP_URL),
+      import(FIREBASE_FS_URL)
+    ]);
+    sdkApp = appMod;
+    sdkFs = fsMod;
+
+    app = sdkApp.initializeApp(cfg);
+    db = createFirestoreDb(app);
+    state.firebaseReady = true;
 
     // 前台頁面（isAdminPage: false）：純瀏覽訪客直接跳過 Auth SDK，立刻以快取優先載入公告與作品
     state.isAdmin = false;
@@ -680,9 +734,18 @@ async function adminLoginWithEmail(email, password) {
   if (!auth || !sdkAuth) throw new Error('目前為本機模式（尚未設定有效的 Firebase config.js），無法進行雲端站長登入。');
   const cred = await sdkAuth.signInWithEmailAndPassword(auth, email.trim(), password);
   state.currentUser = cred.user;
-  const ok = await verifyAdminPermission();
+  const { ok, error: verifyErr } = await probeAdminPermission();
   if (!ok) {
     const uid = cred.user.uid;
+    const vCode = String(verifyErr?.code || '');
+    // 非 permission-denied 的錯誤（如額度用盡、離線、系統異常）直接回報真實原因，不再誤報成 UID 不在名單
+    if (vCode && vCode !== 'permission-denied') {
+      state.isAdmin = false;
+      state.adminEmail = '';
+      const realErr = new Error(`站長權限驗證失敗（${vCode}）：${verifyErr?.message || '請稍後再試'}`);
+      realErr.code = vCode;
+      throw realErr;
+    }
     await sdkAuth.signOut(auth);
     try {
       const anon = await sdkAuth.signInAnonymously(auth);
@@ -690,7 +753,7 @@ async function adminLoginWithEmail(email, password) {
     } catch {}
     state.isAdmin = false;
     state.adminEmail = '';
-    const err = new Error(`此帳號（UID：${uid}）不在 firestore.rules 的站長名單內。請到 Firebase Console → Firestore Database → Rules 確認已填入此 UID 並按下 Publish。`);
+    const err = new Error(`此帳號（UID：${uid}）無法讀取 reports 集合（permission-denied）。請確認 firestore.rules 的 isAdmin() 與 match /reports 規則均已正確發布。`);
     err.code = 'NOT_ADMIN_UID';
     throw err;
   }

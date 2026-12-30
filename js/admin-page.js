@@ -179,6 +179,8 @@ function mapAuthError(err) {
   if (code === 'auth/too-many-requests') return '嘗試次數過多，請稍等幾分鐘後再試。';
   if (code === 'auth/network-request-failed') return '網路連線異常，請檢查網路後再試一次。';
   if (code === 'auth/operation-not-allowed') return '請先到 Firebase Console → Authentication → Sign-in method 啟用 Email/Password 登入。';
+  if (code === 'resource-exhausted') return 'Firestore 今日免費讀取額度已用盡，請等額度重置後再試。';
+  if (code === 'unavailable') return '暫時無法連線至 Firestore（可能是網路中斷或阻擋廣告外掛攔截），請稍後再試。';
   return err?.message || '登入失敗，請稍後再試。';
 }
 
@@ -240,7 +242,7 @@ async function handleGateLogin(e) {
 async function copyWrongUid() {
   if (!lastWrongUid) return;
   await copyText(lastWrongUid);
-  showToast('已複製 UID，請貼到 firestore.rules 第 16 行並 Publish', 'success');
+  showToast('已複製 UID，請貼到 firestore.rules 第 14 行並 Publish', 'success');
 }
 
 // 本機預覽模式：載入瀏覽器 localStorage 資料（不載入範例資料、不寫入雲端）

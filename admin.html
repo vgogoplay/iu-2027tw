@@ -93,7 +93,7 @@
               <code id="gate-wrong-uid" class="font-mono-code bg-white px-2 py-1 rounded border border-amber-300 flex-1 truncate text-[11px]"></code>
               <button type="button" onclick="copyWrongUid()" class="shrink-0 px-2.5 py-1 rounded bg-amber-600 text-white font-bold text-[11px]">複製 UID</button>
             </div>
-            <p class="text-[11px]">請至 Firebase Console → <strong>Firestore Database → Rules</strong>，將第 16 行名單替換成此 UID 後按 <strong>Publish</strong>。</p>
+            <p class="text-[11px]">請至 Firebase Console → <strong>Firestore Database → Rules</strong>，確認第 14 行 <code>isAdmin()</code> 名單與下方 <code>match /reports</code> 規則正確後按 <strong>Publish</strong>。</p>
           </div>
 
           <button id="gate-login-submit" type="submit" class="w-full btn-primary py-3 rounded-2xl text-sm font-bold shadow-sm disabled:opacity-50">
