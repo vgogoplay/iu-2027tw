@@ -188,6 +188,14 @@
             <span class="flex items-center gap-2"><i data-lucide="message-circle" class="w-4 h-4" style="color: var(--ibon-green);"></i>開啟前台討論區</span>
             <i data-lucide="chevron-right" class="w-4 h-4 opacity-50"></i>
           </a>
+          <button type="button" onclick="openProtectedLinkModal('github')" class="w-full flex items-center justify-between p-2.5 rounded-xl theme-soft hover:opacity-85 font-semibold">
+            <span class="flex items-center gap-2"><i data-lucide="external-link" class="w-4 h-4" style="color: var(--secondary);"></i>GitHub</span>
+            <i data-lucide="lock" class="w-3.5 h-3.5 opacity-55"></i>
+          </button>
+          <button type="button" onclick="openProtectedLinkModal('firebase')" class="w-full flex items-center justify-between p-2.5 rounded-xl theme-soft hover:opacity-85 font-semibold">
+            <span class="flex items-center gap-2"><i data-lucide="shield" class="w-4 h-4 text-amber-600"></i>Fire（Firebase 規則）</span>
+            <i data-lucide="lock" class="w-3.5 h-3.5 opacity-55"></i>
+          </button>
           <button type="button" onclick="exportFullBackup()" class="w-full flex items-center justify-between p-2.5 rounded-xl theme-soft hover:opacity-85 font-semibold">
             <span class="flex items-center gap-2"><i data-lucide="download" class="w-4 h-4" style="color: var(--secondary);"></i>匯出 7 集合 JSON 備份</span>
             <i data-lucide="chevron-right" class="w-4 h-4 opacity-50"></i>
@@ -684,6 +692,33 @@
         <div class="flex gap-2 pt-1">
           <button type="button" onclick="closeReplyReportModal()" class="flex-1 py-2.5 rounded-xl text-xs font-semibold border hover:bg-gray-50" style="border-color: var(--border-subtle);">取消</button>
           <button id="rr-submit-btn" type="submit" class="flex-1 py-2.5 rounded-xl text-xs font-bold btn-primary disabled:opacity-50">送出回信</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Protected Quick Link Password Gate -->
+  <div id="protected-link-modal" class="hidden fixed inset-0 z-[70] bg-black/60 flex items-center justify-center p-4" onclick="if(event.target===this) closeProtectedLinkModal()">
+    <div class="w-full max-w-sm rounded-3xl bg-white p-6 space-y-4 shadow-2xl">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <h3 class="font-serif-tc text-lg font-bold flex items-center gap-2" style="color: var(--secondary);">
+            <i data-lucide="lock" class="w-4 h-4 shrink-0" style="color: var(--primary);"></i>
+            <span>輸入密碼以開啟連結</span>
+          </h3>
+          <p id="plm-target-label" class="text-xs mt-0.5 truncate" style="color: var(--text-muted);"></p>
+        </div>
+        <button type="button" onclick="closeProtectedLinkModal()" class="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center shrink-0" aria-label="關閉"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form onsubmit="submitProtectedLink(event)" class="space-y-3.5">
+        <div>
+          <label for="plm-password-input" class="block text-xs font-bold mb-1.5">跳轉密碼</label>
+          <input id="plm-password-input" type="password" required autocomplete="off" enterkeyhint="go" placeholder="請輸入跳轉密碼" class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+          <p id="plm-error" class="hidden text-xs font-semibold text-red-600 mt-1.5"></p>
+        </div>
+        <div class="flex gap-2">
+          <button type="button" onclick="closeProtectedLinkModal()" class="flex-1 py-2.5 rounded-xl text-xs font-semibold border hover:bg-gray-50" style="border-color: var(--border-subtle);">取消</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl text-xs font-bold btn-primary">驗證並前往</button>
         </div>
       </form>
     </div>

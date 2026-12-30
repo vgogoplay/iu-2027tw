@@ -7,7 +7,7 @@
   'use strict';
   const _mods = (window.IU_MODULES = window.IU_MODULES || {});
   const { DEFAULT_SITE_CONFIG, EMPTY_IMAGE_PLACEHOLDER } = _mods.seedData;
-  const { state, LS_KEYS, SITE_OPTIONS, IS_LOCAL_MODE, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, safeHttpUrl, copyText, refreshIcons, debounce, hashBackupCode, generateBackupCode, formatDateTime, isExpiredItem, getPostCommentCount, validateNickname, checkNicknameInput, showToast, openConfirmModal, closeConfirmModal, runConfirmAction, clearAllLocalTestData, removeLocalWorkComments, removeLocalPostComments } = _mods.state;
+  const { state, LS_KEYS, SITE_OPTIONS, IS_LOCAL_MODE, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, safeHttpUrl, copyText, refreshIcons, debounce, sha256Hex, hashBackupCode, generateBackupCode, formatDateTime, isExpiredItem, getPostCommentCount, validateNickname, checkNicknameInput, showToast, openConfirmModal, closeConfirmModal, runConfirmAction, clearAllLocalTestData, removeLocalWorkComments, removeLocalPostComments } = _mods.state;
   const { initFirebase, isValidFirebaseConfig, checkSiteConfigExists, listenWorks, listenPosts, listenSiteConfig, fetchAllWorkCommentsOnce, fetchAllPostCommentsOnce, fetchAllMembersOnce, listenReports, adminResetMemberCodeCloud, adminDeleteMember, adminLoginWithEmail, adminLogoutToAnon, adminUpdateDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, adminDeleteDoc, adminSaveSiteConfig, fetchAllForBackup } = _mods.firebase;
 
 const PANEL_META = {
@@ -1971,6 +1971,77 @@ function inspectReportTarget(targetType, targetId) {
   else previewPost(targetId);
 }
 
+
+const PROTECTED_QUICK_LINKS = {
+  github: {
+    label: 'GitHub（iu-2027-kh）',
+    url: 'https://github.com/vgogoplay/iu-2027-kh'
+  },
+  firebase: {
+    label: 'Fire（Firebase 規則）',
+    url: 'https://console.firebase.google.com/project/iu-2027-kh-ibon/firestore/databases/-default-/security/rules'
+  }
+};
+const PROTECTED_LINK_SALT = 'iu-ql:';
+const PROTECTED_LINK_HASH = '9f3ffb605e5dd26b7d14f5a6f9671891140c006955bdcde3d07caa87676dd87c';
+let pendingProtectedLinkKey = '';
+
+function openProtectedLinkModal(key) {
+  const target = PROTECTED_QUICK_LINKS[key];
+  if (!target) return;
+  pendingProtectedLinkKey = key;
+  const labelEl = document.getElementById('plm-target-label');
+  const input = document.getElementById('plm-password-input');
+  const errEl = document.getElementById('plm-error');
+  if (labelEl) labelEl.textContent = `目標：${target.label}`;
+  if (input) input.value = '';
+  if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
+  document.getElementById('protected-link-modal')?.classList.remove('hidden');
+  refreshIcons();
+  setTimeout(() => input?.focus(), 50);
+}
+
+function closeProtectedLinkModal() {
+  pendingProtectedLinkKey = '';
+  const input = document.getElementById('plm-password-input');
+  const errEl = document.getElementById('plm-error');
+  if (input) input.value = '';
+  if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
+  document.getElementById('protected-link-modal')?.classList.add('hidden');
+}
+
+function submitProtectedLink(e) {
+  e.preventDefault();
+  const target = PROTECTED_QUICK_LINKS[pendingProtectedLinkKey];
+  if (!target) {
+    closeProtectedLinkModal();
+    return;
+  }
+  const input = document.getElementById('plm-password-input');
+  const errEl = document.getElementById('plm-error');
+  const rawPwd = input ? input.value : '';
+  if (sha256Hex(PROTECTED_LINK_SALT + rawPwd) !== PROTECTED_LINK_HASH) {
+    if (errEl) {
+      errEl.textContent = '密碼錯誤，請重新輸入';
+      errEl.classList.remove('hidden');
+    }
+    if (input) {
+      input.value = '';
+      input.focus();
+    }
+    return;
+  }
+  const targetUrl = safeHttpUrl(target.url);
+  if (!targetUrl) {
+    showToast('連結網址無效', 'error');
+    closeProtectedLinkModal();
+    return;
+  }
+  closeProtectedLinkModal();
+  window.open(targetUrl, '_blank', 'noopener,noreferrer');
+  showToast(`已開啟 ${target.label}`, 'success');
+}
+
 // 11. 匯出 7 集合 JSON 備份
 async function exportFullBackup() {
   try {
@@ -2071,6 +2142,9 @@ window.previewWork = previewWork;
 window.previewPost = previewPost;
 window.closePreviewModal = closePreviewModal;
 window.inspectReportTarget = inspectReportTarget;
+window.openProtectedLinkModal = openProtectedLinkModal;
+window.closeProtectedLinkModal = closeProtectedLinkModal;
+window.submitProtectedLink = submitProtectedLink;
 window.exportFullBackup = exportFullBackup;
 window.closeConfirmModal = closeConfirmModal;
 window.runConfirmAction = runConfirmAction;
@@ -2087,6 +2161,7 @@ document.addEventListener('keydown', (e) => {
   else if (vis('edit-member-modal')) closeEditMemberModal();
   else if (vis('edit-work-modal')) closeEditWorkModal();
   else if (vis('edit-post-modal')) closeEditPostModal();
+  else if (vis('protected-link-modal')) closeProtectedLinkModal();
   else if (vis('reply-report-modal')) closeReplyReportModal();
   else if (vis('admin-preview-modal')) closePreviewModal();
 });
@@ -2142,5 +2217,5 @@ initFirebase({
   }
 });
 
-  _mods.adminPage = { handleGateLogin, copyWrongUid, enterLocalPreview, confirmResetLocalData, signOutOrExitPreview, refreshAllData, switchAdminPanel, initDefaultSiteConfig, renderWorksPanel, openEditWorkModal, closeEditWorkModal, toggleAdminEditCategoryFields, toggleEditWorkShareMode, submitEditWork, toggleWorkPin, toggleWorkExpired, confirmDeleteWorkAdmin, renderPostsPanel, openEditPostModal, closeEditPostModal, submitEditPost, togglePostPin, confirmDeletePostAdmin, setCommentsSource, renderCommentsPanel, confirmDeleteComment, renderMembersPanel, copyMemberId, copyMemberBackupCode, previewMemberActivity, openEditMemberModal, closeEditMemberModal, submitEditMemberName, confirmResetMemberCode, closeResetCodeModal, copyResetMemberCode, downloadResetMemberCodeTxt, confirmDeleteMember, renderReportsPanel, openReplyReportModal, closeReplyReportModal, submitAdminReportReply, updateReportStatus, markExpiredAndResolve, deleteTargetAndResolve, confirmDeleteReport, updateSettingsPreview, saveSettingsForm, previewWork, previewPost, closePreviewModal, inspectReportTarget, exportFullBackup };
+  _mods.adminPage = { handleGateLogin, copyWrongUid, enterLocalPreview, confirmResetLocalData, signOutOrExitPreview, refreshAllData, switchAdminPanel, initDefaultSiteConfig, renderWorksPanel, openEditWorkModal, closeEditWorkModal, toggleAdminEditCategoryFields, toggleEditWorkShareMode, submitEditWork, toggleWorkPin, toggleWorkExpired, confirmDeleteWorkAdmin, renderPostsPanel, openEditPostModal, closeEditPostModal, submitEditPost, togglePostPin, confirmDeletePostAdmin, setCommentsSource, renderCommentsPanel, confirmDeleteComment, renderMembersPanel, copyMemberId, copyMemberBackupCode, previewMemberActivity, openEditMemberModal, closeEditMemberModal, submitEditMemberName, confirmResetMemberCode, closeResetCodeModal, copyResetMemberCode, downloadResetMemberCodeTxt, confirmDeleteMember, renderReportsPanel, openReplyReportModal, closeReplyReportModal, submitAdminReportReply, updateReportStatus, markExpiredAndResolve, deleteTargetAndResolve, confirmDeleteReport, updateSettingsPreview, saveSettingsForm, previewWork, previewPost, closePreviewModal, inspectReportTarget, openProtectedLinkModal, closeProtectedLinkModal, submitProtectedLink, exportFullBackup };
 })();
