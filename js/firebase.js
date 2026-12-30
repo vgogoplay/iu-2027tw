@@ -752,6 +752,11 @@ async function ownerUpdateDoc(colName, docId, patch) {
   });
 }
 
+async function ownerDeleteDoc(colName, docId) {
+  ensureCloudReady();
+  await sdkFs.deleteDoc(sdkFs.doc(db, colName, docId));
+}
+
 async function fetchAllForBackup() {
   ensureCloudReady();
   const names = ['works', 'work_comments', 'posts', 'post_comments', 'reports', 'site_config', 'members'];
@@ -763,5 +768,5 @@ async function fetchAllForBackup() {
   return result;
 }
 
-  _mods.firebase = { isValidFirebaseConfig, getDb, getAuthInstance, verifyAdminPermission, initFirebase, listenSiteConfig, checkSiteConfigExists, listenAllWorkComments, listenAllPostComments, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, listenWorks, listenPosts, listenWorkComments, listenPostComments, listenMembers, listenReports, adminResetMemberCodeCloud, adminDeleteMember, adjustDocCounter, uploadImageIfEnabled, createWorkDoc, createWorkCommentDoc, createPostDoc, createPostCommentDoc, createReportDoc, adminUpdateDoc, ownerUpdateDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteDoc, adminSaveSiteConfig, adminLoginWithEmail, adminLogoutToAnon, fetchAllForBackup, checkMemberCodeExistsCloud, createMemberCloud, loginMemberWithCodeCloud, getMemberCloud, updateMemberNameCloud, regenerateMemberCodesCloud };
+  _mods.firebase = { isValidFirebaseConfig, getDb, getAuthInstance, verifyAdminPermission, initFirebase, listenSiteConfig, checkSiteConfigExists, listenAllWorkComments, listenAllPostComments, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, listenWorks, listenPosts, listenWorkComments, listenPostComments, listenMembers, listenReports, adminResetMemberCodeCloud, adminDeleteMember, adjustDocCounter, uploadImageIfEnabled, createWorkDoc, createWorkCommentDoc, createPostDoc, createPostCommentDoc, createReportDoc, adminUpdateDoc, ownerUpdateDoc, ownerDeleteDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteDoc, adminSaveSiteConfig, adminLoginWithEmail, adminLogoutToAnon, fetchAllForBackup, checkMemberCodeExistsCloud, createMemberCloud, loginMemberWithCodeCloud, getMemberCloud, updateMemberNameCloud, regenerateMemberCodesCloud };
 })();

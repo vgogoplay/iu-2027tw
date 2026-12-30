@@ -172,9 +172,17 @@ service cloud.firestore {
         ])
         && validStepDelta('likes')
         && validStepDelta('likeCount')
+      ) || (
+        isContentOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'text', 'editedAtMs', 'updatedAt'
+        ])
+        && request.resource.data.text is string
+        && request.resource.data.text.size() >= 1
+        && request.resource.data.text.size() <= 2000
       );
 
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() || isContentOwner();
     }
 
     // ========== 5. 檢舉／失效回報 reports（僅站長可讀） ==========
