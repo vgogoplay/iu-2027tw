@@ -7,10 +7,10 @@
   const { DEFAULT_SITE_CONFIG } = _mods.seedData;
   const { state, LS_KEYS, IS_LOCAL_MODE, getLS, showToast, refreshIcons, applySiteConfigUI, openConfirmModal, closeConfirmModal, clearAllLocalTestData } = _mods.state;
   const { initFirebase, fetchSiteConfigOnce, fetchWorksOnce, fetchPostsOnce } = _mods.firebase;
-  const { renderCategoryPills, mergeAndRender, flushPendingGalleryRender, closeDetailModal, closeQrLightbox, closeQueueDrawer, closeUserEditWorkModal } = _mods.gallery;
+  const { renderCategoryPills, mergeAndRender, flushPendingGalleryRender, closeDetailModal, closeQrLightbox, closeQueueDrawer, closeUserEditWorkModal, closeNotifModal } = _mods.gallery;
   const { initUploadDropzone, toggleUploadCategoryFields } = _mods.upload;
   const { refreshForumAll, renderForumBoards, renderForumFeed, openPostModal, closePostModal, closeComposeModal } = _mods.forum;
-  const { closeReportModal, closeSiteFeedbackModal } = _mods.report;
+  const { closeReportModal, closeSiteFeedbackModal, syncReportReplyBadge, checkReportRepliesOnLoad } = _mods.report;
   const { loadMemberSession, refreshMemberSessionFromStore, syncMemberUI, closeMemberAuthModal, closeMemberCenterModal } = _mods.member;
 
 function applyDefaultTheme() {
@@ -188,6 +188,7 @@ document.addEventListener('keydown', (e) => {
   };
   if (isVisible('confirm-action-modal')) closeConfirmModal();
   else if (isVisible('member-auth-modal')) { if (!isVisible('member-codes-view')) closeMemberAuthModal(); }
+  else if (isVisible('notif-modal')) closeNotifModal();
   else if (isVisible('member-center-modal')) closeMemberCenterModal();
   else if (isVisible('user-edit-work-modal')) closeUserEditWorkModal();
   else if (isVisible('qr-lightbox')) closeQrLightbox();
@@ -224,6 +225,7 @@ function confirmResetLocalData() {
       applySiteConfigUI();
       mergeAndRender();
       refreshForumAll();
+      syncReportReplyBadge();
       showToast('已清空所有本地測試資料與會員帳號', 'success');
     }
   });
@@ -254,6 +256,7 @@ function hydrateLocalData() {
   mergeAndRender();
   refreshForumAll();
   applySiteConfigUI();
+  syncReportReplyBadge();
 }
 
 window.switchTab = switchTab;
@@ -294,6 +297,7 @@ initFirebase({
     if (state.currentTab === 'forum' || /^#post=/.test(window.location.hash || '')) {
       ensureForumPostsLoaded(false).catch(() => {});
     }
+    checkReportRepliesOnLoad();
   },
   onFallback: () => {
     hydrateLocalData();

@@ -538,6 +538,51 @@ async function adminDeleteMember(memberId, oldCodeHash) {
   await batch.commit();
 }
 
+// 僅讀取目前回報者本人的回報紀錄與管理員回信（同裝置 UID + 跨裝置 memberId 合併去重）
+async function fetchMyReportsOnce(memberId = '') {
+  if (IS_LOCAL_MODE || !db || !sdkFs) return [];
+  const user = await ensureSignedIn();
+  const uid = user?.uid || '';
+  const tasks = [];
+  if (uid) {
+    tasks.push(
+      sdkFs.getDocs(sdkFs.query(sdkFs.collection(db, 'reports'), sdkFs.where('reporterUid', '==', uid)))
+    );
+  }
+  const mid = String(memberId || '').trim();
+  if (mid) {
+    tasks.push(
+      sdkFs.getDocs(sdkFs.query(sdkFs.collection(db, 'reports'), sdkFs.where('reporterMemberId', '==', mid)))
+    );
+  }
+  if (!tasks.length) return [];
+  const results = await Promise.allSettled(tasks);
+  const map = new Map();
+  let lastErr = null;
+  let anyOk = false;
+  results.forEach((res) => {
+    if (res.status === 'fulfilled') {
+      anyOk = true;
+      res.value.docs.forEach((d) => {
+        const data = d.data();
+        map.set(d.id, {
+          id: d.id,
+          ...data,
+          createdAtMs: data.createdAt?.toMillis ? data.createdAt.toMillis() : Number(data.createdAtMs || 0),
+          adminReplyAtMs: Number(data.adminReplyAtMs || 0)
+        });
+      });
+    } else {
+      lastErr = res.reason;
+      console.warn('fetchMyReportsOnce query warning:', res.reason?.code || '', res.reason?.message || res.reason);
+    }
+  });
+  if (!anyOk && lastErr) throw lastErr;
+  const items = Array.from(map.values());
+  items.sort(sortDescByCreated);
+  return items;
+}
+
 function listenReports(cb, onErr) {
   return createIncrementalListener(sdkFs.collection(db, 'reports'), mapCommentDoc, sortDescByCreated, cb, onErr, 'reports');
 }
@@ -896,5 +941,5 @@ async function fetchAllForBackup() {
   return result;
 }
 
-  _mods.firebase = { isValidFirebaseConfig, initFirebase, listenSiteConfig, checkSiteConfigExists, fetchSiteConfigOnce, fetchWorksOnce, fetchPostsOnce, fetchWorkCommentsOnce, fetchPostCommentsOnce, fetchAllWorkCommentsOnce, fetchAllPostCommentsOnce, fetchAllMembersOnce, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, listenWorks, listenPosts, listenReports, adminResetMemberCodeCloud, adminDeleteMember, adjustDocCounter, uploadImageIfEnabled, createWorkDoc, createWorkCommentDoc, createPostDoc, createPostCommentDoc, createReportDoc, adminUpdateDoc, ownerUpdateDoc, ownerDeleteDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteDoc, adminSaveSiteConfig, adminLoginWithEmail, adminLogoutToAnon, fetchAllForBackup, checkMemberCodeExistsCloud, createMemberCloud, loginMemberWithCodeCloud, getMemberCloud };
+  _mods.firebase = { isValidFirebaseConfig, initFirebase, listenSiteConfig, checkSiteConfigExists, fetchSiteConfigOnce, fetchWorksOnce, fetchPostsOnce, fetchWorkCommentsOnce, fetchPostCommentsOnce, fetchAllWorkCommentsOnce, fetchAllPostCommentsOnce, fetchAllMembersOnce, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, listenWorks, listenPosts, listenReports, fetchMyReportsOnce, adminResetMemberCodeCloud, adminDeleteMember, adjustDocCounter, uploadImageIfEnabled, createWorkDoc, createWorkCommentDoc, createPostDoc, createPostCommentDoc, createReportDoc, adminUpdateDoc, ownerUpdateDoc, ownerDeleteDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteDoc, adminSaveSiteConfig, adminLoginWithEmail, adminLogoutToAnon, fetchAllForBackup, checkMemberCodeExistsCloud, createMemberCloud, loginMemberWithCodeCloud, getMemberCloud };
 })();

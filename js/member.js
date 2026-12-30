@@ -162,6 +162,9 @@
     if (cmNickDisp) {
       cmNickDisp.textContent = state.memberProfile?.name || '--';
     }
+    if (_mods.gallery && typeof _mods.gallery.syncNotifBadge === 'function') {
+      _mods.gallery.syncNotifBadge();
+    }
 
     refreshIcons();
   }

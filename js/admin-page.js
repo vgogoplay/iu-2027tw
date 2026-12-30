@@ -50,6 +50,7 @@ let membersLoadError = '';
 let lastResetCode = '';
 let lastResetName = '';
 let lastWrongUid = '';
+let activePreviewMemberId = '';
 let unsubs = [];
 
 const LEGACY_BOARD_MAP = { '世運交通住宿': '高雄交通住宿' };
@@ -855,8 +856,15 @@ function confirmDeleteWorkAdmin(id, title) {
           renderAll();
         } else {
           await adminDeleteWorkCascade(id);
+          state.remoteItems = state.remoteItems.filter((x) => x.id !== id);
           allWorkComments = allWorkComments.filter((c) => c.workId !== id);
           scheduleAdminRender();
+        }
+        if (activePreviewMemberId) {
+          const modal = document.getElementById('admin-preview-modal');
+          if (modal && !modal.classList.contains('hidden')) {
+            previewMemberActivity(activePreviewMemberId);
+          }
         }
         showToast('已刪除作品與相關留言');
       } catch (err) {
@@ -1352,6 +1360,7 @@ async function copyMemberBackupCode(code) {
 function previewMemberActivity(id) {
   const m = allMembers.find((x) => x.id === id);
   if (!m) { showToast('找不到此會員'); return; }
+  activePreviewMemberId = m.id;
   const act = getMemberActivity(m);
   document.getElementById('preview-modal-title').textContent = `會員動態：${m.name || '未命名'}`;
   document.getElementById('preview-modal-body').innerHTML = `
@@ -1367,8 +1376,11 @@ function previewMemberActivity(id) {
       <h4 class="text-xs font-bold" style="color: var(--secondary);">應援作品 (${act.works.length})</h4>
       ${act.works.length === 0 ? `<p class="text-xs" style="color: var(--text-muted);">尚未投稿作品</p>` : act.works.map((w) => `
         <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border text-xs" style="border-color: var(--border-subtle);">
-          <span class="truncate font-semibold">${escapeHtml(w.title || '未命名應援作品')}</span>
-          <button type="button" onclick="previewWork('${escapeAttrJs(w.id)}')" class="shrink-0 px-2.5 py-1 rounded-lg theme-soft font-semibold">預覽</button>
+          <span class="truncate font-semibold min-w-0">${escapeHtml(w.title || '未命名應援作品')}</span>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="previewWork('${escapeAttrJs(w.id)}')" class="px-2.5 py-1 rounded-lg theme-soft font-semibold">預覽</button>
+            <button type="button" onclick="confirmDeleteWorkAdmin('${escapeAttrJs(w.id)}', '${escapeAttrJs(w.title || '未命名應援作品')}')" class="px-2.5 py-1 rounded-lg font-bold bg-red-50 text-red-700 border border-red-200 hover:bg-red-100">刪除</button>
+          </div>
         </div>
       `).join('')}
     </div>
@@ -1627,6 +1639,7 @@ function renderReportsPanel() {
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-1.5 text-xs">
             <span class="px-2 py-0.5 rounded-full font-bold ${pillClass}">${pillText}</span>
+            ${r.adminReply ? '<span class="px-2 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800">已回信</span>' : ''}
             <span class="px-2 py-0.5 rounded-full font-semibold ${isSite ? '' : 'theme-soft'}" style="${typeStyle}">${typeLabel}</span>
             <span class="font-bold text-amber-800">${escapeHtml(r.reason)}</span>
           </div>
@@ -1636,8 +1649,17 @@ function renderReportsPanel() {
           <div class="text-sm font-bold" style="color: var(--secondary);">${escapeHtml(r.targetTitle || r.targetId)}</div>
           ${(r.reporterName || r.reporterMemberId) ? `<div class="text-[11px]" style="color: var(--text-muted);">回報者：<strong>${escapeHtml(r.reporterName || '會員')}</strong>${r.reporterMemberId ? `（<span class="font-mono-code">${escapeHtml(r.reporterMemberId)}</span>）` : ''}</div>` : ''}
           ${r.detail ? `<p class="text-xs rounded-xl p-2.5 theme-soft whitespace-pre-line break-words">${escapeHtml(r.detail)}</p>` : ''}
+          ${r.adminReply ? `
+            <div class="rounded-xl p-2.5 border text-xs space-y-1" style="background-color: #F0FDF4; border-color: #BBF7D0;">
+              <div class="flex items-center justify-between gap-2 text-[10px]">
+                <span class="font-bold text-emerald-800 inline-flex items-center gap-1"><i data-lucide="reply" class="w-3 h-3"></i>站長已回信</span>
+                <span class="text-emerald-700/80">${r.adminReplyAtMs ? formatDateTime(r.adminReplyAtMs) : ''}</span>
+              </div>
+              <p class="whitespace-pre-line break-words text-emerald-950">${escapeHtml(r.adminReply)}</p>
+            </div>` : ''}
         </div>
         <div class="flex flex-wrap items-center gap-1.5 pt-1">
+          <button type="button" onclick="openReplyReportModal('${safeId}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1 hover:opacity-85" style="background-color: var(--primary-soft); border-color: var(--primary); color: var(--primary);"><i data-lucide="reply" class="w-3 h-3"></i>${r.adminReply ? '編輯回信' : '回信給前台'}</button>
           ${!isSite ? `<button type="button" onclick="inspectReportTarget('${tType}', '${tId}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold theme-soft">預覽目標</button>` : ''}
           ${hasReporterMember ? `<button type="button" onclick="previewMemberActivity('${escapeAttrJs(r.reporterMemberId)}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold theme-soft">查看會員</button>` : ''}
           ${(rawType === 'work' && st === 'open') ? `
@@ -1651,6 +1673,76 @@ function renderReportsPanel() {
       </div>
     `;
   }).join('');
+}
+
+
+function openReplyReportModal(id) {
+  const r = state.reportsList.find((x) => x.id === id);
+  if (!r) return;
+  const rawType = r.targetType || 'site';
+  const typeLabel = rawType === 'site' ? '全站回報' : (rawType === 'work' ? '應援作品' : '討論文章');
+  document.getElementById('rr-report-id').value = r.id;
+  const metaEl = document.getElementById('rr-meta');
+  if (metaEl) metaEl.textContent = `${typeLabel} · ${r.reason || '回報'} · 回報者：${r.reporterName || '匿名 UAENA'}`;
+  const titleEl = document.getElementById('rr-target-title');
+  if (titleEl) titleEl.textContent = r.targetTitle || r.targetId || '全站回報';
+  const detEl = document.getElementById('rr-detail-preview');
+  if (detEl) detEl.textContent = r.detail || '（無補充說明）';
+  const ta = document.getElementById('rr-reply-text');
+  const cnt = document.getElementById('rr-reply-count');
+  const existing = String(r.adminReply || '');
+  if (ta) ta.value = existing;
+  if (cnt) cnt.textContent = `${existing.length} / 500`;
+  const cb = document.getElementById('rr-mark-resolved');
+  if (cb) cb.checked = true;
+  document.getElementById('reply-report-modal')?.classList.remove('hidden');
+  refreshIcons();
+}
+
+function closeReplyReportModal() {
+  document.getElementById('reply-report-modal')?.classList.add('hidden');
+}
+
+async function submitAdminReportReply(e) {
+  e.preventDefault();
+  const id = document.getElementById('rr-report-id')?.value || '';
+  const text = (document.getElementById('rr-reply-text')?.value || '').trim();
+  const markResolved = Boolean(document.getElementById('rr-mark-resolved')?.checked);
+  if (!id || !text) {
+    showToast('請輸入回信內容', 'error');
+    return;
+  }
+
+  const btn = document.getElementById('rr-submit-btn');
+  if (btn) { btn.disabled = true; btn.textContent = '送出中...'; }
+
+  const patch = {
+    adminReply: text,
+    adminReplyAtMs: Date.now(),
+    adminReplyBy: state.adminEmail || '站長'
+  };
+  if (markResolved) patch.status = 'resolved';
+
+  try {
+    if (isPreviewMode) {
+      const r = state.reportsList.find((x) => x.id === id);
+      if (r) Object.assign(r, patch);
+      setLS(LS_KEYS.reportsLocal, state.reportsList);
+      renderAll();
+    } else {
+      await adminUpdateDoc('reports', id, patch);
+      const r = state.reportsList.find((x) => x.id === id);
+      if (r) Object.assign(r, patch);
+      scheduleAdminRender();
+    }
+    closeReplyReportModal();
+    showToast('已送出回信給回報者！', 'success');
+  } catch (err) {
+    console.error('Admin reply report failed:', err);
+    showToast('回信失敗，請確認站長權限', 'error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '送出回信'; }
+  }
 }
 
 async function updateReportStatus(id, status) {
@@ -1822,6 +1914,7 @@ async function saveSettingsForm(e) {
 function previewWork(id) {
   const w = state.remoteItems.find((x) => x.id === id);
   if (!w) { showToast('找不到該作品，可能已被刪除'); return; }
+  activePreviewMemberId = '';
   document.getElementById('preview-modal-title').textContent = '預覽應援作品';
   const img = safeUrl(w.imageUrl, EMPTY_IMAGE_PLACEHOLDER);
   const qr = safeUrl(w.qrUrl, '');
@@ -1848,6 +1941,7 @@ function previewWork(id) {
 function previewPost(id) {
   const p = state.forumRemotePosts.find((x) => x.id === id);
   if (!p) { showToast('找不到該文章，可能已被刪除'); return; }
+  activePreviewMemberId = '';
   document.getElementById('preview-modal-title').textContent = '預覽討論文章';
   const img = safeUrl(p.imageUrl, '');
   document.getElementById('preview-modal-body').innerHTML = `
@@ -1867,6 +1961,7 @@ function previewPost(id) {
 }
 
 function closePreviewModal() {
+  activePreviewMemberId = '';
   document.getElementById('admin-preview-modal')?.classList.add('hidden');
 }
 
@@ -1963,6 +2058,9 @@ window.copyResetMemberCode = copyResetMemberCode;
 window.downloadResetMemberCodeTxt = downloadResetMemberCodeTxt;
 window.confirmDeleteMember = confirmDeleteMember;
 window.renderReportsPanel = renderReportsPanel;
+window.openReplyReportModal = openReplyReportModal;
+window.closeReplyReportModal = closeReplyReportModal;
+window.submitAdminReportReply = submitAdminReportReply;
 window.updateReportStatus = updateReportStatus;
 window.markExpiredAndResolve = markExpiredAndResolve;
 window.deleteTargetAndResolve = deleteTargetAndResolve;
@@ -1989,6 +2087,7 @@ document.addEventListener('keydown', (e) => {
   else if (vis('edit-member-modal')) closeEditMemberModal();
   else if (vis('edit-work-modal')) closeEditWorkModal();
   else if (vis('edit-post-modal')) closeEditPostModal();
+  else if (vis('reply-report-modal')) closeReplyReportModal();
   else if (vis('admin-preview-modal')) closePreviewModal();
 });
 
@@ -2043,5 +2142,5 @@ initFirebase({
   }
 });
 
-  _mods.adminPage = { handleGateLogin, copyWrongUid, enterLocalPreview, confirmResetLocalData, signOutOrExitPreview, refreshAllData, switchAdminPanel, initDefaultSiteConfig, renderWorksPanel, openEditWorkModal, closeEditWorkModal, toggleAdminEditCategoryFields, toggleEditWorkShareMode, submitEditWork, toggleWorkPin, toggleWorkExpired, confirmDeleteWorkAdmin, renderPostsPanel, openEditPostModal, closeEditPostModal, submitEditPost, togglePostPin, confirmDeletePostAdmin, setCommentsSource, renderCommentsPanel, confirmDeleteComment, renderMembersPanel, copyMemberId, copyMemberBackupCode, previewMemberActivity, openEditMemberModal, closeEditMemberModal, submitEditMemberName, confirmResetMemberCode, closeResetCodeModal, copyResetMemberCode, downloadResetMemberCodeTxt, confirmDeleteMember, renderReportsPanel, updateReportStatus, markExpiredAndResolve, deleteTargetAndResolve, confirmDeleteReport, updateSettingsPreview, saveSettingsForm, previewWork, previewPost, closePreviewModal, inspectReportTarget, exportFullBackup };
+  _mods.adminPage = { handleGateLogin, copyWrongUid, enterLocalPreview, confirmResetLocalData, signOutOrExitPreview, refreshAllData, switchAdminPanel, initDefaultSiteConfig, renderWorksPanel, openEditWorkModal, closeEditWorkModal, toggleAdminEditCategoryFields, toggleEditWorkShareMode, submitEditWork, toggleWorkPin, toggleWorkExpired, confirmDeleteWorkAdmin, renderPostsPanel, openEditPostModal, closeEditPostModal, submitEditPost, togglePostPin, confirmDeletePostAdmin, setCommentsSource, renderCommentsPanel, confirmDeleteComment, renderMembersPanel, copyMemberId, copyMemberBackupCode, previewMemberActivity, openEditMemberModal, closeEditMemberModal, submitEditMemberName, confirmResetMemberCode, closeResetCodeModal, copyResetMemberCode, downloadResetMemberCodeTxt, confirmDeleteMember, renderReportsPanel, openReplyReportModal, closeReplyReportModal, submitAdminReportReply, updateReportStatus, markExpiredAndResolve, deleteTargetAndResolve, confirmDeleteReport, updateSettingsPreview, saveSettingsForm, previewWork, previewPost, closePreviewModal, inspectReportTarget, exportFullBackup };
 })();

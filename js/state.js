@@ -27,7 +27,9 @@ const LS_KEYS = {
   memberSessionCloud: 'iu_member_session_cloud_v1',
   memberRefreshedAt: 'iu_member_refreshed_at_v1',
   worksFetchedAt: 'iu_works_fetched_at_v1',
-  postsFetchedAt: 'iu_posts_fetched_at_v1'
+  postsFetchedAt: 'iu_posts_fetched_at_v1',
+  workNotifState: 'iu_work_notif_state_v1',
+  reportReplyState: 'iu_report_reply_state_v1'
 };
 
 function detectLocalTestMode() {
@@ -69,7 +71,9 @@ function clearAllLocalTestData() {
     LS_KEYS.reportsLocal,
     LS_KEYS.dismissedNotice,
     LS_KEYS.membersLocal,
-    LS_KEYS.memberSessionLocal
+    LS_KEYS.memberSessionLocal,
+    LS_KEYS.workNotifState,
+    LS_KEYS.reportReplyState
   ];
   dataKeys.forEach((k) => {
     try { localStorage.removeItem(k); } catch {}
@@ -419,6 +423,7 @@ function formatRelativeTime(ms) {
 
 let _taipeiDateTimeFmt = null;
 let _taipeiDateFmt = null;
+let _taipeiShortDateTimeFmt = null;
 try {
   _taipeiDateTimeFmt = new Intl.DateTimeFormat('zh-TW', {
     timeZone: 'Asia/Taipei',
@@ -435,6 +440,14 @@ try {
     month: '2-digit',
     day: '2-digit'
   });
+  _taipeiShortDateTimeFmt = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Taipei',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+  });
 } catch {}
 
 function formatDateTime(ms) {
@@ -442,6 +455,31 @@ function formatDateTime(ms) {
   try {
     const d = new Date(ms);
     return _taipeiDateTimeFmt ? _taipeiDateTimeFmt.format(d) : d.toLocaleString('zh-TW');
+  } catch {
+    return '--';
+  }
+}
+
+function formatMonthDayTime(ms) {
+  const num = Number(ms);
+  if (!Number.isFinite(num) || num <= 0) return '--';
+  try {
+    if (_taipeiShortDateTimeFmt && typeof _taipeiShortDateTimeFmt.formatToParts === 'function') {
+      const parts = _taipeiShortDateTimeFmt.formatToParts(new Date(num));
+      let mo = '', da = '', hr = '', mi = '';
+      for (let i = 0; i < parts.length; i += 1) {
+        const p = parts[i];
+        if (p.type === 'month') mo = p.value;
+        else if (p.type === 'day') da = p.value;
+        else if (p.type === 'hour') hr = p.value === '24' ? '00' : p.value;
+        else if (p.type === 'minute') mi = p.value;
+      }
+      if (mo && da && hr && mi) return `${mo}/${da} ${hr}:${mi}`;
+    }
+    // 備援：台灣固定 UTC+8（無夏令時間）
+    const tw = new Date(num + 8 * 60 * 60 * 1000);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pad(tw.getUTCMonth() + 1)}/${pad(tw.getUTCDate())} ${pad(tw.getUTCHours())}:${pad(tw.getUTCMinutes())}`;
   } catch {
     return '--';
   }
@@ -765,5 +803,5 @@ window.dismissAnnouncement = dismissAnnouncement;
 window.closeConfirmModal = closeConfirmModal;
 window.runConfirmAction = runConfirmAction;
 
-  _mods.state = { LS_KEYS, IS_LOCAL_MODE, clearAllLocalTestData, removeLocalWorkComments, removeLocalPostComments, getLS, setLS, SITE_OPTIONS, state, escapeHtml, safeUrl, safeHttpUrl, isMemberLoggedIn, isOwnerOfRecord, escapeAttrJs, copyText, refreshIcons, debounce, sha256Hex, normalizeBackupCode, hashBackupCode, generateBackupCode, formatRelativeTime, formatDateTime, isExpiredItem, getWorkCommentCount, getPostCommentCount, validateNickname, checkNicknameInput, showToast, compressImage, dataUrlToBlob, checkCooldown, recordCooldown, isUploadsBlocked, applySiteConfigUI, dismissAnnouncement, openConfirmModal, closeConfirmModal, runConfirmAction };
+  _mods.state = { LS_KEYS, IS_LOCAL_MODE, clearAllLocalTestData, removeLocalWorkComments, removeLocalPostComments, getLS, setLS, SITE_OPTIONS, state, escapeHtml, safeUrl, safeHttpUrl, isMemberLoggedIn, isOwnerOfRecord, escapeAttrJs, copyText, refreshIcons, debounce, sha256Hex, normalizeBackupCode, hashBackupCode, generateBackupCode, formatRelativeTime, formatDateTime, formatMonthDayTime, isExpiredItem, getWorkCommentCount, getPostCommentCount, validateNickname, checkNicknameInput, showToast, compressImage, dataUrlToBlob, checkCooldown, recordCooldown, isUploadsBlocked, applySiteConfigUI, dismissAnnouncement, openConfirmModal, closeConfirmModal, runConfirmAction };
 })();

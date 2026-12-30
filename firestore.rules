@@ -65,6 +65,33 @@ service cloud.firestore {
         );
     }
 
+    // 判斷是否為該筆回報的回報者本人（支援同裝置 UID 與跨裝置 memberId 綁定）
+    function isReportOwner() {
+      return isSignedIn() && (
+        resource.data.reporterUid == request.auth.uid
+        || (
+          resource.data.reporterMemberId is string
+          && resource.data.reporterMemberId != ''
+          && exists(/databases/$(database)/documents/members/$(resource.data.reporterMemberId))
+          && get(/databases/$(database)/documents/members/$(resource.data.reporterMemberId)).data.authUid == request.auth.uid
+        )
+      );
+    }
+
+    // 新增回報時驗證 reporterUid（與非空 reporterMemberId）確實歸屬目前登入者，且不得自行塞入管理員回信
+    function validCreateReporter() {
+      let rmid = request.resource.data.get('reporterMemberId', '');
+      return request.resource.data.get('reporterUid', '') == request.auth.uid
+        && (
+          rmid == ''
+          || (
+            rmid is string
+            && exists(/databases/$(database)/documents/members/$(rmid))
+            && get(/databases/$(database)/documents/members/$(rmid)).data.authUid == request.auth.uid
+          )
+        );
+    }
+
     // ========== 1. 應援作品集合 works ==========
     match /works/{workId} {
       allow read: if true;
@@ -211,12 +238,17 @@ service cloud.firestore {
       allow delete: if isAdmin() || isContentOwner();
     }
 
-    // ========== 5. 檢舉／失效回報 reports（僅站長可讀） ==========
+    // ========== 5. 檢舉／失效回報 reports（站長可讀寫全部；回報者本人僅可讀自己的紀錄與管理員回信） ==========
     match /reports/{reportId} {
-      allow read: if isAdmin();
-      allow create: if isSignedIn()
+      allow get: if isAdmin() || isReportOwner();
+      allow list: if isAdmin() || isReportOwner();
+      allow create: if isAdmin() || (
+        isSignedIn()
         && validSize(15)
-        && request.resource.data.get('reporterUid', '') == request.auth.uid;
+        && validCreateReporter()
+        && request.resource.data.get('status', 'open') == 'open'
+        && !('adminReply' in request.resource.data)
+      );
       allow update, delete: if isAdmin();
     }
 

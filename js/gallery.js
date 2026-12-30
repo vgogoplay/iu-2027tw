@@ -5,8 +5,8 @@
   'use strict';
   const _mods = (window.IU_MODULES = window.IU_MODULES || {});
   const { CATEGORIES, EMPTY_IMAGE_PLACEHOLDER } = _mods.seedData;
-  const { state, LS_KEYS, SITE_OPTIONS, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, safeHttpUrl, isMemberLoggedIn, isOwnerOfRecord, copyText, refreshIcons, debounce, showToast, isExpiredItem, getWorkCommentCount, validateNickname, checkNicknameInput, isUploadsBlocked, checkCooldown, recordCooldown, openConfirmModal, formatRelativeTime, removeLocalWorkComments } = _mods.state;
-  const { adjustDocCounter, fetchWorkCommentsOnce, createWorkCommentDoc, ownerUpdateDoc, ownerDeleteDoc, uploadImageIfEnabled } = _mods.firebase;
+  const { state, LS_KEYS, SITE_OPTIONS, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, safeHttpUrl, isMemberLoggedIn, isOwnerOfRecord, copyText, refreshIcons, debounce, showToast, isExpiredItem, getWorkCommentCount, validateNickname, checkNicknameInput, isUploadsBlocked, checkCooldown, recordCooldown, openConfirmModal, formatRelativeTime, formatMonthDayTime, removeLocalWorkComments } = _mods.state;
+  const { adjustDocCounter, fetchWorksOnce, fetchWorkCommentsOnce, createWorkCommentDoc, ownerUpdateDoc, ownerDeleteDoc, uploadImageIfEnabled } = _mods.firebase;
   const { requireMemberLogin } = _mods.member;
   const { compressImage } = _mods.state;
 
@@ -301,6 +301,7 @@ function mergeAndRender() {
     galleryNeedsRender = true;
   }
   updateQueueUI();
+  syncNotifBadge();
 }
 
 function flushPendingGalleryRender() {
@@ -915,6 +916,7 @@ async function loadComments(workId, force = false) {
       const w = state.allItems.find((x) => x.id === workId);
       if (w) w.commentsCount = cached.items.length;
       updateWorkCardUI(workId);
+      markWorkCommentsSeen(workId, cached.items);
       renderComments(cached.items);
       return;
     }
@@ -926,6 +928,7 @@ async function loadComments(workId, force = false) {
       const w = state.allItems.find((x) => x.id === workId);
       if (w) w.commentsCount = items.length;
       updateWorkCardUI(workId);
+      markWorkCommentsSeen(workId, items);
       renderComments(items);
     } catch (err) {
       console.warn('work_comments fetch error:', err);
@@ -940,6 +943,7 @@ async function loadComments(workId, force = false) {
     const w = state.allItems.find((x) => x.id === workId);
     if (w) w.commentsCount = arr.length;
     updateWorkCardUI(workId);
+    markWorkCommentsSeen(workId, arr);
     renderComments(arr);
   }
 }
@@ -979,7 +983,7 @@ function renderComments(comments) {
       <div id="work-comment-${escapeHtml(c.id)}" class="rounded-xl px-3 py-2 theme-soft text-xs space-y-1">
         <div class="flex items-center justify-between gap-2">
           <span class="font-bold truncate" style="color: var(--secondary);">${escapeHtml(c.author || 'UAENA')}</span>
-          <span class="text-[10px] shrink-0" style="color: var(--text-muted);">${formatRelativeTime(c.createdAtMs)}${c.editedAtMs ? '（已編輯）' : ''}</span>
+          <span class="text-[10px] shrink-0 tabular-nums" style="color: var(--text-muted);"${c.editedAtMs ? ` title="編輯於 ${formatMonthDayTime(c.editedAtMs)}"` : ''}>${formatMonthDayTime(c.createdAtMs)}${c.editedAtMs ? '（已編輯）' : ''}</span>
         </div>
         ${isEditing ? `
           <form onsubmit="saveEditWorkComment(event, '${safeWorkId}', '${cId}')" class="space-y-1.5 pt-0.5">
@@ -1165,6 +1169,7 @@ function confirmDeleteWorkComment(workId, commentId) {
           state.workCommentCounts[targetWorkId] = nextArr.length;
           const w = state.allItems.find((x) => x.id === targetWorkId);
           if (w) w.commentsCount = nextArr.length;
+          pruneDeletedCommentFromNotif(targetWorkId, commentId, nextArr.length);
           updateWorkCardUI(targetWorkId);
           if (state.currentDetailItemId === targetWorkId) {
             if (editingWorkCommentId === commentId) editingWorkCommentId = '';
@@ -1185,6 +1190,7 @@ function confirmDeleteWorkComment(workId, commentId) {
             setLS(LS_KEYS.fallbackItems, localList);
             state.remoteItems = localList;
           }
+          pruneDeletedCommentFromNotif(targetWorkId, commentId, nextArr.length);
           mergeAndRender();
           if (state.currentDetailItemId === targetWorkId) {
             if (editingWorkCommentId === commentId) editingWorkCommentId = '';
@@ -1247,13 +1253,15 @@ async function submitComment(e, workId) {
         authorUid: state.currentUser?.uid || 'anon',
         text,
         likes: 0,
-        createdAtMs: Date.now()
+        createdAtMs: Date.now(),
+        isLocalOptimistic: true
       };
       const nextArr = [createdComment, ...currentWorkComments];
       workCommentsCache.set(workId, { ts: Date.now(), items: nextArr });
       state.workCommentCounts[workId] = nextArr.length;
       const w = state.allItems.find((x) => x.id === workId);
       if (w) w.commentsCount = nextArr.length;
+      markWorkCommentsSeen(workId, nextArr);
       updateWorkCardUI(workId);
       recordCooldown('work_comment');
       if (input) input.value = '';
@@ -1271,6 +1279,7 @@ async function submitComment(e, workId) {
         setLS(LS_KEYS.fallbackItems, localList);
         state.remoteItems = localList;
       }
+      markWorkCommentsSeen(workId, all[workId]);
       mergeAndRender();
       recordCooldown('work_comment');
       if (input) input.value = '';
@@ -1609,6 +1618,508 @@ async function submitUserEditWork(e) {
   }
 }
 
+
+// =========================================================================
+// 作品留言通知（僅保留最新 10 則，超過自動刪除；免改 firestore.rules・零額外首屏讀取）
+// =========================================================================
+const NOTIF_MAX_ITEMS = 10;
+const NOTIF_MAX_SEEN_IDS = 10;
+const NOTIF_REFRESH_COOLDOWN_MS = 3000;
+let lastNotifEntries = [];
+let lastNotifRefreshMs = 0;
+let activeNotifReqId = 0;
+
+function isMyOwnWork(w) {
+  if (!w || !state.memberProfile) return false;
+  if (w.memberId && state.memberProfile.id && w.memberId === state.memberProfile.id) return true;
+  if (!w.memberId && w.authorUid && state.currentUser && w.authorUid === state.currentUser.uid) return true;
+  return false;
+}
+
+function isMyOwnComment(c) {
+  if (!c || !state.memberProfile) return false;
+  if (c.memberId && state.memberProfile.id && c.memberId === state.memberProfile.id) return true;
+  if (!c.memberId && c.authorUid && state.currentUser && c.authorUid === state.currentUser.uid) return true;
+  return false;
+}
+
+function sortCommentsNewestFirst(comments) {
+  return (Array.isArray(comments) ? comments : [])
+    .slice()
+    .sort((a, b) => (Number(b?.createdAtMs || 0) - Number(a?.createdAtMs || 0)));
+}
+
+function getLatestServerCommentMs(comments) {
+  let maxMs = 0;
+  (Array.isArray(comments) ? comments : []).forEach((c) => {
+    if (!c || c.isLocalOptimistic) return;
+    const ms = Number(c.createdAtMs || 0);
+    if (Number.isFinite(ms) && ms > maxMs) maxMs = ms;
+  });
+  return maxMs;
+}
+
+function isCommentUnread(comment, seenIds, prevMaxMs) {
+  const cid = comment && comment.id ? String(comment.id) : '';
+  if (!cid) return false;
+  if (seenIds.has(cid)) return false;
+  const cMs = Number(comment.createdAtMs || 0);
+  if (!comment.isLocalOptimistic && prevMaxMs > 0 && cMs > 0 && cMs <= prevMaxMs) return false;
+  return true;
+}
+
+function loadNotifStore() {
+  const all = getLS(LS_KEYS.workNotifState, {});
+  return (all && typeof all === 'object' && !Array.isArray(all)) ? all : {};
+}
+
+function getMemberNotifBucket() {
+  const mid = state.memberProfile?.id;
+  if (!mid) return { seenCounts: {}, seenIds: {}, seenMaxMs: {} };
+  const all = loadNotifStore();
+  const raw = all[mid];
+  if (!raw || typeof raw !== 'object') return { seenCounts: {}, seenIds: {}, seenMaxMs: {} };
+  return {
+    seenCounts: (raw.seenCounts && typeof raw.seenCounts === 'object') ? raw.seenCounts : {},
+    seenIds: (raw.seenIds && typeof raw.seenIds === 'object') ? raw.seenIds : {},
+    seenMaxMs: (raw.seenMaxMs && typeof raw.seenMaxMs === 'object') ? raw.seenMaxMs : {}
+  };
+}
+
+function saveMemberNotifBucket(bucket) {
+  const mid = state.memberProfile?.id;
+  if (!mid) return;
+  // 確保每個作品的已讀 ID 陣列嚴格不超過 10 筆，自動刪除舊紀錄
+  const cleanIds = {};
+  Object.entries(bucket.seenIds || {}).forEach(([wid, arr]) => {
+    if (Array.isArray(arr) && arr.length > 0) {
+      cleanIds[wid] = arr.length > NOTIF_MAX_SEEN_IDS ? arr.slice(0, NOTIF_MAX_SEEN_IDS) : arr;
+    }
+  });
+  bucket.seenIds = cleanIds;
+  const all = loadNotifStore();
+  all[mid] = bucket;
+  setLS(LS_KEYS.workNotifState, all);
+}
+
+function getSeenIdList(bucket, workId) {
+  const arr = bucket.seenIds[workId];
+  return Array.isArray(arr) ? arr : [];
+}
+
+// 依留言時間由新到舊只保留最新 10 筆已讀 ID，超過自動刪除（修正舊版降冪陣列誤留最舊 ID）
+function mergeSeenIds(prevList, comments) {
+  const arr = Array.isArray(comments) ? comments : [];
+  if (arr.length > 0) {
+    const out = [];
+    const seen = new Set();
+    const sorted = sortCommentsNewestFirst(arr);
+    for (let i = 0; i < sorted.length && out.length < NOTIF_MAX_SEEN_IDS; i += 1) {
+      const c = sorted[i];
+      if (!c || !c.id) continue;
+      const cid = String(c.id);
+      if (!seen.has(cid)) {
+        seen.add(cid);
+        out.push(cid);
+      }
+    }
+    return out;
+  }
+  const prev = Array.isArray(prevList) ? prevList : [];
+  return prev.length > NOTIF_MAX_SEEN_IDS ? prev.slice(prev.length - NOTIF_MAX_SEEN_IDS) : prev.slice();
+}
+
+function updateSeenMaxMs(bucket, workId, comments) {
+  const nextMs = getLatestServerCommentMs(comments);
+  const prevMs = Number(bucket.seenMaxMs[workId] || 0);
+  if (nextMs > prevMs) bucket.seenMaxMs[workId] = nextMs;
+}
+
+function setNotifBadgeVisual(unreadCount) {
+  const btn = document.getElementById('header-notif-btn');
+  const badge = document.getElementById('header-notif-badge');
+  const loggedMember = Boolean(state.memberProfile?.id);
+  const capped = Math.min(Math.max(0, Number(unreadCount || 0)), NOTIF_MAX_ITEMS);
+  if (btn) {
+    btn.classList.toggle('hidden', !loggedMember);
+    const label = capped > 0 ? `作品留言通知（${capped} 則新留言）` : '作品留言通知';
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+  }
+  if (!badge) return;
+  if (!loggedMember || capped <= 0) {
+    badge.classList.add('hidden');
+    badge.textContent = '0';
+  } else {
+    badge.classList.remove('hidden');
+    badge.textContent = `+${capped}`;
+  }
+}
+
+function syncNotifBadge() {
+  if (!state.memberProfile?.id) {
+    setNotifBadgeVisual(0);
+    return 0;
+  }
+  const myWorks = state.allItems.filter(isMyOwnWork);
+  const bucket = getMemberNotifBucket();
+  let dirty = false;
+  let unreadTotal = 0;
+
+  myWorks.forEach((w) => {
+    const curCount = getWorkCommentCount(w);
+    const hasPrev = Object.prototype.hasOwnProperty.call(bucket.seenCounts, w.id);
+    const prevSeen = hasPrev ? Number(bucket.seenCounts[w.id] || 0) : 0;
+    if (curCount < prevSeen) {
+      bucket.seenCounts[w.id] = curCount;
+      dirty = true;
+    } else if (curCount > prevSeen) {
+      unreadTotal += (curCount - prevSeen);
+    }
+    if (curCount === 0 && (w.id in bucket.seenIds || w.id in bucket.seenMaxMs)) {
+      delete bucket.seenIds[w.id];
+      delete bucket.seenMaxMs[w.id];
+      dirty = true;
+    }
+  });
+
+  if (dirty) saveMemberNotifBucket(bucket);
+  const capped = Math.min(unreadTotal, NOTIF_MAX_ITEMS);
+  setNotifBadgeVisual(capped);
+  return capped;
+}
+
+function markWorkCommentsSeen(workId, comments) {
+  if (!state.memberProfile?.id || !workId) return;
+  const work = state.allItems.find((w) => w.id === workId);
+  if (!work || !isMyOwnWork(work)) return;
+  const arr = Array.isArray(comments) ? comments : [];
+  const bucket = getMemberNotifBucket();
+  bucket.seenCounts[workId] = arr.length;
+  if (arr.length > 0) {
+    bucket.seenIds[workId] = mergeSeenIds(getSeenIdList(bucket, workId), arr);
+    updateSeenMaxMs(bucket, workId, arr);
+  } else {
+    delete bucket.seenIds[workId];
+    delete bucket.seenMaxMs[workId];
+  }
+  saveMemberNotifBucket(bucket);
+  syncNotifBadge();
+}
+
+function pruneDeletedCommentFromNotif(workId, commentId, nextCount) {
+  if (!state.memberProfile?.id || !workId) return;
+  const work = state.allItems.find((w) => w.id === workId);
+  if (!work || !isMyOwnWork(work)) return;
+  const bucket = getMemberNotifBucket();
+  const prevSeen = Number(bucket.seenCounts[workId] || 0);
+  if (nextCount < prevSeen) bucket.seenCounts[workId] = nextCount;
+  if (commentId && Array.isArray(bucket.seenIds[workId])) {
+    bucket.seenIds[workId] = bucket.seenIds[workId].filter((id) => id !== commentId);
+    if (bucket.seenIds[workId].length === 0) delete bucket.seenIds[workId];
+  }
+  if (nextCount === 0) {
+    delete bucket.seenIds[workId];
+    delete bucket.seenMaxMs[workId];
+  }
+  saveMemberNotifBucket(bucket);
+  syncNotifBadge();
+}
+
+function markWorkNotifRead(workId) {
+  if (!state.memberProfile?.id || !workId) return;
+  const work = state.allItems.find((w) => w.id === workId);
+  if (!work || !isMyOwnWork(work)) return;
+  const bucket = getMemberNotifBucket();
+  const cached = workCommentsCache.get(workId);
+  const localComments = (!state.firebaseReady || String(workId).startsWith('local-'))
+    ? (getLS(LS_KEYS.fallbackComments, {})[workId] || [])
+    : (cached ? cached.items : []);
+  const targetCount = Math.max(getWorkCommentCount(work), localComments.length);
+  bucket.seenCounts[workId] = targetCount;
+  if (localComments.length) {
+    bucket.seenIds[workId] = mergeSeenIds(getSeenIdList(bucket, workId), localComments);
+    updateSeenMaxMs(bucket, workId, localComments);
+  }
+  saveMemberNotifBucket(bucket);
+  lastNotifEntries = lastNotifEntries.map((e) => (e.workId === workId ? { ...e, unread: false } : e));
+  syncNotifBadge();
+}
+
+function markAllNotifsRead() {
+  if (!state.memberProfile?.id) return;
+  const bucket = getMemberNotifBucket();
+  const myWorks = state.allItems.filter(isMyOwnWork);
+  myWorks.forEach((w) => {
+    const cached = workCommentsCache.get(w.id);
+    const localComments = (!state.firebaseReady || String(w.id).startsWith('local-'))
+      ? (getLS(LS_KEYS.fallbackComments, {})[w.id] || [])
+      : (cached ? cached.items : []);
+    bucket.seenCounts[w.id] = Math.max(getWorkCommentCount(w), localComments.length);
+    if (localComments.length) {
+      bucket.seenIds[w.id] = mergeSeenIds(getSeenIdList(bucket, w.id), localComments);
+      updateSeenMaxMs(bucket, w.id, localComments);
+    } else if (getWorkCommentCount(w) === 0) {
+      delete bucket.seenIds[w.id];
+      delete bucket.seenMaxMs[w.id];
+    }
+  });
+  saveMemberNotifBucket(bucket);
+  lastNotifEntries = lastNotifEntries.map((e) => ({ ...e, unread: false }));
+  renderNotifList(myWorks.length, lastNotifEntries);
+  setNotifBadgeVisual(0);
+  showToast('已將全部通知標記為已讀', 'success');
+}
+
+async function getWorkCommentsForNotif(work, force = false) {
+  const workId = work.id;
+  if (state.firebaseReady && !String(workId).startsWith('seed-') && !String(workId).startsWith('local-')) {
+    const cached = workCommentsCache.get(workId);
+    if (!force && cached && (Date.now() - cached.ts) < WORK_COMMENTS_CACHE_TTL_MS) {
+      return cached.items;
+    }
+    const items = await fetchWorkCommentsOnce(workId);
+    workCommentsCache.set(workId, { ts: Date.now(), items });
+    state.workCommentCounts[workId] = items.length;
+    work.commentsCount = items.length;
+    updateWorkCardUI(workId);
+    return items;
+  }
+  const all = getLS(LS_KEYS.fallbackComments, {});
+  return Array.isArray(all[workId]) ? all[workId] : [];
+}
+
+function renderNotifList(myWorksCount, entries) {
+  const listEl = document.getElementById('notif-list');
+  const sumEl = document.getElementById('notif-summary');
+  const markAllBtn = document.getElementById('notif-mark-all-btn');
+  if (!listEl) return;
+
+  const unreadCount = entries.filter((e) => e.unread).length;
+  if (sumEl) {
+    if (myWorksCount === 0) {
+      sumEl.textContent = '尚未上傳應援作品';
+    } else if (unreadCount > 0) {
+      sumEl.textContent = `共有 ${unreadCount} 則新留言（僅保留最新 ${NOTIF_MAX_ITEMS} 則）`;
+    } else {
+      sumEl.textContent = entries.length > 0
+        ? `目前沒有新留言（顯示最新 ${entries.length} / ${NOTIF_MAX_ITEMS} 則）`
+        : '目前沒有新留言';
+    }
+  }
+  markAllBtn?.classList.toggle('hidden', unreadCount === 0);
+
+  if (myWorksCount === 0) {
+    listEl.innerHTML = `<div class="py-10 px-4 text-center space-y-2">
+      <div class="w-11 h-11 rounded-2xl mx-auto flex items-center justify-center theme-soft" style="color: var(--primary);">
+        <i data-lucide="bell" class="w-5 h-5"></i>
+      </div>
+      <p class="text-xs font-semibold" style="color: var(--secondary);">你還沒有上傳過應援作品</p>
+      <p class="text-[11px]" style="color: var(--text-muted);">發布作品後，有人在底下留言就會在這裡通知你喔！</p>
+    </div>`;
+    refreshIcons(listEl);
+    return;
+  }
+
+  if (entries.length === 0) {
+    listEl.innerHTML = `<div class="py-10 px-4 text-center space-y-2">
+      <div class="w-11 h-11 rounded-2xl mx-auto flex items-center justify-center theme-soft" style="color: var(--text-muted);">
+        <i data-lucide="message-circle" class="w-5 h-5"></i>
+      </div>
+      <p class="text-xs font-semibold" style="color: var(--secondary);">目前還沒有人在你的作品底下留言喔！</p>
+    </div>`;
+    refreshIcons(listEl);
+    return;
+  }
+
+  listEl.innerHTML = entries.map((e) => {
+    const safeWid = escapeAttrJs(e.workId);
+    const thumb = safeUrl(e.workImage, EMPTY_IMAGE_PLACEHOLDER);
+    const bgStyle = e.unread
+      ? 'background-color: rgba(147, 91, 144, 0.09); border-color: rgba(147, 91, 144, 0.28);'
+      : 'background-color: #FFFFFF; border-color: var(--border-subtle);';
+    return `
+      <button type="button" onclick="openNotifWork('${safeWid}')" class="w-full text-left p-3 rounded-2xl border flex items-start gap-2.5 transition hover:opacity-90" style="${bgStyle}">
+        <img src="${thumb}" alt="" class="w-11 h-11 rounded-xl object-cover shrink-0 bg-gray-100 border" style="border-color: var(--border-subtle);" loading="lazy" decoding="async" />
+        <div class="flex-1 min-w-0 space-y-1">
+          <div class="flex items-start justify-between gap-2">
+            <div class="text-xs leading-snug min-w-0" style="color: var(--text-main);">
+              ${e.unread ? '<span class="inline-block w-1.5 h-1.5 rounded-full bg-rose-500 mr-1 align-middle" aria-label="未讀"></span>' : ''}
+              <strong class="font-bold" style="color: var(--secondary);">${escapeHtml(e.author || 'UAENA')}</strong>
+              <span style="color: var(--text-muted);"> 在「</span><strong class="font-semibold" style="color: var(--secondary);">${escapeHtml(e.workTitle || '未命名應援作品')}</strong><span style="color: var(--text-muted);">」留言</span>
+            </div>
+            <span class="text-[10px] shrink-0 mt-0.5" style="color: var(--text-muted);">${formatRelativeTime(e.createdAtMs)}</span>
+          </div>
+          <p class="text-xs line-clamp-2 break-words leading-relaxed" style="color: var(--text-main);">${escapeHtml(e.text || '')}</p>
+          ${e.unread ? '<span class="inline-block px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-rose-100 text-rose-700">新留言</span>' : ''}
+        </div>
+      </button>
+    `;
+  }).join('');
+  refreshIcons(listEl);
+}
+
+async function loadNotifList(force = false) {
+  const listEl = document.getElementById('notif-list');
+  const sumEl = document.getElementById('notif-summary');
+  if (!listEl || !state.memberProfile?.id) return;
+
+  const reqId = ++activeNotifReqId;
+  const myWorks = state.allItems.filter(isMyOwnWork);
+  if (!myWorks.length) {
+    lastNotifEntries = [];
+    renderNotifList(0, []);
+    setNotifBadgeVisual(0);
+    return;
+  }
+
+  const worksWithComments = myWorks.filter((w) => getWorkCommentCount(w) > 0);
+  if (!worksWithComments.length) {
+    lastNotifEntries = [];
+    renderNotifList(myWorks.length, []);
+    setNotifBadgeVisual(0);
+    return;
+  }
+
+  if (sumEl) sumEl.textContent = '檢查最新留言中...';
+  listEl.innerHTML = `<p class="text-xs py-10 text-center" style="color: var(--text-muted);">載入留言通知中...</p>`;
+
+  const results = await Promise.allSettled(worksWithComments.map((w) => getWorkCommentsForNotif(w, force)));
+  if (reqId !== activeNotifReqId) return;
+
+  const bucket = getMemberNotifBucket();
+  let dirty = false;
+  const entries = [];
+  const commentsByWork = new Map();
+
+  worksWithComments.forEach((w, idx) => {
+    const res = results[idx];
+    if (res.status !== 'fulfilled') return;
+    const comments = Array.isArray(res.value) ? res.value : [];
+    commentsByWork.set(w.id, comments);
+
+    const rawSeenArr = getSeenIdList(bucket, w.id);
+    if (rawSeenArr.length > NOTIF_MAX_SEEN_IDS) {
+      bucket.seenIds[w.id] = mergeSeenIds(rawSeenArr, comments);
+      dirty = true;
+    }
+
+    const seenIds = new Set(getSeenIdList(bucket, w.id));
+    const prevMaxMs = Number(bucket.seenMaxMs[w.id] || 0);
+    const latestOthers = sortCommentsNewestFirst(comments.filter((c) => !isMyOwnComment(c))).slice(0, NOTIF_MAX_ITEMS);
+
+    latestOthers.forEach((c) => {
+      entries.push({
+        commentId: c.id,
+        workId: w.id,
+        workTitle: w.title || '未命名應援作品',
+        workImage: w.imageUrl || '',
+        author: c.author || 'UAENA',
+        text: c.text || '',
+        createdAtMs: Number(c.createdAtMs || 0),
+        unread: isCommentUnread(c, seenIds, prevMaxMs)
+      });
+    });
+  });
+
+  // 先依時間由新到舊只保留最新 10 則通知（超過自動刪除淘汰），再讓未讀排在最前面
+  entries.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+  const kept = entries.slice(0, NOTIF_MAX_ITEMS);
+  const keptUnreadWorkIds = new Set(kept.filter((e) => e.unread).map((e) => e.workId));
+
+  // 若某作品的所有未讀都已超出最新 10 則而被淘汰（或全是自己的回覆），對齊已讀數與最新 10 筆 ID，避免假紅點
+  worksWithComments.forEach((w) => {
+    if (!commentsByWork.has(w.id)) return;
+    const comments = commentsByWork.get(w.id);
+    if (!keptUnreadWorkIds.has(w.id)) {
+      const prevSeen = Number(bucket.seenCounts[w.id] || 0);
+      const nextSeenIds = mergeSeenIds(getSeenIdList(bucket, w.id), comments);
+      const prevIds = getSeenIdList(bucket, w.id);
+      const idsChanged = nextSeenIds.length !== prevIds.length || nextSeenIds.some((id, i) => id !== prevIds[i]);
+      const prevMaxMs = Number(bucket.seenMaxMs[w.id] || 0);
+      const nextMaxMs = getLatestServerCommentMs(comments);
+      if (prevSeen !== comments.length || idsChanged || nextMaxMs > prevMaxMs) {
+        bucket.seenCounts[w.id] = comments.length;
+        if (nextSeenIds.length > 0) bucket.seenIds[w.id] = nextSeenIds;
+        else delete bucket.seenIds[w.id];
+        if (nextMaxMs > prevMaxMs) bucket.seenMaxMs[w.id] = nextMaxMs;
+        dirty = true;
+      }
+    }
+  });
+
+  if (dirty) saveMemberNotifBucket(bucket);
+
+  kept.sort((a, b) => (b.unread - a.unread) || ((b.createdAtMs || 0) - (a.createdAtMs || 0)));
+  lastNotifEntries = kept;
+  renderNotifList(myWorks.length, lastNotifEntries);
+
+  const realUnread = kept.filter((e) => e.unread).length;
+  setNotifBadgeVisual(realUnread);
+}
+
+function openNotifModal() {
+  if (!state.memberProfile?.id) {
+    requireMemberLogin('查看通知');
+    return;
+  }
+  document.getElementById('notif-modal')?.classList.remove('hidden');
+  refreshIcons();
+  loadNotifList(false);
+}
+
+function closeNotifModal() {
+  activeNotifReqId += 1;
+  document.getElementById('notif-modal')?.classList.add('hidden');
+}
+
+async function refreshNotifModal() {
+  if (!state.memberProfile?.id) return;
+  const now = Date.now();
+  if (now - lastNotifRefreshMs < NOTIF_REFRESH_COOLDOWN_MS) {
+    showToast('剛剛才更新過，請稍候再試');
+    return;
+  }
+  lastNotifRefreshMs = now;
+  const btn = document.getElementById('notif-refresh-btn');
+  if (btn) btn.disabled = true;
+  try {
+    if (state.firebaseReady) {
+      const items = await fetchWorksOnce(true);
+      state.remoteItems = items;
+      mergeAndRender();
+    } else if (typeof window.refreshGalleryWall === 'function') {
+      const localList = getLS(LS_KEYS.fallbackItems, []);
+      state.remoteItems = localList;
+      mergeAndRender();
+    }
+    await loadNotifList(true);
+    showToast('已更新留言通知！', 'success');
+  } catch (err) {
+    console.warn('refreshNotifModal failed:', err);
+    showToast('更新通知失敗，請稍後再試', 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function openNotifWork(workId) {
+  markWorkNotifRead(workId);
+  closeNotifModal();
+  openDetailModal(workId);
+  setTimeout(() => {
+    const el = document.getElementById('modal-comments-list');
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, 160);
+}
+
+window.openNotifModal = openNotifModal;
+window.closeNotifModal = closeNotifModal;
+window.refreshNotifModal = refreshNotifModal;
+window.markAllNotifsRead = markAllNotifsRead;
+window.openNotifWork = openNotifWork;
 window.confirmDeleteWork = confirmDeleteWork;
 window.openUserEditWorkModal = openUserEditWorkModal;
 window.closeUserEditWorkModal = closeUserEditWorkModal;
@@ -1619,5 +2130,5 @@ window.handleUserEditImage = handleUserEditImage;
 window.clearUserEditImage = clearUserEditImage;
 window.submitUserEditWork = submitUserEditWork;
 
-  _mods.gallery = { renderCategoryPills, applyFilters, debouncedApplyFilters, goToGalleryPage, setGalleryViewMode, syncGalleryViewModeUI, resetFilters, scrollToWall, jumpToSession, mergeAndRender, flushPendingGalleryRender, buildCardHTML, buildCompactCardHTML, copyIbonCode, toggleLike, toggleQueue, toggleQueueDone, clearCompletedQueue, updateQueueUI, openQueueDrawer, closeQueueDrawer, openDetailModal, closeDetailModal, switchModalMedia, openQrLightbox, closeQrLightbox, downloadUploadedImage, submitComment, startEditWorkComment, cancelEditWorkComment, saveEditWorkComment, handleEditWorkCommentKeydown, confirmDeleteWorkComment, confirmDeleteWork, openUserEditWorkModal, closeUserEditWorkModal };
+  _mods.gallery = { renderCategoryPills, applyFilters, debouncedApplyFilters, goToGalleryPage, setGalleryViewMode, syncGalleryViewModeUI, resetFilters, scrollToWall, jumpToSession, mergeAndRender, flushPendingGalleryRender, buildCardHTML, buildCompactCardHTML, copyIbonCode, toggleLike, toggleQueue, toggleQueueDone, clearCompletedQueue, updateQueueUI, openQueueDrawer, closeQueueDrawer, openDetailModal, closeDetailModal, switchModalMedia, openQrLightbox, closeQrLightbox, downloadUploadedImage, submitComment, startEditWorkComment, cancelEditWorkComment, saveEditWorkComment, handleEditWorkCommentKeydown, confirmDeleteWorkComment, confirmDeleteWork, openUserEditWorkModal, closeUserEditWorkModal, syncNotifBadge, openNotifModal, closeNotifModal };
 })();
