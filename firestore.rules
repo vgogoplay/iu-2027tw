@@ -178,6 +178,8 @@ service cloud.firestore {
         && request.resource.data.get('pinned', false) == false
         && request.resource.data.get('isPinned', false) == false
         && (!('imageUrls' in request.resource.data) || (request.resource.data.imageUrls is list && request.resource.data.imageUrls.size() <= 5))
+        && (!('thumbUrl' in request.resource.data) || (request.resource.data.thumbUrl is string && request.resource.data.thumbUrl.size() <= 30000))
+        && (!('imageCount' in request.resource.data) || (request.resource.data.imageCount is int && request.resource.data.imageCount >= 0 && request.resource.data.imageCount <= 5))
       );
 
       allow update: if isAdmin() || (
@@ -201,9 +203,39 @@ service cloud.firestore {
         isContentOwner()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'board', 'session', 'authorName', 'isAnonymous',
-          'title', 'content', 'tags', 'imageUrl', 'imageUrls', 'updatedAt'
+          'title', 'content', 'tags', 'imageUrl', 'imageUrls',
+          'thumbUrl', 'imageCount', 'imagesSplit', 'imagesUpdatedAtMs', 'updatedAt'
         ])
         && (!('imageUrls' in request.resource.data) || (request.resource.data.imageUrls is list && request.resource.data.imageUrls.size() <= 5))
+        && (!('thumbUrl' in request.resource.data) || (request.resource.data.thumbUrl is string && request.resource.data.thumbUrl.size() <= 30000))
+        && (!('imageCount' in request.resource.data) || (request.resource.data.imageCount is int && request.resource.data.imageCount >= 0 && request.resource.data.imageCount <= 5))
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // ========== 3B. 討論區文章附圖大檔 post_images（列表與附圖分離，省流量與快取） ==========
+    match /post_images/{postId} {
+      allow read: if true;
+
+      allow create: if isAdmin() || (
+        isSignedIn()
+        && uploadsOpen()
+        && validSize(12)
+        && validCreateAuthor()
+        && request.resource.data.imageUrls is list
+        && request.resource.data.imageUrls.size() <= 5
+        && (!('imageCount' in request.resource.data) || (request.resource.data.imageCount is int && request.resource.data.imageCount >= 0 && request.resource.data.imageCount <= 5))
+      );
+
+      allow update: if isAdmin() || (
+        isContentOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'imageUrls', 'imageCount', 'imagesUpdatedAtMs', 'updatedAt'
+        ])
+        && request.resource.data.imageUrls is list
+        && request.resource.data.imageUrls.size() <= 5
+        && (!('imageCount' in request.resource.data) || (request.resource.data.imageCount is int && request.resource.data.imageCount >= 0 && request.resource.data.imageCount <= 5))
       );
 
       allow delete: if isAdmin();

@@ -24,6 +24,7 @@
     debounce,
     showToast,
     compressImage,
+    compressDataUrl,
     checkCooldown,
     recordCooldown,
     isUploadsBlocked,
@@ -40,20 +41,29 @@
     createPostCommentDoc,
     ownerUpdateDoc,
     ownerDeleteDoc,
-    uploadImageIfEnabled
+    uploadImageIfEnabled,
+    generateDocId,
+    fetchPostImagesOnce,
+    savePostImagesDoc
   } = _mods.firebase;
   const { requireMemberLogin } = _mods.member;
 
   const FORUM_MAX_IMAGES = 5;
   const FORUM_FEED_PAGE_SIZE = 5;
-  const FORUM_IMAGE_MAX_CHARS_FIRESTORE = 130000; // 5 張 + 封面 imageUrl 雙寫仍安全低於 Firestore 1 MiB
+  const FORUM_IMAGE_MAX_CHARS_FIRESTORE = 140000; // 已拆至 post_images 且不雙寫封面，5 張最壞 700 KB（遠低於 1 MiB）
   const FORUM_IMAGE_MAX_CHARS_STORAGE = 450000;
-  const FORUM_TOTAL_DATAURL_BUDGET = 880000;
-  const POST_COMMENTS_CACHE_TTL_MS = 2 * 60 * 1000;
+  const FORUM_TOTAL_DATAURL_BUDGET = 800000;
+  const FORUM_THUMB_MAX_WIDTH = 180;
+  const FORUM_THUMB_QUALITY = 0.55;
+  const FORUM_THUMB_MAX_CHARS = 14000;
+  const POST_COMMENTS_CACHE_TTL_MS = 5 * 60 * 1000;
   const POST_COMMENTS_PAGE_SIZE_KEY = 'iu_post_comments_page_size_v1';
   const LEGACY_BOARD_MAP = { '世運交通住宿': '高雄交通住宿', '歌單閒聊': '閒聊心情' };
 
   const postCommentsCache = new Map();
+  const postImagesCache = new Map();
+  const loadingPostImageIds = new Set();
+  let editingImagesLoading = false;
   let forumCurrentPage = 1;
   let lastForumQuery = '';
   let editingPostId = '';
@@ -93,7 +103,7 @@
     );
   }
 
-  function getPostImages(post) {
+  function getInlinePostImages(post) {
     if (!post) return [];
     const urls = [];
     if (Array.isArray(post.imageUrls)) {
@@ -105,6 +115,71 @@
     const single = safeUrl(post.imageUrl, '');
     if (single && !urls.includes(single)) urls.unshift(single);
     return urls.slice(0, FORUM_MAX_IMAGES);
+  }
+
+  function getPostImages(post) {
+    if (!post) return [];
+    if (postImagesCache.has(post.id)) {
+      const cached = postImagesCache.get(post.id);
+      if (Array.isArray(cached) && cached.length) return cached.slice(0, FORUM_MAX_IMAGES);
+    }
+    const inline = getInlinePostImages(post);
+    if (inline.length) return inline;
+    // 本地測試模式：從分離儲存鍵讀取完整附圖
+    if (!isCloudPost(post.id) && post.imagesSplit) {
+      const map = getLS(LS_KEYS.forumFallbackPostImages, {});
+      const arr = Array.isArray(map[post.id]) ? map[post.id].map((u) => safeUrl(u, '')).filter(Boolean).slice(0, FORUM_MAX_IMAGES) : [];
+      if (arr.length) {
+        postImagesCache.set(post.id, arr);
+        return arr.slice();
+      }
+    }
+    return [];
+  }
+
+  function getPostCoverThumb(post) {
+    if (!post) return '';
+    const thumb = safeUrl(post.thumbUrl, '');
+    if (thumb) return thumb;
+    const inline = getInlinePostImages(post);
+    return inline[0] || '';
+  }
+
+  function getPostImageCount(post) {
+    if (!post) return 0;
+    const inline = getInlinePostImages(post);
+    if (Number.isFinite(Number(post.imageCount)) && Number(post.imageCount) >= 0 && (post.imagesSplit || inline.length === 0)) {
+      return Number(post.imageCount);
+    }
+    if (postImagesCache.has(post.id)) {
+      return postImagesCache.get(post.id).length;
+    }
+    return inline.length;
+  }
+
+  async function ensurePostFullImagesLoaded(post, force = false) {
+    if (!post || !post.id) return [];
+    if (!post.imagesSplit) return getPostImages(post);
+    if (!force && postImagesCache.has(post.id)) return postImagesCache.get(post.id);
+    if (!isCloudPost(post.id)) {
+      const map = getLS(LS_KEYS.forumFallbackPostImages, {});
+      const arr = Array.isArray(map[post.id]) ? map[post.id].map((u) => safeUrl(u, '')).filter(Boolean).slice(0, FORUM_MAX_IMAGES) : [];
+      postImagesCache.set(post.id, arr);
+      return arr;
+    }
+    if (loadingPostImageIds.has(post.id) && !force) return getPostImages(post);
+    loadingPostImageIds.add(post.id);
+    try {
+      const urls = await fetchPostImagesOnce(post.id, { expectedUpdatedAtMs: Number(post.imagesUpdatedAtMs || 0), force });
+      const safeUrls = urls.map((u) => safeUrl(u, '')).filter(Boolean).slice(0, FORUM_MAX_IMAGES);
+      postImagesCache.set(post.id, safeUrls);
+      return safeUrls;
+    } catch (err) {
+      console.warn('post_images fetch error:', err);
+      return getPostImages(post);
+    } finally {
+      loadingPostImageIds.delete(post.id);
+    }
   }
 
   function getBasePosts() {
@@ -181,6 +256,16 @@
           </button>
         `;
       }).join('');
+    }
+    const hintEl = document.getElementById('forum-desktop-cloud-hint');
+    if (hintEl) {
+      if (!IS_LOCAL_MODE && state.forumHasMoreCloud) {
+        hintEl.textContent = `為節省流量，目前已先載入最新 ${state.forumRemotePosts.length} 篇文章（不含大圖）；點下方可再載入較舊文章。`;
+        hintEl.classList.remove('hidden');
+      } else {
+        hintEl.classList.add('hidden');
+        hintEl.textContent = '';
+      }
     }
     refreshIcons();
   }
@@ -288,6 +373,30 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  function renderForumCloudMoreBar(hasSearchOrFilter = false) {
+    const bar = document.getElementById('forum-cloud-more-bar');
+    if (!bar) return;
+    if (IS_LOCAL_MODE || !state.forumHasMoreCloud) {
+      bar.innerHTML = '';
+      bar.classList.add('hidden');
+      return;
+    }
+    const shouldShow = state.forumBoard !== 'all' || hasSearchOrFilter || state.forumSort === 'hot';
+    if (!shouldShow) {
+      bar.innerHTML = '';
+      bar.classList.add('hidden');
+      return;
+    }
+    bar.innerHTML = `
+      <div class="rounded-2xl px-4 py-3 theme-soft text-xs flex flex-wrap items-center justify-center gap-2">
+        <span style="color: var(--text-muted);">已先載入最新 <strong>${state.forumRemotePosts.length}</strong> 篇以節省流量</span>
+        <button type="button" onclick="loadMoreCloudForumPosts()" class="px-3 py-1.5 rounded-xl bg-white border font-bold hover:opacity-85 transition" style="border-color: var(--border-subtle); color: var(--secondary);">載入較舊 (+20 篇)</button>
+        <button type="button" onclick="loadAllCloudForumPosts()" class="px-3 py-1.5 rounded-xl border font-bold hover:opacity-85 transition" style="border-color: var(--primary); color: var(--primary); background-color: var(--bg-paper);">載入全部</button>
+      </div>
+    `;
+    bar.classList.remove('hidden');
+  }
+
   function renderForumFeed() {
     syncForumSortUI();
     const listWrap = document.getElementById('forum-post-list');
@@ -353,6 +462,7 @@
       listWrap.classList.add('hidden');
       emptyEl?.classList.remove('hidden');
       renderForumPagination(0, 1, 0, 0, isTopFeedBoard);
+      renderForumCloudMoreBar(Boolean(q || state.forumTag || state.forumBoard !== 'all'));
       return;
     }
 
@@ -370,9 +480,9 @@
       const safeId = escapeAttrJs(p.id);
       const boardName = normalizeBoardName(p.board);
       const avatarTxt = String(p.authorName || 'U').slice(0, 1).toUpperCase();
-      const imgs = getPostImages(p);
-      const cover = imgs[0] || '';
-      const extraImgCount = imgs.length > 1 ? imgs.length - 1 : 0;
+      const cover = getPostCoverThumb(p);
+      const imgCount = getPostImageCount(p);
+      const extraImgCount = imgCount > 1 ? imgCount - 1 : 0;
       const liked = state.forumLikedPosts.has(p.id);
       const saved = state.forumSavedPosts.has(p.id);
       const cmtCount = getPostCommentCount(p);
@@ -416,6 +526,7 @@
     }).join('');
 
     renderForumPagination(totalItems, totalPages, startIdx + 1, startIdx + visible.length, isTopFeedBoard);
+    renderForumCloudMoreBar(Boolean(q || state.forumTag));
     refreshIcons();
   }
 
@@ -507,8 +618,7 @@
           const dataUrl = await compressImage(file, maxWidth, quality, perImageMaxChars);
           if (!SITE_OPTIONS.USE_STORAGE) {
             const currentBytes = composeImages.reduce((acc, u) => acc + (u.startsWith('data:') ? u.length : 0), 0);
-            const coverDup = composeImages.length === 0 ? dataUrl.length : 0;
-            if (currentBytes + dataUrl.length + coverDup > FORUM_TOTAL_DATAURL_BUDGET) {
+            if (currentBytes + dataUrl.length > FORUM_TOTAL_DATAURL_BUDGET) {
               showToast('總圖片容量接近上限，請移除部分圖片或換較小的圖片', 'error');
               break;
             }
@@ -594,6 +704,7 @@
 
     editingPostId = p.id;
     composeImages = getPostImages(p);
+    const needsRemoteImgs = Boolean(p.imagesSplit && getPostImageCount(p) > 0 && !postImagesCache.has(p.id));
 
     const titleEl = document.getElementById('cp-modal-title');
     const boardEl = document.getElementById('cp-board');
@@ -614,13 +725,28 @@
     if (cpContent) cpContent.value = String(p.content || '');
     pausedEl?.classList.add('hidden');
     if (submitBtn) {
-      submitBtn.disabled = false;
-      submitBtn.textContent = '儲存文章修改';
+      submitBtn.disabled = needsRemoteImgs;
+      submitBtn.textContent = needsRemoteImgs ? '載入原圖中...' : '儲存文章修改';
     }
 
     syncComposeImageUI();
     document.getElementById('compose-modal')?.classList.remove('hidden');
     refreshIcons();
+
+    if (needsRemoteImgs) {
+      editingImagesLoading = true;
+      ensurePostFullImagesLoaded(p, false).then((fullUrls) => {
+        if (editingPostId !== p.id) return;
+        composeImages = fullUrls.slice(0, FORUM_MAX_IMAGES);
+        syncComposeImageUI();
+      }).finally(() => {
+        editingImagesLoading = false;
+        if (editingPostId === p.id && submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = '儲存文章修改';
+        }
+      });
+    }
   }
 
   function closeComposeModal() {
@@ -635,8 +761,8 @@
   async function submitNewPost(e) {
     e.preventDefault();
     if (!requireMemberLogin(editingPostId ? '編輯文章' : '發表文章')) return;
-    if (isCompressingComposeImages) {
-      showToast('圖片仍在壓縮處理中，請稍候再送出');
+    if (isCompressingComposeImages || editingImagesLoading) {
+      showToast(editingImagesLoading ? '原圖仍在載入中，請稍候再儲存' : '圖片仍在壓縮處理中，請稍候再送出');
       return;
     }
 
@@ -680,13 +806,18 @@
 
       if (!SITE_OPTIONS.USE_STORAGE) {
         const dataBytes = uploadedUrls.reduce((acc, u) => acc + (u.startsWith('data:') ? u.length : 0), 0);
-        const dupCover = (uploadedUrls[0] && uploadedUrls[0].startsWith('data:')) ? uploadedUrls[0].length : 0;
-        if (dataBytes + dupCover > 950000) {
+        if (dataBytes > 900000) {
           throw new Error('附圖總容量超過單篇上限（1 MiB），請移除 1 張圖片或重新上傳較小的圖');
         }
       }
 
-      const coverUrl = uploadedUrls[0] || '';
+      const useSplitImages = !SITE_OPTIONS.USE_STORAGE;
+      const thumbUrl = uploadedUrls.length > 0
+        ? (useSplitImages
+          ? await compressDataUrl(uploadedUrls[0], FORUM_THUMB_MAX_WIDTH, FORUM_THUMB_QUALITY, FORUM_THUMB_MAX_CHARS)
+          : uploadedUrls[0])
+        : '';
+      const imagesUpdatedAtMs = Date.now();
       const authorName = state.memberProfile?.name || 'UAENA';
       const origPost = isEditing ? state.forumAllPosts.find((x) => x.id === editingPostId) : null;
 
@@ -699,15 +830,37 @@
           title,
           content,
           tags: Array.isArray(origPost.tags) ? origPost.tags : [],
-          imageUrl: coverUrl,
-          imageUrls: uploadedUrls
+          imageUrl: '', // 不再雙寫 imageUrl 與 imageUrls[0]
+          imageUrls: useSplitImages ? [] : uploadedUrls,
+          thumbUrl,
+          imageCount: uploadedUrls.length,
+          imagesSplit: useSplitImages && uploadedUrls.length > 0,
+          imagesUpdatedAtMs
         };
 
         if (isCloudPost(editingPostId)) {
+          if (useSplitImages && (uploadedUrls.length > 0 || origPost.imagesSplit)) {
+            // 先寫入附圖文件再更新文章，確保無殘缺連結
+            await savePostImagesDoc(editingPostId, uploadedUrls, {
+              memberId: origPost.memberId || state.memberProfile?.id || '',
+              imagesUpdatedAtMs,
+              isUpdate: Boolean(origPost.imagesSplit)
+            });
+          }
           await ownerUpdateDoc('posts', editingPostId, patch);
+          postImagesCache.set(editingPostId, uploadedUrls.slice());
           const idx = state.forumRemotePosts.findIndex((x) => x.id === editingPostId);
           if (idx >= 0) state.forumRemotePosts[idx] = { ...state.forumRemotePosts[idx], ...patch };
         } else {
+          if (useSplitImages) {
+            const imgMap = getLS(LS_KEYS.forumFallbackPostImages, {});
+            if (uploadedUrls.length > 0) imgMap[editingPostId] = uploadedUrls;
+            else delete imgMap[editingPostId];
+            if (!setLS(LS_KEYS.forumFallbackPostImages, imgMap)) {
+              throw new Error('瀏覽器本地儲存空間已滿，請刪除幾張圖片或清理本地資料');
+            }
+          }
+          postImagesCache.set(editingPostId, uploadedUrls.slice());
           const list = getLS(LS_KEYS.forumFallbackPosts, []);
           const idx = list.findIndex((x) => x.id === editingPostId);
           if (idx >= 0) list[idx] = { ...list[idx], ...patch };
@@ -722,6 +875,7 @@
         if (state.currentPostId === savedId) renderCurrentPostModal();
         showToast('已更新文章內容與附圖！', 'success');
       } else {
+        const createdAtMs = Date.now();
         const payload = {
           board,
           session,
@@ -731,12 +885,30 @@
           title,
           content,
           tags: [],
-          imageUrl: coverUrl,
-          imageUrls: uploadedUrls
+          imageUrl: '', // 不再雙寫 imageUrl 與 imageUrls[0]
+          imageUrls: useSplitImages ? [] : uploadedUrls,
+          thumbUrl,
+          imageCount: uploadedUrls.length,
+          imagesSplit: useSplitImages && uploadedUrls.length > 0,
+          imagesUpdatedAtMs,
+          createdAtMs
         };
 
         if (state.firebaseReady && !IS_LOCAL_MODE) {
-          const createdId = await createPostDoc(payload);
+          let createdId = '';
+          if (useSplitImages && uploadedUrls.length > 0) {
+            const preId = generateDocId('posts');
+            // 先寫入附圖文件（若 rules 未發布會直接擋下，避免產生空圖文章）
+            await savePostImagesDoc(preId, uploadedUrls, {
+              memberId: state.memberProfile?.id || '',
+              imagesUpdatedAtMs,
+              isUpdate: false
+            });
+            createdId = await createPostDoc(payload, preId);
+          } else {
+            createdId = await createPostDoc(payload);
+          }
+          postImagesCache.set(createdId, uploadedUrls.slice());
           state.forumRemotePosts = [
             {
               id: createdId,
@@ -746,20 +918,29 @@
               commentsCount: 0,
               reports: 0,
               authorUid: state.currentUser?.uid || 'anon',
-              createdAtMs: Date.now()
+              createdAtMs
             },
             ...state.forumRemotePosts
           ];
         } else {
+          const localId = `fp-local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+          if (useSplitImages && uploadedUrls.length > 0) {
+            const imgMap = getLS(LS_KEYS.forumFallbackPostImages, {});
+            imgMap[localId] = uploadedUrls;
+            if (!setLS(LS_KEYS.forumFallbackPostImages, imgMap)) {
+              throw new Error('瀏覽器本地儲存空間已滿，請減少附圖張數或清理本地資料');
+            }
+          }
+          postImagesCache.set(localId, uploadedUrls.slice());
           const localPost = {
-            id: `fp-local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            id: localId,
             ...payload,
             pinned: false,
             likes: 0,
             commentsCount: 0,
             reports: 0,
             authorUid: 'local',
-            createdAtMs: Date.now()
+            createdAtMs
           };
           const list = getLS(LS_KEYS.forumFallbackPosts, []);
           list.unshift(localPost);
@@ -778,7 +959,7 @@
     } catch (err) {
       console.error('Submit forum post failed:', err);
       const msg = err?.code === 'permission-denied'
-        ? '雲端權限尚未開放此操作，請站長發布最新版 firestore.rules'
+        ? '雲端權限尚未開放 post_images / 編輯欄位，請站長先發布最新版 firestore.rules'
         : (err?.message || '文章發布失敗，請稍後再試');
       showToast(msg, 'error');
     } finally {
@@ -893,6 +1074,21 @@
     renderCurrentPostModal();
     document.getElementById('post-detail-modal')?.classList.remove('hidden');
     loadPostComments(postId);
+    if (p.imagesSplit && getPostImageCount(p) > 0 && !postImagesCache.has(postId)) {
+      ensurePostFullImagesLoaded(p, false).then((urls) => {
+        if (state.currentPostId !== postId) return;
+        const wrap = document.getElementById('pm-images-container');
+        if (wrap && urls.length) {
+          wrap.innerHTML = renderPostDetailImagesHTML(urls);
+          refreshIcons(wrap);
+        }
+        const lb = document.getElementById('forum-img-lightbox');
+        if (lb && !lb.classList.contains('hidden') && urls.length) {
+          lightboxImages = urls;
+          updateForumLightboxUI();
+        }
+      });
+    }
     refreshIcons();
   }
 
@@ -921,6 +1117,9 @@
     const liked = state.forumLikedPosts.has(p.id);
     const saved = state.forumSavedPosts.has(p.id);
     const imgs = getPostImages(p);
+    const coverThumb = getPostCoverThumb(p);
+    const totalImgCnt = getPostImageCount(p);
+    const waitingFullImgs = Boolean(p.imagesSplit && totalImgCnt > 0 && !imgs.length);
     const tags = Array.isArray(p.tags) ? p.tags : [];
 
     body.innerHTML = `
@@ -945,7 +1144,16 @@
 
         <div class="text-sm leading-relaxed whitespace-pre-line break-words" style="color: var(--text-main);">${escapeHtml(p.content || '')}</div>
 
-        ${renderPostDetailImagesHTML(imgs)}
+        <div id="pm-images-container">
+          ${imgs.length
+            ? renderPostDetailImagesHTML(imgs)
+            : (waitingFullImgs
+              ? `<div class="rounded-2xl border p-4 bg-gray-50 flex flex-col items-center gap-2 text-xs" style="border-color: var(--border-subtle); color: var(--text-muted);">
+                   ${coverThumb ? `<img src="${coverThumb}" alt="附圖縮圖" class="max-h-48 rounded-xl object-contain opacity-75" />` : ''}
+                   <span class="inline-flex items-center gap-1.5 font-semibold"><i data-lucide="refresh-cw" class="w-3.5 h-3.5 animate-spin"></i>載入高清附圖中（共 ${totalImgCnt} 張）...</span>
+                 </div>`
+              : '')}
+        </div>
 
         ${tags.length ? `
           <div class="flex flex-wrap gap-1.5">
@@ -1020,6 +1228,9 @@
           const next = getLS(LS_KEYS.forumFallbackPosts, []).filter((x) => x.id !== postId);
           setLS(LS_KEYS.forumFallbackPosts, next);
           removeLocalPostComments(postId);
+          const imgMap = getLS(LS_KEYS.forumFallbackPostImages, {});
+          if (postId in imgMap) { delete imgMap[postId]; setLS(LS_KEYS.forumFallbackPostImages, imgMap); }
+          postImagesCache.delete(postId);
           state.forumRemotePosts = state.forumRemotePosts.filter((x) => x.id !== postId);
           closePostModal();
           refreshForumAll();

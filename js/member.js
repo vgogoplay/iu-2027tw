@@ -29,7 +29,8 @@
     checkMemberCodeExistsCloud,
     createMemberCloud,
     loginMemberWithCodeCloud,
-    getMemberCloud
+    getMemberCloud,
+    fetchMyPostsOnce
   } = _mods.firebase;
 
   let latestIssuedCode = '';
@@ -416,6 +417,7 @@
   }
 
   // 會員中心
+  let memberPostsLoadedForId = '';
   function openMemberCenterModal() {
     if (!state.memberProfile) {
       openMemberAuthModal('login');
@@ -424,14 +426,30 @@
     renderMemberCenter();
     document.getElementById('member-center-modal')?.classList.remove('hidden');
     refreshIcons();
-    if (_mods.main && typeof _mods.main.ensureForumPostsLoaded === 'function') {
-      _mods.main.ensureForumPostsLoaded(false).then(() => {
-        const modal = document.getElementById('member-center-modal');
-        if (modal && !modal.classList.contains('hidden')) {
-          renderMemberCenter();
-        }
-      }).catch(() => {});
-    }
+    const mp = state.memberProfile;
+    const refreshMemberView = () => {
+      const modal = document.getElementById('member-center-modal');
+      if (modal && !modal.classList.contains('hidden')) renderMemberCenter();
+    };
+    const loadPostsTask = (_mods.main && typeof _mods.main.ensureForumPostsLoaded === 'function')
+      ? _mods.main.ensureForumPostsLoaded(false).catch(() => {})
+      : Promise.resolve();
+    loadPostsTask.then(() => {
+      refreshMemberView();
+      if (mp?.id && !IS_LOCAL_MODE && state.firebaseReady && !state.forumAllLoaded && memberPostsLoadedForId !== mp.id && typeof fetchMyPostsOnce === 'function') {
+        fetchMyPostsOnce(mp.id).then((mine) => {
+          memberPostsLoadedForId = mp.id;
+          if (!Array.isArray(mine) || !mine.length) return;
+          const map = new Map();
+          (state.forumRemotePosts || []).forEach((x) => { if (x?.id) map.set(x.id, x); });
+          mine.forEach((x) => { if (x?.id) map.set(x.id, x); });
+          state.forumRemotePosts = Array.from(map.values());
+          if (_mods.forum && typeof _mods.forum.refreshForumAll === 'function') _mods.forum.refreshForumAll();
+          else state.forumAllPosts = state.forumRemotePosts.slice();
+          refreshMemberView();
+        }).catch(() => {});
+      }
+    });
   }
 
   function closeMemberCenterModal() {
@@ -486,6 +504,7 @@
   }
 
   function logoutMember() {
+    memberPostsLoadedForId = '';
     saveMemberSession(null);
     try { localStorage.removeItem(LS_KEYS.memberRefreshedAt); } catch {}
     closeMemberCenterModal();

@@ -323,7 +323,9 @@ async function fetchSiteConfigOnce(force = false) {
   }
 }
 
-const COLLECTION_CACHE_TTL_MS = 5 * 60 * 1000; // 5 分鐘內重整直接讀 IndexedDB 本機快取（0 讀取、0 流量）
+const COLLECTION_CACHE_TTL_MS = 30 * 60 * 1000; // 30 分鐘內重整直接讀 IndexedDB 本機快取（0 讀取、0 流量）
+const POST_IMAGES_CACHE_TTL_MS = 30 * 60 * 1000;
+const postImagesMemCache = new Map();
 
 async function fetchCollectionCacheFirst(colName, tsKey, force = false) {
   if (IS_LOCAL_MODE || !db || !sdkFs) return [];
@@ -348,6 +350,171 @@ async function fetchWorksOnce(force = false) {
 
 async function fetchPostsOnce(force = false) {
   return fetchCollectionCacheFirst('posts', LS_KEYS.postsFetchedAt, force);
+}
+
+// 討論區雲端分批讀取（僅用單欄索引 pinned / createdAtMs，免建複合索引）
+async function fetchPostsBatchOnce({ batchSize = 20, cursor = null, force = false } = {}) {
+  if (IS_LOCAL_MODE || !db || !sdkFs) {
+    return { items: [], cursor: null, hasMore: false, fromCache: true };
+  }
+  const colRef = sdkFs.collection(db, 'posts');
+  const safeSize = Math.max(5, Math.min(50, Number(batchSize) || 20));
+  const mergeDocs = (pinnedDocs, mainDocs) => {
+    const map = new Map();
+    (pinnedDocs || []).forEach((d) => map.set(d.id, mapWorkOrPostDoc(d)));
+    (mainDocs || []).forEach((d) => map.set(d.id, mapWorkOrPostDoc(d)));
+    return Array.from(map.values());
+  };
+
+  // 第一批：30 分鐘內優先讀 IndexedDB 本機快取（0 讀取、0 下載流量）
+  if (!cursor) {
+    const mainQ = sdkFs.query(colRef, sdkFs.orderBy('createdAtMs', 'desc'), sdkFs.limit(safeSize));
+    const pinnedQ = sdkFs.query(colRef, sdkFs.where('pinned', '==', true));
+    const lastFetched = Number(getLS(LS_KEYS.postsFetchedAt, 0) || 0);
+    if (!force && lastFetched && (Date.now() - lastFetched) < COLLECTION_CACHE_TTL_MS && typeof sdkFs.getDocsFromCache === 'function') {
+      try {
+        const [pRes, mRes] = await Promise.allSettled([
+          sdkFs.getDocsFromCache(pinnedQ),
+          sdkFs.getDocsFromCache(mainQ)
+        ]);
+        const mDocs = (mRes.status === 'fulfilled' && mRes.value && !mRes.value.empty) ? mRes.value.docs : [];
+        const pDocs = (pRes.status === 'fulfilled' && pRes.value && !pRes.value.empty) ? pRes.value.docs : [];
+        if (mDocs.length || pDocs.length) {
+          return {
+            items: mergeDocs(pDocs, mDocs),
+            cursor: mDocs.length ? mDocs[mDocs.length - 1] : null,
+            hasMore: mDocs.length >= safeSize,
+            fromCache: true
+          };
+        }
+      } catch {}
+    }
+
+    const [pRes, mRes] = await Promise.allSettled([
+      sdkFs.getDocs(pinnedQ),
+      sdkFs.getDocs(mainQ)
+    ]);
+    if (mRes.status === 'rejected') throw mRes.reason;
+    const mDocs = mRes.value.docs || [];
+    const pDocs = (pRes.status === 'fulfilled' && pRes.value) ? pRes.value.docs : [];
+    // 相容防護：若舊文件缺少 createdAtMs 導致 orderBy 查回空集合，退回單次 getDocs(colRef)
+    if (!mDocs.length && !pDocs.length) {
+      const fullSnap = await sdkFs.getDocs(colRef);
+      setLS(LS_KEYS.postsFetchedAt, Date.now());
+      return {
+        items: fullSnap.docs.map(mapWorkOrPostDoc),
+        cursor: null,
+        hasMore: false,
+        fromCache: false
+      };
+    }
+    setLS(LS_KEYS.postsFetchedAt, Date.now());
+    return {
+      items: mergeDocs(pDocs, mDocs),
+      cursor: mDocs.length ? mDocs[mDocs.length - 1] : null,
+      hasMore: mDocs.length >= safeSize,
+      fromCache: false
+    };
+  }
+
+  // 後續分批：透過 startAfter(cursor) 續抓更舊文章
+  const nextQ = sdkFs.query(colRef, sdkFs.orderBy('createdAtMs', 'desc'), sdkFs.startAfter(cursor), sdkFs.limit(safeSize));
+  const snap = await sdkFs.getDocs(nextQ);
+  const docs = snap.docs || [];
+  return {
+    items: docs.map(mapWorkOrPostDoc),
+    cursor: docs.length ? docs[docs.length - 1] : null,
+    hasMore: docs.length >= safeSize,
+    fromCache: false
+  };
+}
+
+async function fetchSinglePostOnce(postId) {
+  if (IS_LOCAL_MODE || !db || !sdkFs || !postId) return null;
+  const ref = sdkFs.doc(db, 'posts', postId);
+  const snap = await sdkFs.getDoc(ref);
+  return snap.exists() ? mapWorkOrPostDoc(snap) : null;
+}
+
+async function fetchMyPostsOnce(memberId) {
+  if (IS_LOCAL_MODE || !db || !sdkFs || !memberId) return [];
+  const q = sdkFs.query(sdkFs.collection(db, 'posts'), sdkFs.where('memberId', '==', memberId));
+  const snap = await sdkFs.getDocs(q);
+  const items = snap.docs.map(mapWorkOrPostDoc);
+  items.sort(sortDescByCreated);
+  return items;
+}
+
+// 討論區附圖分離集合 post_images/{postId}：點開文章或編輯時才按需讀取（含記憶體 + IndexedDB 快取）
+async function fetchPostImagesOnce(postId, { expectedUpdatedAtMs = 0, force = false } = {}) {
+  if (!postId || IS_LOCAL_MODE || !db || !sdkFs) return [];
+  const expVer = Number(expectedUpdatedAtMs || 0);
+  const mem = postImagesMemCache.get(postId);
+  if (!force && mem) {
+    const versionMatches = expVer > 0 ? mem.versionMs === expVer : (Date.now() - mem.ts) < POST_IMAGES_CACHE_TTL_MS;
+    if (versionMatches) return mem.urls.slice();
+  }
+
+  const ref = sdkFs.doc(db, 'post_images', postId);
+  if (!force && typeof sdkFs.getDocFromCache === 'function') {
+    try {
+      const cSnap = await sdkFs.getDocFromCache(ref);
+      if (cSnap.exists()) {
+        const cData = cSnap.data() || {};
+        const cVer = Number(cData.imagesUpdatedAtMs || 0);
+        if (!expVer || cVer === expVer) {
+          const urls = Array.isArray(cData.imageUrls) ? cData.imageUrls.filter(Boolean).slice(0, 5) : [];
+          postImagesMemCache.set(postId, { urls, ts: Date.now(), versionMs: cVer || expVer });
+          return urls.slice();
+        }
+      }
+    } catch {}
+  }
+
+  const snap = await sdkFs.getDoc(ref);
+  if (!snap.exists()) {
+    postImagesMemCache.set(postId, { urls: [], ts: Date.now(), versionMs: expVer });
+    return [];
+  }
+  const data = snap.data() || {};
+  const urls = Array.isArray(data.imageUrls) ? data.imageUrls.filter(Boolean).slice(0, 5) : [];
+  const ver = Number(data.imagesUpdatedAtMs || expVer || 0);
+  postImagesMemCache.set(postId, { urls, ts: Date.now(), versionMs: ver });
+  return urls.slice();
+}
+
+async function savePostImagesDoc(postId, imageUrls, { memberId = '', imagesUpdatedAtMs = Date.now(), isUpdate = false } = {}) {
+  ensureCloudReady();
+  await ensureSignedIn();
+  const safeUrls = (Array.isArray(imageUrls) ? imageUrls : []).filter(Boolean).slice(0, 5);
+  const ver = Number(imagesUpdatedAtMs || Date.now());
+  const ref = sdkFs.doc(db, 'post_images', postId);
+  if (isUpdate) {
+    await sdkFs.updateDoc(ref, {
+      imageUrls: safeUrls,
+      imageCount: safeUrls.length,
+      imagesUpdatedAtMs: ver,
+      updatedAt: sdkFs.serverTimestamp()
+    });
+  } else {
+    await sdkFs.setDoc(ref, {
+      postId,
+      imageUrls: safeUrls,
+      imageCount: safeUrls.length,
+      imagesUpdatedAtMs: ver,
+      authorUid: state.currentUser?.uid || 'anon',
+      memberId: String(memberId || ''),
+      createdAt: sdkFs.serverTimestamp(),
+      updatedAt: sdkFs.serverTimestamp()
+    });
+  }
+  postImagesMemCache.set(postId, { urls: safeUrls.slice(), ts: Date.now(), versionMs: ver });
+  return safeUrls;
+}
+
+function generateDocId(colName) {
+  ensureCloudReady();
+  return sdkFs.doc(sdkFs.collection(db, colName)).id;
 }
 
 // 使用 Map + snap.docChanges() 增量維護集合陣列，避免單筆讚數／計數變動時重解析全部含 Base64 的文件
@@ -683,9 +850,9 @@ async function createWorkCommentDoc({ workId, author, memberId = '', text }) {
   return ref.id;
 }
 
-async function createPostDoc(payload) {
+async function createPostDoc(payload, customId = '') {
   await ensureSignedIn();
-  const ref = await sdkFs.addDoc(sdkFs.collection(db, 'posts'), {
+  const docData = {
     ...payload,
     pinned: false,
     likes: 0,
@@ -694,9 +861,14 @@ async function createPostDoc(payload) {
     reports: 0,
     authorUid: state.currentUser?.uid || 'anon',
     createdAt: sdkFs.serverTimestamp(),
-    createdAtMs: Date.now(),
+    createdAtMs: Number(payload?.createdAtMs || Date.now()),
     updatedAt: sdkFs.serverTimestamp()
-  });
+  };
+  if (customId) {
+    await sdkFs.setDoc(sdkFs.doc(db, 'posts', customId), docData);
+    return customId;
+  }
+  const ref = await sdkFs.addDoc(sdkFs.collection(db, 'posts'), docData);
   return ref.id;
 }
 
@@ -754,6 +926,8 @@ async function adminDeletePostCascade(postId) {
   const jobs = [];
   snap.forEach((d) => jobs.push(sdkFs.deleteDoc(sdkFs.doc(db, 'post_comments', d.id))));
   await Promise.all(jobs);
+  await sdkFs.deleteDoc(sdkFs.doc(db, 'post_images', postId)).catch(() => {});
+  postImagesMemCache.delete(postId);
   await sdkFs.deleteDoc(sdkFs.doc(db, 'posts', postId));
 }
 
@@ -940,7 +1114,7 @@ async function ownerDeleteDoc(colName, docId) {
 
 async function fetchAllForBackup() {
   ensureCloudReady();
-  const names = ['works', 'work_comments', 'posts', 'post_comments', 'reports', 'site_config', 'members'];
+  const names = ['works', 'work_comments', 'posts', 'post_images', 'post_comments', 'reports', 'site_config', 'members'];
   const snaps = await Promise.all(names.map((name) => sdkFs.getDocs(sdkFs.collection(db, name))));
   const result = {};
   names.forEach((name, idx) => {
@@ -949,5 +1123,5 @@ async function fetchAllForBackup() {
   return result;
 }
 
-  _mods.firebase = { isValidFirebaseConfig, initFirebase, listenSiteConfig, checkSiteConfigExists, fetchSiteConfigOnce, fetchWorksOnce, fetchPostsOnce, fetchWorkCommentsOnce, fetchPostCommentsOnce, fetchAllWorkCommentsOnce, fetchAllPostCommentsOnce, fetchAllMembersOnce, fetchAllReportsOnce, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, listenWorks, listenPosts, listenReports, fetchMyReportsOnce, adminResetMemberCodeCloud, adminDeleteMember, adjustDocCounter, uploadImageIfEnabled, createWorkDoc, createWorkCommentDoc, createPostDoc, createPostCommentDoc, createReportDoc, adminUpdateDoc, ownerUpdateDoc, ownerDeleteDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteDoc, adminSaveSiteConfig, adminLoginWithEmail, adminLogoutToAnon, fetchAllForBackup, checkMemberCodeExistsCloud, createMemberCloud, loginMemberWithCodeCloud, getMemberCloud };
+  _mods.firebase = { isValidFirebaseConfig, initFirebase, listenSiteConfig, checkSiteConfigExists, fetchSiteConfigOnce, fetchWorksOnce, fetchPostsOnce, fetchPostsBatchOnce, fetchSinglePostOnce, fetchMyPostsOnce, fetchPostImagesOnce, savePostImagesDoc, generateDocId, fetchWorkCommentsOnce, fetchPostCommentsOnce, fetchAllWorkCommentsOnce, fetchAllPostCommentsOnce, fetchAllMembersOnce, fetchAllReportsOnce, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, listenWorks, listenPosts, listenReports, fetchMyReportsOnce, adminResetMemberCodeCloud, adminDeleteMember, adjustDocCounter, uploadImageIfEnabled, createWorkDoc, createWorkCommentDoc, createPostDoc, createPostCommentDoc, createReportDoc, adminUpdateDoc, ownerUpdateDoc, ownerDeleteDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteDoc, adminSaveSiteConfig, adminLoginWithEmail, adminLogoutToAnon, fetchAllForBackup, checkMemberCodeExistsCloud, createMemberCloud, loginMemberWithCodeCloud, getMemberCloud };
 })();

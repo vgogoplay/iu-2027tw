@@ -1,14 +1,14 @@
 // =========================================================================
 // 獨立站長管理後台控制器（admin.html 專用）
 // 支援：雲端正式管理 + 本機預覽模式 + 連線診斷 + 作品/文章線上編輯 + 單則留言審核刪除
-//       + 0 流量待機首頁 + 移除全部即時監聽，改為各分頁按需單次讀取 + 7 集合 JSON 備份匯出
+//       + 0 流量待機首頁 + 移除全部即時監聽，改為各分頁按需單次讀取 + 8 集合 JSON 備份匯出
 // =========================================================================
 (function () {
   'use strict';
   const _mods = (window.IU_MODULES = window.IU_MODULES || {});
   const { DEFAULT_SITE_CONFIG, EMPTY_IMAGE_PLACEHOLDER } = _mods.seedData;
-  const { state, LS_KEYS, SITE_OPTIONS, IS_LOCAL_MODE, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, safeHttpUrl, copyText, refreshIcons, debounce, sha256Hex, hashBackupCode, generateBackupCode, formatDateTime, isExpiredItem, getPostCommentCount, validateNickname, checkNicknameInput, showToast, openConfirmModal, closeConfirmModal, runConfirmAction, clearAllLocalTestData, removeLocalWorkComments, removeLocalPostComments } = _mods.state;
-  const { initFirebase, isValidFirebaseConfig, fetchWorksOnce, fetchPostsOnce, fetchSiteConfigOnce, fetchAllWorkCommentsOnce, fetchAllPostCommentsOnce, fetchAllMembersOnce, fetchAllReportsOnce, adminResetMemberCodeCloud, adminDeleteMember, adminLoginWithEmail, adminLogoutToAnon, adminUpdateDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, adminDeleteDoc, adminSaveSiteConfig, fetchAllForBackup } = _mods.firebase;
+  const { state, LS_KEYS, SITE_OPTIONS, IS_LOCAL_MODE, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, safeHttpUrl, copyText, refreshIcons, debounce, sha256Hex, hashBackupCode, generateBackupCode, formatDateTime, isExpiredItem, compressDataUrl, getPostCommentCount, validateNickname, checkNicknameInput, showToast, openConfirmModal, closeConfirmModal, runConfirmAction, clearAllLocalTestData, removeLocalWorkComments, removeLocalPostComments } = _mods.state;
+  const { initFirebase, isValidFirebaseConfig, fetchWorksOnce, fetchPostsOnce, fetchPostImagesOnce, savePostImagesDoc, fetchSiteConfigOnce, fetchAllWorkCommentsOnce, fetchAllPostCommentsOnce, fetchAllMembersOnce, fetchAllReportsOnce, adminResetMemberCodeCloud, adminDeleteMember, adminLoginWithEmail, adminLogoutToAnon, adminUpdateDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, adminDeleteDoc, adminSaveSiteConfig, fetchAllForBackup } = _mods.firebase;
 
 const PANEL_META = {
   standby: { title: '待機首頁（0 流量）', subtitle: '已停用全部即時監聽，點選管理項目後才會單次讀取對應資料' },
@@ -1151,8 +1151,15 @@ function renderPostsPanel() {
     if (c.postId) pcCountMap.set(c.postId, (pcCountMap.get(c.postId) || 0) + 1);
   });
 
+  const legacyPosts = state.forumRemotePosts.filter(isLegacyInlineImagePost);
+  const migrateBanner = (!isPreviewMode && legacyPosts.length > 0)
+    ? `<div class="rounded-2xl p-3.5 bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
+         <span>偵測到 <strong>${legacyPosts.length}</strong> 篇舊文章將大圖直接存在 posts 內，搬移至 <code class="font-mono-code">post_images</code> 可大幅減少討論區載入流量（原圖完整保留）。</span>
+         <button type="button" id="migrate-post-images-btn" onclick="migrateLegacyPostImages()" class="shrink-0 px-3 py-1.5 rounded-xl bg-amber-600 text-white font-bold hover:bg-amber-700 disabled:opacity-50">一鍵搬移瘦身</button>
+       </div>`
+    : '';
   const visiblePosts = list.slice(0, adminVisibleLimits.posts);
-  wrap.innerHTML = visiblePosts.map((p) => {
+  wrap.innerHTML = migrateBanner + visiblePosts.map((p) => {
     const safeId = escapeAttrJs(p.id);
     return `
       <div class="p-3.5 rounded-2xl border bg-white flex flex-col md:flex-row md:items-center justify-between gap-3" style="border-color: var(--border-subtle);">
@@ -1164,7 +1171,7 @@ function renderPostsPanel() {
           </div>
           <div class="text-[11px] flex flex-wrap items-center gap-x-3 gap-y-0.5" style="color: var(--text-muted);">
             <span>作者：${escapeHtml(p.authorName || '匿名 UAENA')}</span>
-            <span>讚 ${p.likes || 0} · 留言 ${pcCountMap.get(p.id) || getPostCommentCount(p)} · 檢舉 ${p.reports || 0}${(() => { const cnt = getAdminPostImages(p).length; return cnt > 0 ? ` · 附圖 ${cnt} 張` : ''; })()}</span>
+            <span>讚 ${p.likes || 0} · 留言 ${pcCountMap.get(p.id) || getPostCommentCount(p)} · 檢舉 ${p.reports || 0}${(() => { const cnt = getAdminPostImageCount(p); return cnt > 0 ? ` · 附圖 ${cnt} 張${p.imagesSplit ? '（分離）' : ''}` : ''; })()}</span>
             <span>${formatDateTime(p.createdAtMs)}</span>
           </div>
         </div>
@@ -2333,6 +2340,79 @@ function getAdminPostImages(p) {
   return raw.slice(0, 5);
 }
 
+function getAdminPostImageCount(p) {
+  if (!p) return 0;
+  if (Number.isFinite(Number(p.imageCount)) && Number(p.imageCount) >= 0 && p.imagesSplit) {
+    return Number(p.imageCount);
+  }
+  return getAdminPostImages(p).length;
+}
+
+function isLegacyInlineImagePost(p) {
+  if (!p || p.imagesSplit) return false;
+  const s = typeof p.imageUrl === 'string' && p.imageUrl.startsWith('data:image/') && p.imageUrl.length > 20000;
+  const arr = Array.isArray(p.imageUrls) && p.imageUrls.some((u) => typeof u === 'string' && u.startsWith('data:image/') && u.length > 20000);
+  return s || arr;
+}
+
+let migratingPostImages = false;
+async function migrateLegacyPostImages() {
+  if (isPreviewMode || migratingPostImages) return;
+  const targets = state.forumRemotePosts.filter(isLegacyInlineImagePost);
+  if (!targets.length) {
+    showToast('目前沒有需要搬移的舊文章', 'success');
+    return;
+  }
+  migratingPostImages = true;
+  const btn = document.getElementById('migrate-post-images-btn');
+  if (btn) { btn.disabled = true; btn.textContent = '搬移中...'; }
+
+  let ok = 0;
+  let fail = 0;
+  try {
+    for (let i = 0; i < targets.length; i += 1) {
+      const p = targets[i];
+      const imgs = getAdminPostImages(p);
+      if (!imgs.length) continue;
+      if (btn) btn.textContent = `搬移中 (${i + 1}/${targets.length})...`;
+      try {
+        const thumbUrl = await compressDataUrl(imgs[0], 180, 0.55, 14000);
+        const imagesUpdatedAtMs = Date.now();
+        // 先寫 post_images，成功後才瘦身 posts（零資料遺失）
+        await savePostImagesDoc(p.id, imgs, {
+          memberId: p.memberId || '',
+          imagesUpdatedAtMs,
+          isUpdate: false
+        });
+        const patch = {
+          imageUrl: '',
+          imageUrls: [],
+          thumbUrl,
+          imageCount: imgs.length,
+          imagesSplit: true,
+          imagesUpdatedAtMs
+        };
+        await adminUpdateDoc('posts', p.id, patch);
+        const idx = state.forumRemotePosts.findIndex((x) => x.id === p.id);
+        if (idx >= 0) state.forumRemotePosts[idx] = { ...state.forumRemotePosts[idx], ...patch };
+        ok += 1;
+      } catch (err) {
+        console.error('[MigratePostImages] failed:', p.id, err);
+        fail += 1;
+      }
+    }
+    renderPostsPanel();
+    if (fail === 0) {
+      showToast(`已完成 ${ok} 篇舊文章附圖搬移瘦身！`, 'success');
+    } else {
+      showToast(`完成 ${ok} 篇、失敗 ${fail} 篇（請確認已發布最新 firestore.rules）`, 'error');
+    }
+  } finally {
+    migratingPostImages = false;
+    if (btn) { btn.disabled = false; btn.textContent = '一鍵搬移瘦身'; }
+  }
+}
+
 async function previewPost(id) {
   if (!isPreviewMode && !loadedCollections.posts) {
     showToast('正在讀取討論文章...');
@@ -2342,7 +2422,21 @@ async function previewPost(id) {
   if (!p) { showToast('找不到該文章，可能已被刪除'); return; }
   activePreviewMemberId = '';
   document.getElementById('preview-modal-title').textContent = '預覽討論文章';
-  const imgs = getAdminPostImages(p);
+  let imgs = getAdminPostImages(p);
+  if (p.imagesSplit && getAdminPostImageCount(p) > 0 && !imgs.length) {
+    if (isPreviewMode) {
+      const map = getLS(LS_KEYS.forumFallbackPostImages, {});
+      imgs = Array.isArray(map[id]) ? map[id].map((u) => safeUrl(u, '')).filter(Boolean).slice(0, 5) : [];
+    } else {
+      showToast('正在載入文章高清附圖...');
+      try {
+        const fetched = await fetchPostImagesOnce(id, { expectedUpdatedAtMs: Number(p.imagesUpdatedAtMs || 0), force: false });
+        imgs = fetched.map((u) => safeUrl(u, '')).filter(Boolean).slice(0, 5);
+      } catch (err) {
+        console.warn('admin previewPost image fetch failed:', err);
+      }
+    }
+  }
   const imgsHtml = imgs.length === 1
     ? `<img src="${imgs[0]}" alt="文章附圖" class="w-full max-h-80 object-contain rounded-2xl border bg-gray-50" style="border-color: var(--border-subtle);" loading="lazy" decoding="async" />`
     : (imgs.length > 1
@@ -2451,16 +2545,16 @@ function submitProtectedLink(e) {
   showToast(`已開啟 ${target.label}`, 'success');
 }
 
-// 11. 匯出 7 集合 JSON 備份
+// 11. 匯出 8 集合 JSON 備份（含 post_images 附圖集合）
 async function exportFullBackup() {
   try {
-    showToast('正在產生 7 集合 JSON 備份檔...');
-    const hasLoadedCloud = !isPreviewMode && ALL_ADMIN_COLLECTIONS.every((k) => loadedCollections[k]);
-    const collections = (isPreviewMode || hasLoadedCloud)
+    showToast('正在產生 8 集合 JSON 備份檔...');
+    const collections = isPreviewMode
       ? {
           works: state.remoteItems,
           work_comments: allWorkComments,
           posts: state.forumRemotePosts,
+          post_images: Object.entries(getLS(LS_KEYS.forumFallbackPostImages, {})).map(([id, urls]) => ({ id, imageUrls: urls })),
           post_comments: allPostComments,
           reports: state.reportsList,
           site_config: [{ id: 'public', ...state.siteConfig }],
@@ -2547,6 +2641,7 @@ window.updateSettingsPreview = updateSettingsPreview;
 window.saveSettingsForm = saveSettingsForm;
 window.previewWork = previewWork;
 window.previewPost = previewPost;
+window.migrateLegacyPostImages = migrateLegacyPostImages;
 window.closePreviewModal = closePreviewModal;
 window.inspectReportTarget = inspectReportTarget;
 window.openProtectedLinkModal = openProtectedLinkModal;
@@ -2625,5 +2720,5 @@ initFirebase({
   }
 });
 
-  _mods.adminPage = { handleGateLogin, copyWrongUid, enterLocalPreview, confirmResetLocalData, signOutOrExitPreview, refreshAllData, loadMemberStatsData, loadAllCollectionsExplicit, switchAdminPanel, initDefaultSiteConfig, renderWorksPanel, openEditWorkModal, closeEditWorkModal, toggleAdminEditCategoryFields, toggleEditWorkShareMode, submitEditWork, toggleWorkPin, toggleWorkExpired, confirmDeleteWorkAdmin, renderPostsPanel, openEditPostModal, closeEditPostModal, submitEditPost, togglePostPin, confirmDeletePostAdmin, setCommentsSource, renderCommentsPanel, confirmDeleteComment, renderMembersPanel, goToMembersPage, copyMemberId, copyMemberBackupCode, previewMemberActivity, openEditMemberModal, closeEditMemberModal, submitEditMemberName, confirmResetMemberCode, closeResetCodeModal, copyResetMemberCode, downloadResetMemberCodeTxt, confirmDeleteMember, renderReportsPanel, openReplyReportModal, closeReplyReportModal, submitAdminReportReply, updateReportStatus, markExpiredAndResolve, deleteTargetAndResolve, confirmDeleteReport, updateSettingsPreview, saveSettingsForm, previewWork, previewPost, closePreviewModal, inspectReportTarget, openProtectedLinkModal, closeProtectedLinkModal, submitProtectedLink, exportFullBackup };
+  _mods.adminPage = { handleGateLogin, copyWrongUid, enterLocalPreview, confirmResetLocalData, signOutOrExitPreview, refreshAllData, loadMemberStatsData, loadAllCollectionsExplicit, switchAdminPanel, initDefaultSiteConfig, renderWorksPanel, openEditWorkModal, closeEditWorkModal, toggleAdminEditCategoryFields, toggleEditWorkShareMode, submitEditWork, toggleWorkPin, toggleWorkExpired, confirmDeleteWorkAdmin, renderPostsPanel, openEditPostModal, closeEditPostModal, submitEditPost, togglePostPin, confirmDeletePostAdmin, setCommentsSource, renderCommentsPanel, confirmDeleteComment, renderMembersPanel, goToMembersPage, copyMemberId, copyMemberBackupCode, previewMemberActivity, openEditMemberModal, closeEditMemberModal, submitEditMemberName, confirmResetMemberCode, closeResetCodeModal, copyResetMemberCode, downloadResetMemberCodeTxt, confirmDeleteMember, renderReportsPanel, openReplyReportModal, closeReplyReportModal, submitAdminReportReply, updateReportStatus, markExpiredAndResolve, deleteTargetAndResolve, confirmDeleteReport, updateSettingsPreview, saveSettingsForm, previewWork, previewPost, migrateLegacyPostImages, closePreviewModal, inspectReportTarget, openProtectedLinkModal, closeProtectedLinkModal, submitProtectedLink, exportFullBackup };
 })();

@@ -6,7 +6,7 @@
   const _mods = (window.IU_MODULES = window.IU_MODULES || {});
   const { DEFAULT_SITE_CONFIG } = _mods.seedData;
   const { state, LS_KEYS, IS_LOCAL_MODE, getLS, showToast, refreshIcons, applySiteConfigUI, openConfirmModal, closeConfirmModal, clearAllLocalTestData } = _mods.state;
-  const { initFirebase, fetchSiteConfigOnce, fetchWorksOnce, fetchPostsOnce } = _mods.firebase;
+  const { initFirebase, fetchSiteConfigOnce, fetchWorksOnce, fetchPostsOnce, fetchPostsBatchOnce, fetchSinglePostOnce } = _mods.firebase;
   const { renderCategoryPills, mergeAndRender, flushPendingGalleryRender, closeDetailModal, closeQrLightbox, closeQueueDrawer, closeUserEditWorkModal, closeNotifModal } = _mods.gallery;
   const { initUploadDropzone, toggleUploadCategoryFields } = _mods.upload;
   const { refreshForumAll, renderForumBoards, renderForumFeed, openPostModal, closePostModal, closeComposeModal } = _mods.forum;
@@ -68,25 +68,37 @@ function switchTab(tab) {
 
 let forumPostsLoaded = false;
 let forumPostsLoadingPromise = null;
+let forumCloudBatchBusy = false;
+const FORUM_CLOUD_BATCH_SIZE = 20;
 let lastGalleryRefreshMs = 0;
 let lastForumRefreshMs = 0;
 const MANUAL_REFRESH_COOLDOWN_MS = 3000;
+
+function mergeForumPostItems(existing, incoming) {
+  const map = new Map();
+  (Array.isArray(existing) ? existing : []).forEach((p) => { if (p && p.id) map.set(p.id, p); });
+  (Array.isArray(incoming) ? incoming : []).forEach((p) => { if (p && p.id) map.set(p.id, p); });
+  return Array.from(map.values());
+}
 
 async function ensureForumPostsLoaded(force = false) {
   if (IS_LOCAL_MODE || !state.firebaseReady) return state.forumRemotePosts;
   if (forumPostsLoaded && !force) return state.forumRemotePosts;
   if (forumPostsLoadingPromise && !force) return forumPostsLoadingPromise;
 
-  const loader = fetchPostsOnce(force)
-    .then((items) => {
-      state.forumRemotePosts = items;
+  const loader = fetchPostsBatchOnce({ batchSize: FORUM_CLOUD_BATCH_SIZE, cursor: null, force })
+    .then((res) => {
+      state.forumRemotePosts = force ? res.items : mergeForumPostItems(state.forumRemotePosts, res.items);
+      state.forumCloudCursor = res.cursor || null;
+      state.forumHasMoreCloud = Boolean(res.hasMore);
+      state.forumAllLoaded = !res.hasMore;
       forumPostsLoaded = true;
       refreshForumAll();
       handleInitialHash();
-      return items;
+      return state.forumRemotePosts;
     })
     .catch((err) => {
-      console.warn('posts fetch error:', err);
+      console.warn('posts batch fetch error:', err);
       throw err;
     })
     .finally(() => {
@@ -95,6 +107,52 @@ async function ensureForumPostsLoaded(force = false) {
 
   forumPostsLoadingPromise = loader;
   return loader;
+}
+
+async function loadMoreCloudForumPosts() {
+  if (IS_LOCAL_MODE || !state.firebaseReady || forumCloudBatchBusy || !state.forumHasMoreCloud) return;
+  forumCloudBatchBusy = true;
+  refreshForumAll();
+  try {
+    const res = await fetchPostsBatchOnce({
+      batchSize: FORUM_CLOUD_BATCH_SIZE,
+      cursor: state.forumCloudCursor,
+      force: true
+    });
+    const prevLen = state.forumRemotePosts.length;
+    state.forumRemotePosts = mergeForumPostItems(state.forumRemotePosts, res.items);
+    state.forumCloudCursor = res.cursor || null;
+    state.forumHasMoreCloud = Boolean(res.hasMore) && state.forumRemotePosts.length > prevLen;
+    state.forumAllLoaded = !state.forumHasMoreCloud;
+    const added = state.forumRemotePosts.length - prevLen;
+    showToast(added > 0 ? `已載入較舊文章 ${added} 篇` : '已載入全部文章', 'success');
+  } catch (err) {
+    console.warn('loadMoreCloudForumPosts failed:', err);
+    showToast('載入較舊文章失敗，請稍後再試', 'error');
+  } finally {
+    forumCloudBatchBusy = false;
+    refreshForumAll();
+  }
+}
+
+async function loadAllCloudForumPosts() {
+  if (IS_LOCAL_MODE || !state.firebaseReady || forumCloudBatchBusy) return;
+  forumCloudBatchBusy = true;
+  refreshForumAll();
+  try {
+    const allItems = await fetchPostsOnce(true);
+    state.forumRemotePosts = allItems;
+    state.forumCloudCursor = null;
+    state.forumHasMoreCloud = false;
+    state.forumAllLoaded = true;
+    showToast(`已載入全部 ${allItems.length} 篇文章！`, 'success');
+  } catch (err) {
+    console.warn('loadAllCloudForumPosts failed:', err);
+    showToast('載入全部文章失敗，請稍後再試', 'error');
+  } finally {
+    forumCloudBatchBusy = false;
+    refreshForumAll();
+  }
 }
 
 async function refreshGalleryWall() {
@@ -175,8 +233,20 @@ function handleInitialHash() {
     hashHandled = true;
     switchTab('forum');
     openPostModal(postId);
-  } else if (state.firebaseReady && !forumPostsLoaded) {
-    ensureForumPostsLoaded(false).catch(() => {});
+  } else if (state.firebaseReady && !IS_LOCAL_MODE) {
+    hashHandled = true;
+    switchTab('forum');
+    fetchSinglePostOnce(postId).then((post) => {
+      if (post) {
+        state.forumRemotePosts = mergeForumPostItems(state.forumRemotePosts, [post]);
+        refreshForumAll();
+        openPostModal(postId);
+      } else {
+        showToast('找不到這篇文章，可能已被刪除', 'error');
+      }
+    }).catch((err) => {
+      console.warn('single post fetch failed:', err);
+    });
   }
 }
 
@@ -234,6 +304,9 @@ function confirmResetLocalData() {
 function hydrateLocalData() {
   state.remoteItems = getLS(LS_KEYS.fallbackItems, []);
   state.forumRemotePosts = getLS(LS_KEYS.forumFallbackPosts, []);
+  state.forumCloudCursor = null;
+  state.forumHasMoreCloud = false;
+  state.forumAllLoaded = true;
   const wcMap = getLS(LS_KEYS.fallbackComments, {});
   const nextWc = {};
   Object.entries(wcMap).forEach(([wid, arr]) => {
@@ -305,5 +378,7 @@ initFirebase({
   }
 });
 
-  _mods.main = { switchTab, confirmResetLocalData, ensureForumPostsLoaded, refreshGalleryWall, refreshForumWall };
+  window.loadMoreCloudForumPosts = loadMoreCloudForumPosts;
+  window.loadAllCloudForumPosts = loadAllCloudForumPosts;
+  _mods.main = { switchTab, confirmResetLocalData, ensureForumPostsLoaded, loadMoreCloudForumPosts, loadAllCloudForumPosts, refreshGalleryWall, refreshForumWall };
 })();

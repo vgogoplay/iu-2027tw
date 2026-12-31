@@ -17,6 +17,7 @@ const LS_KEYS = {
   forumLikedComments: 'iu_forum_liked_comments_v1',
   forumFallbackPosts: 'iu_forum_posts_v1',
   forumFallbackComments: 'iu_forum_comments_v1',
+  forumFallbackPostImages: 'iu_forum_post_images_v1',
   cooldown: 'iu_cooldown_v1',
   siteConfigLocal: 'iu_site_config_local_v1',
   reportsLocal: 'iu_reports_local_v1',
@@ -66,6 +67,7 @@ function clearAllLocalTestData() {
     LS_KEYS.forumLikedComments,
     LS_KEYS.forumFallbackPosts,
     LS_KEYS.forumFallbackComments,
+    LS_KEYS.forumFallbackPostImages,
     LS_KEYS.cooldown,
     LS_KEYS.siteConfigLocal,
     LS_KEYS.reportsLocal,
@@ -175,6 +177,9 @@ const state = {
   forumCommentSort: 'hot',
   forumRemotePosts: [],
   forumAllPosts: [...SEED_FORUM_POSTS],
+  forumCloudCursor: null,
+  forumHasMoreCloud: false,
+  forumAllLoaded: false,
   postCommentCounts: {},
   currentPostId: null,
   currentPostComments: [],
@@ -695,6 +700,69 @@ function compressImage(file, maxWidth = 800, quality = 0.72, maxChars = 300000) 
   });
 }
 
+// 將既有 data:image/* 圖片再縮小為極輕量縮圖（供討論區列表顯示，節省 90%+ 流量）
+function compressDataUrl(dataUrl, maxWidth = 180, quality = 0.55, maxChars = 14000) {
+  return new Promise((resolve) => {
+    const src = String(dataUrl || '');
+    if (!src || !src.startsWith('data:image/')) {
+      resolve(src);
+      return;
+    }
+    if (src.length <= maxChars) {
+      resolve(src);
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      try {
+        let w = img.width || 1;
+        let h = img.height || 1;
+        const scale = Math.min(1, maxWidth / w);
+        w = Math.max(1, Math.round(w * scale));
+        h = Math.max(1, Math.round(h * scale));
+        canvas.width = w;
+        canvas.height = h;
+        let ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+
+        const outMime = supportsCanvasWebP() ? 'image/webp' : 'image/jpeg';
+        let q = quality;
+        let out = canvas.toDataURL(outMime, q);
+        while (out.length > maxChars && q > 0.3) {
+          q -= 0.1;
+          out = canvas.toDataURL(outMime, q);
+        }
+        if (out.length > maxChars) {
+          const shrink = Math.min(0.9, Math.sqrt(maxChars / out.length) * 0.88);
+          const sw = Math.max(1, Math.round(w * shrink));
+          const sh = Math.max(1, Math.round(h * shrink));
+          canvas.width = sw;
+          canvas.height = sh;
+          ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, sw, sh);
+          out = canvas.toDataURL(outMime, 0.5);
+        }
+        resolve(out);
+      } catch {
+        resolve('');
+      } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+        img.onload = null;
+        img.onerror = null;
+        img.src = '';
+      }
+    };
+    img.onerror = () => {
+      img.onload = null;
+      img.onerror = null;
+      resolve('');
+    };
+    img.src = src;
+  });
+}
+
 function dataUrlToBlob(dataUrl) {
   const [meta, b64] = dataUrl.split(',');
   const mimeMatch = meta.match(/:(.*?);/);
@@ -797,5 +865,5 @@ window.dismissAnnouncement = dismissAnnouncement;
 window.closeConfirmModal = closeConfirmModal;
 window.runConfirmAction = runConfirmAction;
 
-  _mods.state = { LS_KEYS, IS_LOCAL_MODE, clearAllLocalTestData, removeLocalWorkComments, removeLocalPostComments, getLS, setLS, SITE_OPTIONS, state, escapeHtml, safeUrl, safeHttpUrl, isMemberLoggedIn, isOwnerOfRecord, escapeAttrJs, copyText, refreshIcons, debounce, sha256Hex, normalizeBackupCode, hashBackupCode, generateBackupCode, formatRelativeTime, formatDateTime, formatMonthDayTime, isExpiredItem, getWorkCommentCount, getPostCommentCount, validateNickname, checkNicknameInput, showToast, compressImage, dataUrlToBlob, checkCooldown, recordCooldown, isUploadsBlocked, applySiteConfigUI, dismissAnnouncement, openConfirmModal, closeConfirmModal, runConfirmAction };
+  _mods.state = { LS_KEYS, IS_LOCAL_MODE, clearAllLocalTestData, removeLocalWorkComments, removeLocalPostComments, getLS, setLS, SITE_OPTIONS, state, escapeHtml, safeUrl, safeHttpUrl, isMemberLoggedIn, isOwnerOfRecord, escapeAttrJs, copyText, refreshIcons, debounce, sha256Hex, normalizeBackupCode, hashBackupCode, generateBackupCode, formatRelativeTime, formatDateTime, formatMonthDayTime, isExpiredItem, getWorkCommentCount, getPostCommentCount, validateNickname, checkNicknameInput, showToast, compressImage, compressDataUrl, dataUrlToBlob, checkCooldown, recordCooldown, isUploadsBlocked, applySiteConfigUI, dismissAnnouncement, openConfirmModal, closeConfirmModal, runConfirmAction };
 })();
