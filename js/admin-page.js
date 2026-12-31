@@ -921,7 +921,7 @@ function renderPostsPanel() {
           </div>
           <div class="text-[11px] flex flex-wrap items-center gap-x-3 gap-y-0.5" style="color: var(--text-muted);">
             <span>作者：${escapeHtml(p.authorName || '匿名 UAENA')}</span>
-            <span>讚 ${p.likes || 0} · 留言 ${pcCountMap.get(p.id) || getPostCommentCount(p)} · 檢舉 ${p.reports || 0}</span>
+            <span>讚 ${p.likes || 0} · 留言 ${pcCountMap.get(p.id) || getPostCommentCount(p)} · 檢舉 ${p.reports || 0}${(() => { const cnt = getAdminPostImages(p).length; return cnt > 0 ? ` · 附圖 ${cnt} 張` : ''; })()}</span>
             <span>${formatDateTime(p.createdAtMs)}</span>
           </div>
         </div>
@@ -2011,12 +2011,36 @@ function previewWork(id) {
   refreshIcons();
 }
 
+function getAdminPostImages(p) {
+  if (!p) return [];
+  const raw = [];
+  if (Array.isArray(p.imageUrls)) {
+    p.imageUrls.forEach((u) => {
+      const safe = safeUrl(u, '');
+      if (safe && !raw.includes(safe)) raw.push(safe);
+    });
+  }
+  const single = safeUrl(p.imageUrl, '');
+  if (single && !raw.includes(single)) raw.unshift(single);
+  return raw.slice(0, 5);
+}
+
 function previewPost(id) {
   const p = state.forumRemotePosts.find((x) => x.id === id);
   if (!p) { showToast('找不到該文章，可能已被刪除'); return; }
   activePreviewMemberId = '';
   document.getElementById('preview-modal-title').textContent = '預覽討論文章';
-  const img = safeUrl(p.imageUrl, '');
+  const imgs = getAdminPostImages(p);
+  const imgsHtml = imgs.length === 1
+    ? `<img src="${imgs[0]}" alt="文章附圖" class="w-full max-h-80 object-contain rounded-2xl border bg-gray-50" style="border-color: var(--border-subtle);" loading="lazy" decoding="async" />`
+    : (imgs.length > 1
+      ? `<div class="space-y-1.5">
+           <div class="text-[11px] font-semibold" style="color: var(--text-muted);">附圖（共 ${imgs.length} 張）</div>
+           <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+             ${imgs.map((u, i) => `<div class="relative rounded-xl overflow-hidden border bg-gray-50" style="border-color: var(--border-subtle);"><img src="${u}" alt="附圖 ${i + 1}" class="w-full h-40 object-cover" loading="lazy" decoding="async" /><span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/60 text-white text-[10px] font-bold">${i + 1}</span></div>`).join('')}
+           </div>
+         </div>`
+      : '');
   document.getElementById('preview-modal-body').innerHTML = `
     <div class="space-y-3">
       <div class="flex flex-wrap items-center gap-1.5 text-xs">
@@ -2025,7 +2049,7 @@ function previewPost(id) {
       </div>
       <h4 class="font-serif-tc text-xl font-bold" style="color: var(--secondary);">${escapeHtml(p.title)}</h4>
       <p class="text-sm leading-relaxed whitespace-pre-line">${escapeHtml(p.content)}</p>
-      ${img ? `<img src="${img}" class="w-full max-h-72 object-contain rounded-2xl border bg-gray-50" style="border-color: var(--border-subtle);" loading="lazy" decoding="async" />` : ''}
+      ${imgsHtml}
       ${(p.tags || []).length ? `<div class="flex flex-wrap gap-1.5">${p.tags.map((t) => `<span class="px-2 py-0.5 rounded-full text-xs font-semibold" style="background-color: var(--primary-soft); color: var(--primary);">#${escapeHtml(t)}</span>`).join('')}</div>` : ''}
     </div>
   `;

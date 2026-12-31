@@ -177,6 +177,7 @@ service cloud.firestore {
         && validCreateAuthor()
         && request.resource.data.get('pinned', false) == false
         && request.resource.data.get('isPinned', false) == false
+        && (!('imageUrls' in request.resource.data) || (request.resource.data.imageUrls is list && request.resource.data.imageUrls.size() <= 5))
       );
 
       allow update: if isAdmin() || (
@@ -200,8 +201,9 @@ service cloud.firestore {
         isContentOwner()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'board', 'session', 'authorName', 'isAnonymous',
-          'title', 'content', 'tags', 'imageUrl', 'updatedAt'
+          'title', 'content', 'tags', 'imageUrl', 'imageUrls', 'updatedAt'
         ])
+        && (!('imageUrls' in request.resource.data) || (request.resource.data.imageUrls is list && request.resource.data.imageUrls.size() <= 5))
       );
 
       allow delete: if isAdmin();
