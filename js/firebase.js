@@ -436,6 +436,14 @@ async function fetchAllMembersOnce() {
   return items;
 }
 
+async function fetchAllReportsOnce() {
+  if (IS_LOCAL_MODE || !db || !sdkFs) return [];
+  const snap = await sdkFs.getDocs(sdkFs.collection(db, 'reports'));
+  const items = snap.docs.map(mapCommentDoc);
+  items.sort(sortDescByCreated);
+  return items;
+}
+
 
 
 async function adminDeleteSingleWorkComment(commentId, workId) {
@@ -941,5 +949,5 @@ async function fetchAllForBackup() {
   return result;
 }
 
-  _mods.firebase = { isValidFirebaseConfig, initFirebase, listenSiteConfig, checkSiteConfigExists, fetchSiteConfigOnce, fetchWorksOnce, fetchPostsOnce, fetchWorkCommentsOnce, fetchPostCommentsOnce, fetchAllWorkCommentsOnce, fetchAllPostCommentsOnce, fetchAllMembersOnce, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, listenWorks, listenPosts, listenReports, fetchMyReportsOnce, adminResetMemberCodeCloud, adminDeleteMember, adjustDocCounter, uploadImageIfEnabled, createWorkDoc, createWorkCommentDoc, createPostDoc, createPostCommentDoc, createReportDoc, adminUpdateDoc, ownerUpdateDoc, ownerDeleteDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteDoc, adminSaveSiteConfig, adminLoginWithEmail, adminLogoutToAnon, fetchAllForBackup, checkMemberCodeExistsCloud, createMemberCloud, loginMemberWithCodeCloud, getMemberCloud };
+  _mods.firebase = { isValidFirebaseConfig, initFirebase, listenSiteConfig, checkSiteConfigExists, fetchSiteConfigOnce, fetchWorksOnce, fetchPostsOnce, fetchWorkCommentsOnce, fetchPostCommentsOnce, fetchAllWorkCommentsOnce, fetchAllPostCommentsOnce, fetchAllMembersOnce, fetchAllReportsOnce, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, listenWorks, listenPosts, listenReports, fetchMyReportsOnce, adminResetMemberCodeCloud, adminDeleteMember, adjustDocCounter, uploadImageIfEnabled, createWorkDoc, createWorkCommentDoc, createPostDoc, createPostCommentDoc, createReportDoc, adminUpdateDoc, ownerUpdateDoc, ownerDeleteDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteDoc, adminSaveSiteConfig, adminLoginWithEmail, adminLogoutToAnon, fetchAllForBackup, checkMemberCodeExistsCloud, createMemberCloud, loginMemberWithCodeCloud, getMemberCloud };
 })();
