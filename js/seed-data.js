@@ -39,7 +39,7 @@ const EMPTY_IMAGE_PLACEHOLDER = `data:image/svg+xml;utf8,` + encodeURIComponent(
 const SEED_ITEMS = [];
 
 const FORUM_BOARDS = [
-  { id: 'all', name: '全部文章', icon: 'layers', color: '#4B3154' },
+  { id: 'all', name: '最新/熱門', icon: 'layers', color: '#4B3154' },
   { id: 'saved', name: '我的收藏', icon: 'bookmark', color: '#935B90' },
   { id: '應援物討論', name: '應援物討論', icon: 'palette', color: '#935B90' },
   { id: '高雄交通住宿', name: '高雄交通住宿', icon: 'train-front', color: '#78447D' },

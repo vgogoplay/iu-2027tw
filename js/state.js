@@ -122,13 +122,14 @@ function setLS(key, val) {
 }
 
 const rawOpts = (typeof window !== 'undefined' && window.IU_SITE_OPTIONS) || {};
+const UNIFIED_COOLDOWN_SEC = 3; // 前台所有操作統一冷卻 3 秒（覆寫 config.js 舊設定）
 const SITE_OPTIONS = {
   ENV_MODE: String(rawOpts.ENV_MODE || 'auto'),
   USE_STORAGE: Boolean(rawOpts.USE_STORAGE),
-  COOLDOWN_WORK_SEC: Number.isFinite(rawOpts.COOLDOWN_WORK_SEC) ? rawOpts.COOLDOWN_WORK_SEC : 3,
-  COOLDOWN_POST_SEC: Number.isFinite(rawOpts.COOLDOWN_POST_SEC) ? rawOpts.COOLDOWN_POST_SEC : 20,
-  COOLDOWN_COMMENT_SEC: Number.isFinite(rawOpts.COOLDOWN_COMMENT_SEC) ? rawOpts.COOLDOWN_COMMENT_SEC : 5,
-  COOLDOWN_REPORT_SEC: Number.isFinite(rawOpts.COOLDOWN_REPORT_SEC) ? rawOpts.COOLDOWN_REPORT_SEC : 10,
+  COOLDOWN_WORK_SEC: UNIFIED_COOLDOWN_SEC,
+  COOLDOWN_POST_SEC: UNIFIED_COOLDOWN_SEC,
+  COOLDOWN_COMMENT_SEC: UNIFIED_COOLDOWN_SEC,
+  COOLDOWN_REPORT_SEC: UNIFIED_COOLDOWN_SEC,
   FRONTEND_URL: String(rawOpts.FRONTEND_URL || 'https://vgogoplay.github.io/iu-2027tw/')
 };
 
@@ -170,7 +171,7 @@ const state = {
 
   forumBoard: 'all',
   forumTag: '',
-  forumSort: 'hot',
+  forumSort: 'latest',
   forumCommentSort: 'hot',
   forumRemotePosts: [],
   forumAllPosts: [...SEED_FORUM_POSTS],
@@ -408,17 +409,9 @@ function generateBackupCode(len = 5) {
   return s;
 }
 
+// 統一改用台灣 24 小時制 MM/DD HH:mm（不再顯示相對時間）
 function formatRelativeTime(ms) {
-  const diffSec = Math.max(0, Math.floor((Date.now() - (ms || Date.now())) / 1000));
-  if (diffSec < 60) return '剛剛';
-  const min = Math.floor(diffSec / 60);
-  if (min < 60) return `${min} 分鐘前`;
-  const hr = Math.floor(min / 60);
-  if (hr < 24) return `${hr} 小時前`;
-  const day = Math.floor(hr / 24);
-  if (day < 30) return `${day} 天前`;
-  const d = new Date(ms);
-  return `${d.getMonth() + 1}/${d.getDate()}`;
+  return formatMonthDayTime(ms);
 }
 
 let _taipeiDateTimeFmt = null;
@@ -712,14 +705,15 @@ function dataUrlToBlob(dataUrl) {
   return new Blob([bytes], { type: mime });
 }
 
-// 防洗版冷卻檢查（站長登入後不受限制）
+// 防洗版冷卻檢查（前台統一 3 秒；站長登入後不受限制）
 function checkCooldown(actionKey, seconds) {
-  if (state.isAdmin || seconds <= 0) return { allowed: true, remaining: 0 };
+  const limitSec = (Number.isFinite(seconds) && seconds <= 0) ? 0 : UNIFIED_COOLDOWN_SEC;
+  if (state.isAdmin || limitSec <= 0) return { allowed: true, remaining: 0 };
   const map = getLS(LS_KEYS.cooldown, {});
   const last = Number(map[actionKey] || 0);
   const elapsed = (Date.now() - last) / 1000;
-  if (elapsed < seconds) {
-    return { allowed: false, remaining: Math.ceil(seconds - elapsed) };
+  if (elapsed < limitSec) {
+    return { allowed: false, remaining: Math.ceil(limitSec - elapsed) };
   }
   return { allowed: true, remaining: 0 };
 }

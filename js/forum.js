@@ -45,7 +45,7 @@
   const { requireMemberLogin } = _mods.member;
 
   const FORUM_MAX_IMAGES = 5;
-  const FORUM_FEED_PAGE_SIZE = 15;
+  const FORUM_FEED_PAGE_SIZE = 5;
   const FORUM_IMAGE_MAX_CHARS_FIRESTORE = 130000; // 5 張 + 封面 imageUrl 雙寫仍安全低於 Firestore 1 MiB
   const FORUM_IMAGE_MAX_CHARS_STORAGE = 450000;
   const FORUM_TOTAL_DATAURL_BUDGET = 880000;
@@ -54,8 +54,8 @@
   const LEGACY_BOARD_MAP = { '世運交通住宿': '高雄交通住宿', '歌單閒聊': '閒聊心情' };
 
   const postCommentsCache = new Map();
-  const viewedPostIds = new Set();
-  let forumVisibleLimit = FORUM_FEED_PAGE_SIZE;
+  let forumCurrentPage = 1;
+  let lastForumQuery = '';
   let editingPostId = '';
   let composeImages = [];
   let isCompressingComposeImages = false;
@@ -124,11 +124,7 @@
   }
 
   function calcHotScore(p) {
-    const likes = Number(p.likes || 0);
-    const cmts = getPostCommentCount(p);
-    const views = Number(p.views || 0);
-    const ageHours = Math.max(0, (Date.now() - Number(p.createdAtMs || 0)) / 3600000);
-    return (likes * 4) + (cmts * 6) + (views * 0.25) - (ageHours * 0.08);
+    return Number(p.likes || 0) + getPostCommentCount(p);
   }
 
   function refreshForumAll() {
@@ -189,59 +185,122 @@
     refreshIcons();
   }
 
+  function syncForumSortUI() {
+    const hotBtn = document.getElementById('forum-sort-hot');
+    const latBtn = document.getElementById('forum-sort-latest');
+    const isLatest = state.forumSort === 'latest';
+    if (hotBtn) {
+      hotBtn.classList.toggle('forum-tab-active', !isLatest);
+      hotBtn.style.color = !isLatest ? '' : 'var(--text-muted)';
+    }
+    if (latBtn) {
+      latBtn.classList.toggle('forum-tab-active', isLatest);
+      latBtn.style.color = isLatest ? '' : 'var(--text-muted)';
+    }
+  }
+
   function setForumBoard(boardId) {
     state.forumBoard = boardId || 'all';
-    forumVisibleLimit = FORUM_FEED_PAGE_SIZE;
+    if (state.forumBoard === 'all') {
+      state.forumSort = 'latest';
+      syncForumSortUI();
+    }
+    forumCurrentPage = 1;
     renderForumBoards();
     renderForumFeed();
   }
 
   function setForumSort(mode) {
     state.forumSort = mode === 'latest' ? 'latest' : 'hot';
-    const hotBtn = document.getElementById('forum-sort-hot');
-    const latBtn = document.getElementById('forum-sort-latest');
-    if (hotBtn) {
-      hotBtn.classList.toggle('forum-tab-active', state.forumSort === 'hot');
-      hotBtn.style.color = state.forumSort === 'hot' ? '' : 'var(--text-muted)';
-    }
-    if (latBtn) {
-      latBtn.classList.toggle('forum-tab-active', state.forumSort === 'latest');
-      latBtn.style.color = state.forumSort === 'latest' ? '' : 'var(--text-muted)';
-    }
-    forumVisibleLimit = FORUM_FEED_PAGE_SIZE;
+    syncForumSortUI();
+    forumCurrentPage = 1;
     renderForumFeed();
   }
 
   function filterByForumTag(tag) {
     state.forumTag = state.forumTag === tag ? '' : String(tag || '');
-    forumVisibleLimit = FORUM_FEED_PAGE_SIZE;
+    forumCurrentPage = 1;
     renderForumFeed();
   }
 
   function resetForumFilters() {
     state.forumBoard = 'all';
+    state.forumSort = 'latest';
+    syncForumSortUI();
     state.forumTag = '';
     const si = document.getElementById('forum-search-input');
     if (si) si.value = '';
-    forumVisibleLimit = FORUM_FEED_PAGE_SIZE;
+    lastForumQuery = '';
+    forumCurrentPage = 1;
     renderForumBoards();
     renderForumFeed();
   }
 
-  function loadMoreForumPosts() {
-    forumVisibleLimit += FORUM_FEED_PAGE_SIZE;
+  function renderForumPagination(totalItems, totalPages, rangeStart, rangeEnd, hidePagination = false) {
+    const wrap = document.getElementById('forum-load-more-wrap');
+    if (!wrap) return;
+    if (hidePagination || totalItems <= FORUM_FEED_PAGE_SIZE || totalPages <= 1) {
+      wrap.innerHTML = '';
+      wrap.classList.add('hidden');
+      return;
+    }
+    const prevDisabled = forumCurrentPage <= 1;
+    const nextDisabled = forumCurrentPage >= totalPages;
+    const pages = buildPageNumbers(forumCurrentPage, totalPages);
+
+    const pageBtns = pages.map((p) => {
+      if (p === '...') {
+        return `<span class="px-1.5 py-1 text-xs font-bold select-none" style="color: var(--text-muted);">…</span>`;
+      }
+      const active = p === forumCurrentPage;
+      return `<button type="button" onclick="goToForumPage(${p})" ${active ? 'aria-current="page"' : ''} class="min-w-[34px] h-8 px-2.5 rounded-xl text-xs font-bold border transition ${active ? 'pill-active shadow-sm' : 'bg-white hover:opacity-85'}" style="${active ? '' : 'border-color: var(--border-subtle); color: var(--secondary);'}">${p}</button>`;
+    }).join('');
+
+    const rangeText = rangeStart === rangeEnd
+      ? `顯示第 ${rangeStart} 篇`
+      : `顯示第 ${rangeStart}–${rangeEnd} 篇`;
+
+    wrap.innerHTML = `
+      <nav id="forum-pagination" aria-label="討論文章分頁" class="pt-2 flex flex-col items-center gap-2">
+        <div class="flex flex-wrap items-center justify-center gap-1.5">
+          <button type="button" onclick="goToForumPage(${forumCurrentPage - 1})" ${prevDisabled ? 'disabled' : ''} class="h-8 px-3 rounded-xl text-xs font-bold border bg-white inline-flex items-center gap-1 transition hover:opacity-85 disabled:opacity-40 disabled:cursor-not-allowed" style="border-color: var(--border-subtle); color: var(--secondary);">
+            <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i><span>上一頁</span>
+          </button>
+          ${pageBtns}
+          <button type="button" onclick="goToForumPage(${forumCurrentPage + 1})" ${nextDisabled ? 'disabled' : ''} class="h-8 px-3 rounded-xl text-xs font-bold border bg-white inline-flex items-center gap-1 transition hover:opacity-85 disabled:opacity-40 disabled:cursor-not-allowed" style="border-color: var(--border-subtle); color: var(--secondary);">
+            <span>下一頁</span><i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+        <p class="text-[11px]" style="color: var(--text-muted);">第 ${forumCurrentPage} / ${totalPages} 頁・${rangeText}，共 ${totalItems} 篇</p>
+      </nav>
+    `;
+    wrap.classList.remove('hidden');
+  }
+
+  function goToForumPage(page) {
+    if (state.forumBoard === 'all') return;
+    const next = Number(page);
+    if (!Number.isFinite(next)) return;
+    const target = Math.max(1, Math.floor(next));
+    if (target === forumCurrentPage) return;
+    forumCurrentPage = target;
     renderForumFeed();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function renderForumFeed() {
+    syncForumSortUI();
     const listWrap = document.getElementById('forum-post-list');
     const emptyEl = document.getElementById('forum-empty-state');
-    const moreWrap = document.getElementById('forum-load-more-wrap');
     const filterBar = document.getElementById('forum-active-filter-bar');
     const clearBtn = document.getElementById('forum-clear-filter-btn');
     if (!listWrap) return;
 
     const q = (document.getElementById('forum-search-input')?.value || '').trim().toLowerCase();
+    if (q !== lastForumQuery) {
+      forumCurrentPage = 1;
+      lastForumQuery = q;
+    }
     const hasFilter = state.forumBoard !== 'all' || Boolean(state.forumTag) || Boolean(q);
     clearBtn?.classList.toggle('hidden', !hasFilter);
 
@@ -279,22 +338,34 @@
     filtered.sort((a, b) => {
       const pinDiff = (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0);
       if (pinDiff !== 0) return pinDiff;
-      if (state.forumSort === 'latest') return Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0);
-      return calcHotScore(b) - calcHotScore(a);
+      if (state.forumSort === 'latest') {
+        return Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0);
+      }
+      const hotDiff = calcHotScore(b) - calcHotScore(a);
+      if (hotDiff !== 0) return hotDiff;
+      return Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0);
     });
 
+    const isTopFeedBoard = state.forumBoard === 'all';
     if (!filtered.length) {
+      forumCurrentPage = 1;
       listWrap.innerHTML = '';
       listWrap.classList.add('hidden');
       emptyEl?.classList.remove('hidden');
-      if (moreWrap) { moreWrap.innerHTML = ''; moreWrap.classList.add('hidden'); }
+      renderForumPagination(0, 1, 0, 0, isTopFeedBoard);
       return;
     }
 
     listWrap.classList.remove('hidden');
     emptyEl?.classList.add('hidden');
 
-    const visible = filtered.slice(0, forumVisibleLimit);
+    const totalItems = filtered.length;
+    const totalPages = isTopFeedBoard ? 1 : Math.max(1, Math.ceil(totalItems / FORUM_FEED_PAGE_SIZE));
+    if (isTopFeedBoard) forumCurrentPage = 1;
+    if (forumCurrentPage > totalPages) forumCurrentPage = totalPages;
+    if (forumCurrentPage < 1) forumCurrentPage = 1;
+    const startIdx = isTopFeedBoard ? 0 : (forumCurrentPage - 1) * FORUM_FEED_PAGE_SIZE;
+    const visible = filtered.slice(startIdx, startIdx + FORUM_FEED_PAGE_SIZE);
     listWrap.innerHTML = visible.map((p) => {
       const safeId = escapeAttrJs(p.id);
       const boardName = normalizeBoardName(p.board);
@@ -328,9 +399,6 @@
                 <button type="button" onclick="openPostModal('${safeId}')" class="inline-flex items-center gap-1 hover:opacity-80">
                   <i data-lucide="message-circle" class="w-3.5 h-3.5"></i><span>${cmtCount}</span>
                 </button>
-                <span class="inline-flex items-center gap-1">
-                  <i data-lucide="eye" class="w-3.5 h-3.5"></i><span>${Number(p.views || 0)}</span>
-                </span>
                 <button type="button" onclick="toggleSavePost('${safeId}')" class="inline-flex items-center gap-1 hover:opacity-80 ml-auto ${saved ? 'font-bold' : ''}" style="${saved ? 'color: var(--primary);' : ''}" title="${saved ? '取消收藏' : '收藏文章'}">
                   <i data-lucide="${saved ? 'bookmark-check' : 'bookmark'}" class="w-3.5 h-3.5"></i>
                 </button>
@@ -347,17 +415,8 @@
       `;
     }).join('');
 
-    const remaining = filtered.length - visible.length;
-    if (moreWrap) {
-      if (remaining > 0) {
-        moreWrap.innerHTML = `<button type="button" onclick="loadMoreForumPosts()" class="px-5 py-2 rounded-full text-xs font-bold border bg-white hover:opacity-85 transition shadow-sm" style="border-color: var(--border-subtle); color: var(--secondary);">載入更多文章（還有 ${remaining} 篇）</button>`;
-        moreWrap.classList.remove('hidden');
-      } else {
-        moreWrap.innerHTML = '';
-        moreWrap.classList.add('hidden');
-      }
-    }
-    refreshIcons(listWrap);
+    renderForumPagination(totalItems, totalPages, startIdx + 1, startIdx + visible.length, isTopFeedBoard);
+    refreshIcons();
   }
 
   // -----------------------------------------------------------------------
@@ -685,7 +744,6 @@
               pinned: false,
               likes: 0,
               commentsCount: 0,
-              views: 0,
               reports: 0,
               authorUid: state.currentUser?.uid || 'anon',
               createdAtMs: Date.now()
@@ -699,7 +757,6 @@
             pinned: false,
             likes: 0,
             commentsCount: 0,
-            views: 0,
             reports: 0,
             authorUid: 'local',
             createdAtMs: Date.now()
@@ -833,21 +890,6 @@
     editingPostCommentId = '';
     postCommentsCurrentPage = 1;
 
-    if (!viewedPostIds.has(postId)) {
-      viewedPostIds.add(postId);
-      p.views = Number(p.views || 0) + 1;
-      if (isCloudPost(postId)) {
-        adjustDocCounter('posts', postId, 'views', 1).catch(() => {});
-      } else {
-        const list = getLS(LS_KEYS.forumFallbackPosts, []);
-        const idx = list.findIndex((x) => x.id === postId);
-        if (idx >= 0) {
-          list[idx].views = Number(list[idx].views || 0) + 1;
-          setLS(LS_KEYS.forumFallbackPosts, list);
-        }
-      }
-    }
-
     renderCurrentPostModal();
     document.getElementById('post-detail-modal')?.classList.remove('hidden');
     loadPostComments(postId);
@@ -918,7 +960,6 @@
             <button type="button" onclick="toggleSavePost('${safeId}')" class="px-3 py-1.5 rounded-full border inline-flex items-center gap-1.5 font-semibold transition ${saved ? 'theme-soft' : 'bg-white hover:bg-gray-50'}" style="${saved ? 'border-color: var(--primary); color: var(--primary);' : 'border-color: var(--border-subtle); color: var(--text-main);'}">
               <i data-lucide="${saved ? 'bookmark-check' : 'bookmark'}" class="w-3.5 h-3.5"></i><span>${saved ? '已收藏' : '收藏'}</span>
             </button>
-            <span class="inline-flex items-center gap-1" style="color: var(--text-muted);"><i data-lucide="eye" class="w-3.5 h-3.5"></i>${Number(p.views || 0)}</span>
           </div>
           <div class="flex items-center gap-3">
             ${canEdit ? `<button type="button" onclick="openEditOwnPost('${safeId}')" class="font-bold hover:underline inline-flex items-center gap-1" style="color: var(--primary);"><i data-lucide="pencil" class="w-3.5 h-3.5"></i>編輯</button>` : ''}
@@ -1461,7 +1502,7 @@
   });
 
   const debouncedRenderForumFeed = debounce(() => {
-    forumVisibleLimit = FORUM_FEED_PAGE_SIZE;
+    forumCurrentPage = 1;
     renderForumFeed();
   }, 180);
 
@@ -1470,7 +1511,7 @@
   window.debouncedRenderForumFeed = debouncedRenderForumFeed;
   window.filterByForumTag = filterByForumTag;
   window.resetForumFilters = resetForumFilters;
-  window.loadMoreForumPosts = loadMoreForumPosts;
+  window.goToForumPage = goToForumPage;
   window.openComposeModal = openComposeModal;
   window.openEditOwnPost = openEditOwnPost;
   window.closeComposeModal = closeComposeModal;
@@ -1502,6 +1543,7 @@
     refreshForumAll,
     renderForumBoards,
     renderForumFeed,
+    goToForumPage,
     openPostModal,
     closePostModal,
     closeComposeModal,
