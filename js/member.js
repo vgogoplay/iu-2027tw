@@ -163,11 +163,91 @@
     if (cmNickDisp) {
       cmNickDisp.textContent = state.memberProfile?.name || '--';
     }
+    // 上傳應援作品「創作者名稱」：自動帶入會員註冊名稱並維持唯讀鎖定
+    syncLockedCreatorField('f-creator', 'f-creator-hint', state.currentTab === 'upload');
     if (_mods.gallery && typeof _mods.gallery.syncNotifBadge === 'function') {
       _mods.gallery.syncNotifBadge();
     }
 
     refreshIcons();
+  }
+
+  function syncLockedCreatorField(inputId, hintId, updatePreview = false) {
+    const el = document.getElementById(inputId);
+    if (!el) return;
+    const memberName = String(state.memberProfile?.name || '').trim();
+    const fallbackName = state.isAdmin ? (el.value.trim() || '站長') : '';
+    const lockedName = memberName || fallbackName;
+    el.readOnly = true;
+    el.setAttribute('aria-readonly', 'true');
+    el.value = lockedName;
+    const hint = document.getElementById(hintId);
+    if (hint) {
+      hint.textContent = memberName
+        ? '已自動帶入會員註冊名稱（鎖定唯讀）'
+        : (state.isAdmin ? '目前為站長身分（鎖定唯讀）' : '登入後自動帶入會員註冊名稱');
+      hint.style.color = 'var(--text-muted)';
+      hint.classList.remove('font-semibold');
+    }
+    if (updatePreview && typeof window.updateLivePreview === 'function') {
+      window.updateLivePreview();
+    }
+  }
+
+  function validateRequiredTrimField(inputId, label, event) {
+    const el = document.getElementById(inputId);
+    if (!el) return true;
+    const val = String(el.value || '').trim();
+    if (!val) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      el.value = '';
+      showToast(`請填寫${label}`, 'error');
+      try { el.focus(); } catch {}
+      return false;
+    }
+    return true;
+  }
+
+  function initWorkCreatorLocksAndValidation() {
+    const uploadForm = document.getElementById('upload-form');
+    if (uploadForm && !uploadForm.dataset.creatorLockBound) {
+      uploadForm.dataset.creatorLockBound = '1';
+      uploadForm.addEventListener('submit', (e) => {
+        syncLockedCreatorField('f-creator', 'f-creator-hint', false);
+        if (!validateRequiredTrimField('f-title', '作品名稱', e)) return;
+        if (!validateRequiredTrimField('f-creator', '創作者名稱', e)) return;
+        if (!validateRequiredTrimField('f-handle', 'Threads / IG 帳號', e)) return;
+      }, true);
+      uploadForm.addEventListener('reset', () => {
+        setTimeout(() => {
+          syncLockedCreatorField('f-creator', 'f-creator-hint', state.currentTab === 'upload');
+        }, 0);
+      });
+    }
+
+    const editForm = document.getElementById('user-edit-work-form');
+    if (editForm && !editForm.dataset.creatorLockBound) {
+      editForm.dataset.creatorLockBound = '1';
+      editForm.addEventListener('submit', (e) => {
+        syncLockedCreatorField('uew-creator', 'uew-creator-hint', false);
+        if (!validateRequiredTrimField('uew-title', '作品名稱', e)) return;
+        if (!validateRequiredTrimField('uew-creator', '創作者名稱', e)) return;
+        if (!validateRequiredTrimField('uew-handle', 'Threads / IG 帳號', e)) return;
+      }, true);
+    }
+
+    // 編輯彈窗開啟時（微任務晚於 gallery.js 填值），強制鎖回會員註冊名稱，避免舊資料空白或手動竄改
+    const editModal = document.getElementById('user-edit-work-modal');
+    if (editModal && !editModal.dataset.creatorObserverBound && typeof MutationObserver === 'function') {
+      editModal.dataset.creatorObserverBound = '1';
+      const obs = new MutationObserver(() => {
+        if (!editModal.classList.contains('hidden')) {
+          syncLockedCreatorField('uew-creator', 'uew-creator-hint', false);
+        }
+      });
+      obs.observe(editModal, { attributes: true, attributeFilter: ['class'] });
+    }
   }
 
   function requireMemberLogin(actionLabel = '使用此功能', defaultTab = 'register') {
@@ -526,6 +606,8 @@
       _mods.forum.renderCurrentPostModal();
     }
   }
+
+  initWorkCreatorLocksAndValidation();
 
   window.handleHeaderMemberClick = handleHeaderMemberClick;
   window.openMemberAuthModal = openMemberAuthModal;

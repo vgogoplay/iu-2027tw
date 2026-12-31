@@ -398,17 +398,20 @@
 
           <div class="grid sm:grid-cols-2 gap-4">
             <div class="sm:col-span-2">
-              <label class="block text-sm font-bold mb-1.5">作品名稱 <span class="font-normal text-xs" style="color: var(--text-muted);">（選填）</span></label>
-              <input id="f-title" type="text" maxlength="80" placeholder="例如：〈A Known Person〉高雄／台北場票夾" oninput="debouncedUpdateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+              <label for="f-title" class="block text-sm font-bold mb-1.5">作品名稱 <span class="text-red-500">*</span> <span class="font-semibold text-xs text-red-500">（必填）</span></label>
+              <input id="f-title" type="text" required aria-required="true" maxlength="80" placeholder="例如：〈A Known Person〉高雄／台北場票夾" oninput="debouncedUpdateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
             </div>
             <div>
-              <label class="block text-sm font-bold mb-1.5">創作者暱稱 <span class="font-normal text-xs" style="color: var(--text-muted);">（選填）</span></label>
-              <input id="f-creator" type="text" maxlength="10" placeholder="例如：知恩的小星星" oninput="debouncedUpdateLivePreview(); checkNicknameInput('f-creator', 'f-creator-hint');" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
-              <p id="f-creator-hint" class="text-[11px] mt-1" style="color: var(--text-muted);">中文最多 6 字、英文最多 10 字</p>
+              <div class="flex items-center justify-between gap-2 mb-1.5">
+                <label for="f-creator" class="text-sm font-bold">創作者名稱</label>
+                <span class="text-[11px]" style="color: var(--text-muted);">自動帶入，不可修改</span>
+              </div>
+              <input id="f-creator" type="text" readonly tabindex="-1" aria-readonly="true" required placeholder="登入後自動帶入會員名稱" class="w-full px-4 py-2.5 rounded-xl text-sm font-semibold border outline-none cursor-not-allowed" style="background-color: var(--bg-soft); border-color: var(--border-subtle); color: var(--secondary);" />
+              <p id="f-creator-hint" class="text-[11px] mt-1" style="color: var(--text-muted);">已自動帶入會員註冊名稱（鎖定唯讀）</p>
             </div>
             <div>
-              <label class="block text-sm font-bold mb-1.5">Threads / IG 帳號 <span class="font-normal text-xs" style="color: var(--text-muted);">（選填）</span></label>
-              <input id="f-handle" type="text" maxlength="40" placeholder="例如：@uaena_art" oninput="debouncedUpdateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+              <label for="f-handle" class="block text-sm font-bold mb-1.5">Threads / IG 帳號 <span class="text-red-500">*</span> <span class="font-semibold text-xs text-red-500">（必填）</span></label>
+              <input id="f-handle" type="text" required aria-required="true" maxlength="40" placeholder="例如：@uaena_art" oninput="debouncedUpdateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
             </div>
           </div>
 
@@ -1004,17 +1007,20 @@
 
         <div class="grid sm:grid-cols-2 gap-3">
           <div class="sm:col-span-2">
-            <label class="block text-xs font-bold mb-1">作品名稱（選填）</label>
-            <input id="uew-title" type="text" maxlength="80" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+            <label for="uew-title" class="block text-xs font-bold mb-1">作品名稱 <span class="text-red-500">*</span> <span class="font-semibold text-[11px] text-red-500">（必填）</span></label>
+            <input id="uew-title" type="text" required aria-required="true" maxlength="80" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
           </div>
           <div>
-            <label class="block text-xs font-bold mb-1">創作者暱稱（選填）</label>
-            <input id="uew-creator" type="text" maxlength="10" oninput="checkNicknameInput('uew-creator', 'uew-creator-hint')" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
-            <p id="uew-creator-hint" class="text-[11px] mt-1" style="color: var(--text-muted);">中文最多 6 字、英文最多 10 字</p>
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <label for="uew-creator" class="text-xs font-bold">創作者名稱</label>
+              <span class="text-[10px]" style="color: var(--text-muted);">自動帶入，不可修改</span>
+            </div>
+            <input id="uew-creator" type="text" readonly tabindex="-1" aria-readonly="true" required class="w-full px-3.5 py-2 rounded-xl text-sm font-semibold border outline-none cursor-not-allowed" style="background-color: var(--bg-soft); border-color: var(--border-subtle); color: var(--secondary);" />
+            <p id="uew-creator-hint" class="text-[11px] mt-1" style="color: var(--text-muted);">已自動帶入會員註冊名稱（鎖定唯讀）</p>
           </div>
           <div>
-            <label class="block text-xs font-bold mb-1">Threads / IG 帳號（選填）</label>
-            <input id="uew-handle" type="text" maxlength="40" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+            <label for="uew-handle" class="block text-xs font-bold mb-1">Threads / IG 帳號 <span class="text-red-500">*</span> <span class="font-semibold text-[11px] text-red-500">（必填）</span></label>
+            <input id="uew-handle" type="text" required aria-required="true" maxlength="40" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
           </div>
           <div>
             <label class="block text-xs font-bold mb-1">適用場次</label>
