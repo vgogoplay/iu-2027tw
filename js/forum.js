@@ -51,7 +51,7 @@
   const FORUM_TOTAL_DATAURL_BUDGET = 880000;
   const POST_COMMENTS_CACHE_TTL_MS = 2 * 60 * 1000;
   const POST_COMMENTS_PAGE_SIZE_KEY = 'iu_post_comments_page_size_v1';
-  const LEGACY_BOARD_MAP = { '世運交通住宿': '高雄交通住宿' };
+  const LEGACY_BOARD_MAP = { '世運交通住宿': '高雄交通住宿', '歌單閒聊': '閒聊心情' };
 
   const postCommentsCache = new Map();
   const viewedPostIds = new Set();

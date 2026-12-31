@@ -117,7 +117,10 @@
   <div id="admin-dashboard-view" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
     <!-- Mobile Horizontal Tabs -->
     <div class="lg:hidden flex items-center gap-2 overflow-x-auto no-scrollbar pb-3 mb-4">
-      <button type="button" data-panel="overview" onclick="switchAdminPanel('overview')" class="admin-nav-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold theme-soft admin-nav-active inline-flex items-center gap-1.5">
+      <button type="button" data-panel="standby" onclick="switchAdminPanel('standby')" class="admin-nav-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold theme-soft admin-nav-active inline-flex items-center gap-1.5">
+        <i data-lucide="info" class="w-3.5 h-3.5"></i>待機首頁
+      </button>
+      <button type="button" data-panel="overview" onclick="switchAdminPanel('overview')" class="admin-nav-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold theme-soft inline-flex items-center gap-1.5">
         <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i>總覽診斷
       </button>
       <button type="button" data-panel="works" onclick="switchAdminPanel('works')" class="admin-nav-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold theme-soft inline-flex items-center gap-1.5">
@@ -150,24 +153,28 @@
             <div class="font-serif-tc text-base font-bold" style="color: var(--secondary);">管理項目</div>
           </div>
 
-          <button type="button" data-panel="overview" onclick="switchAdminPanel('overview')" class="admin-nav-btn admin-nav-item w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-sm admin-nav-active">
+          <button type="button" data-panel="standby" onclick="switchAdminPanel('standby')" class="admin-nav-btn admin-nav-item w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-sm admin-nav-active">
+            <span class="flex items-center gap-2.5"><i data-lucide="info" class="w-4 h-4"></i>待機首頁</span>
+            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">0 流量</span>
+          </button>
+          <button type="button" data-panel="overview" onclick="switchAdminPanel('overview')" class="admin-nav-btn admin-nav-item w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-sm" style="color: var(--text-main);">
             <span class="flex items-center gap-2.5"><i data-lucide="layout-dashboard" class="w-4 h-4"></i>總覽與系統診斷</span>
           </button>
           <button type="button" data-panel="works" onclick="switchAdminPanel('works')" class="admin-nav-btn admin-nav-item w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-sm" style="color: var(--text-main);">
             <span class="flex items-center gap-2.5"><i data-lucide="image" class="w-4 h-4"></i>應援作品管理</span>
-            <span id="nav-works-count" class="text-[11px] font-mono-code opacity-75">0</span>
+            <span id="nav-works-count" class="text-[11px] font-mono-code opacity-75">--</span>
           </button>
           <button type="button" data-panel="posts" onclick="switchAdminPanel('posts')" class="admin-nav-btn admin-nav-item w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-sm" style="color: var(--text-main);">
             <span class="flex items-center gap-2.5"><i data-lucide="file-text" class="w-4 h-4"></i>討論文章管理</span>
-            <span id="nav-posts-count" class="text-[11px] font-mono-code opacity-75">0</span>
+            <span id="nav-posts-count" class="text-[11px] font-mono-code opacity-75">--</span>
           </button>
           <button type="button" data-panel="comments" onclick="switchAdminPanel('comments')" class="admin-nav-btn admin-nav-item w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-sm" style="color: var(--text-main);">
             <span class="flex items-center gap-2.5"><i data-lucide="message-square" class="w-4 h-4"></i>留言審核管理</span>
-            <span id="nav-comments-count" class="text-[11px] font-mono-code opacity-75">0</span>
+            <span id="nav-comments-count" class="text-[11px] font-mono-code opacity-75">--</span>
           </button>
           <button type="button" data-panel="members" onclick="switchAdminPanel('members')" class="admin-nav-btn admin-nav-item w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-sm" style="color: var(--text-main);">
             <span class="flex items-center gap-2.5"><i data-lucide="users" class="w-4 h-4"></i>會員列表管理</span>
-            <span id="nav-members-count" class="text-[11px] font-mono-code opacity-75">0</span>
+            <span id="nav-members-count" class="text-[11px] font-mono-code opacity-75">--</span>
           </button>
           <button type="button" data-panel="reports" onclick="switchAdminPanel('reports')" class="admin-nav-btn admin-nav-item w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-sm" style="color: var(--text-main);">
             <span class="flex items-center gap-2.5"><i data-lucide="flag" class="w-4 h-4"></i>檢舉與失效回報</span>
@@ -211,12 +218,12 @@
         <!-- Workspace Header Bar -->
         <div class="theme-surface rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div class="min-w-0">
-            <h2 id="panel-title" class="font-serif-tc text-xl sm:text-2xl font-bold" style="color: var(--secondary);">總覽與系統診斷</h2>
+            <h2 id="panel-title" class="font-serif-tc text-xl sm:text-2xl font-bold" style="color: var(--secondary);">待機首頁（0 流量）</h2>
             <p id="panel-subtitle" class="text-xs mt-0.5 truncate" style="color: var(--text-muted);">登入帳號：<span id="dashboard-admin-email" class="font-mono-code font-semibold">--</span></p>
           </div>
           <div class="flex flex-wrap items-center gap-2 shrink-0">
-            <button type="button" onclick="refreshAllData()" class="px-3.5 py-2 rounded-xl text-xs font-bold theme-soft inline-flex items-center gap-1.5 hover:opacity-85">
-              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>重新整理
+            <button type="button" id="admin-refresh-btn" onclick="refreshAllData()" class="hidden px-3.5 py-2 rounded-xl text-xs font-bold theme-soft inline-flex items-center gap-1.5 hover:opacity-85 disabled:opacity-50">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span id="admin-refresh-label">更新此頁</span>
             </button>
             <button type="button" onclick="exportFullBackup()" class="px-3.5 py-2 rounded-xl text-xs font-bold btn-secondary inline-flex items-center gap-1.5">
               <i data-lucide="download" class="w-3.5 h-3.5"></i>匯出 JSON
@@ -227,8 +234,11 @@
           </div>
         </div>
 
+        <!-- PANEL 0: 0-Traffic Standby Home (No listeners, no auto-reads) -->
+        <section id="panel-standby" class="space-y-5"></section>
+
         <!-- PANEL 1: Overview & Diagnostics -->
-        <section id="panel-overview" class="space-y-5"></section>
+        <section id="panel-overview" class="hidden space-y-5"></section>
 
         <!-- PANEL 2: Works Management -->
         <section id="panel-works" class="hidden theme-surface rounded-3xl p-5 space-y-4">
@@ -267,7 +277,7 @@
                 <option value="高雄交通住宿">高雄交通住宿</option>
                 <option value="台北交通住宿">台北交通住宿</option>
                 <option value="現場認親揪團">現場認親揪團</option>
-                <option value="歌單閒聊">歌單閒聊</option>
+                <option value="閒聊心情">閒聊心情</option>
                 <option value="新手發問">新手發問</option>
                 <option value="票務交流">票務交流</option>
               </select>
@@ -556,7 +566,7 @@
           <div>
             <label class="block text-xs font-bold mb-1">看板</label>
             <select id="ep-board" class="w-full px-3 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
-              <option value="應援物討論">應援物討論</option><option value="高雄交通住宿">高雄交通住宿</option><option value="台北交通住宿">台北交通住宿</option><option value="現場認親揪團">現場認親揪團</option><option value="歌單閒聊">歌單閒聊</option><option value="新手發問">新手發問</option><option value="票務交流">票務交流</option>
+              <option value="應援物討論">應援物討論</option><option value="高雄交通住宿">高雄交通住宿</option><option value="台北交通住宿">台北交通住宿</option><option value="現場認親揪團">現場認親揪團</option><option value="閒聊心情">閒聊心情</option><option value="新手發問">新手發問</option><option value="票務交流">票務交流</option>
             </select>
           </div>
           <div>

@@ -45,7 +45,7 @@ const FORUM_BOARDS = [
   { id: '高雄交通住宿', name: '高雄交通住宿', icon: 'train-front', color: '#78447D' },
   { id: '台北交通住宿', name: '台北交通住宿', icon: 'train-front', color: '#84508A' },
   { id: '現場認親揪團', name: '現場認親揪團', icon: 'users', color: '#A26C97' },
-  { id: '歌單閒聊', name: '歌單閒聊', icon: 'music-2', color: '#6B5274' },
+  { id: '閒聊心情', name: '閒聊心情', icon: 'music-2', color: '#6B5274' },
   { id: '新手發問', name: '新手發問', icon: 'help-circle', color: '#5E436A' },
   { id: '票務交流', name: '票務交流', icon: 'ticket', color: '#8A5284' }
 ];

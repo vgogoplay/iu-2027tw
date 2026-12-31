@@ -1,17 +1,18 @@
 // =========================================================================
 // 獨立站長管理後台控制器（admin.html 專用）
 // 支援：雲端正式管理 + 本機預覽模式 + 連線診斷 + 作品/文章線上編輯 + 單則留言審核刪除
-//       + 檢舉佇列一鍵處置 + 公告與示範資料開關 + 6 集合 JSON 備份匯出
+//       + 0 流量待機首頁 + 移除全部即時監聽，改為各分頁按需單次讀取 + 7 集合 JSON 備份匯出
 // =========================================================================
 (function () {
   'use strict';
   const _mods = (window.IU_MODULES = window.IU_MODULES || {});
   const { DEFAULT_SITE_CONFIG, EMPTY_IMAGE_PLACEHOLDER } = _mods.seedData;
   const { state, LS_KEYS, SITE_OPTIONS, IS_LOCAL_MODE, getLS, setLS, escapeHtml, escapeAttrJs, safeUrl, safeHttpUrl, copyText, refreshIcons, debounce, sha256Hex, hashBackupCode, generateBackupCode, formatDateTime, isExpiredItem, getPostCommentCount, validateNickname, checkNicknameInput, showToast, openConfirmModal, closeConfirmModal, runConfirmAction, clearAllLocalTestData, removeLocalWorkComments, removeLocalPostComments } = _mods.state;
-  const { initFirebase, isValidFirebaseConfig, checkSiteConfigExists, listenWorks, listenPosts, listenSiteConfig, fetchAllWorkCommentsOnce, fetchAllPostCommentsOnce, fetchAllMembersOnce, listenReports, adminResetMemberCodeCloud, adminDeleteMember, adminLoginWithEmail, adminLogoutToAnon, adminUpdateDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, adminDeleteDoc, adminSaveSiteConfig, fetchAllForBackup } = _mods.firebase;
+  const { initFirebase, isValidFirebaseConfig, fetchWorksOnce, fetchPostsOnce, fetchSiteConfigOnce, fetchAllWorkCommentsOnce, fetchAllPostCommentsOnce, fetchAllMembersOnce, fetchAllReportsOnce, adminResetMemberCodeCloud, adminDeleteMember, adminLoginWithEmail, adminLogoutToAnon, adminUpdateDoc, adminDeleteWorkCascade, adminDeletePostCascade, adminDeleteSingleWorkComment, adminDeleteSinglePostComment, adminDeleteDoc, adminSaveSiteConfig, fetchAllForBackup } = _mods.firebase;
 
 const PANEL_META = {
-  overview: { title: '總覽與系統診斷', subtitle: '掌握全站數據、檢查 Firebase 權限與初始化公告' },
+  standby: { title: '待機首頁（0 流量）', subtitle: '已停用全部即時監聽，點選管理項目後才會單次讀取對應資料' },
+  overview: { title: '總覽與系統診斷', subtitle: '按需單次讀取全部 7 個集合，檢查 Firebase 連線與站長權限' },
   works: { title: '應援作品管理', subtitle: '搜尋、線上編輯、置頂、標記失效或刪除作品' },
   posts: { title: '討論文章管理', subtitle: '管理 Dcard 風格討論區文章、置頂與內容編輯' },
   comments: { title: '留言審核管理', subtitle: '統一檢視與刪除返圖留言及 B1/B2 樓層留言' },
@@ -27,7 +28,7 @@ const PRESET_SETTINGS = [
 ];
 
 let isPreviewMode = false;
-let currentPanel = 'overview';
+let currentPanel = 'standby';
 let commentsSource = 'work';
 const ADMIN_PAGE_SIZE = 30;
 const MEMBERS_PAGE_SIZE = 5;
@@ -54,9 +55,39 @@ let lastResetCode = '';
 let lastResetName = '';
 let lastWrongUid = '';
 let activePreviewMemberId = '';
-let unsubs = [];
+const ALL_ADMIN_COLLECTIONS = ['works', 'posts', 'workComments', 'postComments', 'members', 'reports', 'siteConfig'];
+const COLLECTION_LABELS = {
+  works: '應援作品',
+  posts: '討論文章',
+  workComments: '返圖留言',
+  postComments: '樓層留言',
+  members: '註冊會員',
+  reports: '檢舉回報',
+  siteConfig: '全站設定'
+};
+const loadedCollections = {
+  works: false,
+  posts: false,
+  workComments: false,
+  postComments: false,
+  members: false,
+  reports: false,
+  siteConfig: false
+};
+const collectionUpdatedAt = {
+  works: 0,
+  posts: 0,
+  workComments: 0,
+  postComments: 0,
+  members: 0,
+  reports: 0,
+  siteConfig: 0
+};
+const collectionErrors = {};
+const loadingCollections = new Set();
+const collectionInFlight = new Map();
 
-const LEGACY_BOARD_MAP = { '世運交通住宿': '高雄交通住宿' };
+const LEGACY_BOARD_MAP = { '世運交通住宿': '高雄交通住宿', '歌單閒聊': '閒聊心情' };
 function normalizeBoardName(board) {
   return LEGACY_BOARD_MAP[board] || board || '應援物討論';
 }
@@ -74,25 +105,153 @@ function scheduleAdminRender() {
   });
 }
 
-async function loadAdminSecondaryOnce() {
-  const [wcRes, pcRes, memRes] = await Promise.allSettled([
-    fetchAllWorkCommentsOnce(),
-    fetchAllPostCommentsOnce(),
-    fetchAllMembersOnce()
-  ]);
-  if (wcRes.status === 'fulfilled') allWorkComments = wcRes.value;
-  if (pcRes.status === 'fulfilled') allPostComments = pcRes.value;
-  if (memRes.status === 'fulfilled') {
-    allMembers = memRes.value;
-    state.membersList = memRes.value;
-    membersLoadError = '';
-  } else {
-    const err = memRes.reason;
-    membersLoadError = err?.code === 'permission-denied'
-      ? '讀取 members 集合被拒絕，請確認已在 Firebase Console 發布最新版 firestore.rules。'
-      : (err?.message || '會員資料讀取失敗');
+function resetAdminLoadedState(clearData = true) {
+  ALL_ADMIN_COLLECTIONS.forEach((k) => {
+    loadedCollections[k] = false;
+    collectionUpdatedAt[k] = 0;
+    delete collectionErrors[k];
+  });
+  loadingCollections.clear();
+  collectionInFlight.clear();
+  membersLoadError = '';
+  if (clearData) {
+    state.remoteItems = [];
+    state.forumRemotePosts = [];
+    state.reportsList = [];
+    allWorkComments = [];
+    allPostComments = [];
+    allMembers = [];
+    state.membersList = [];
+    state.siteConfig = { ...DEFAULT_SITE_CONFIG };
+    state.siteConfigExists = null;
   }
-  scheduleAdminRender();
+}
+
+function markAllCollectionsLoadedLocal() {
+  const now = Date.now();
+  ALL_ADMIN_COLLECTIONS.forEach((k) => {
+    loadedCollections[k] = true;
+    collectionUpdatedAt[k] = now;
+    delete collectionErrors[k];
+  });
+  loadingCollections.clear();
+  membersLoadError = '';
+}
+
+function getCollectionItemCount(key) {
+  if (key === 'works') return state.remoteItems.length;
+  if (key === 'posts') return state.forumRemotePosts.length;
+  if (key === 'workComments') return allWorkComments.length;
+  if (key === 'postComments') return allPostComments.length;
+  if (key === 'members') return allMembers.length;
+  if (key === 'reports') return state.reportsList.length;
+  if (key === 'siteConfig') return state.siteConfigExists === true ? 1 : 0;
+  return 0;
+}
+
+async function fetchSingleCollection(key) {
+  if (key === 'works') {
+    state.remoteItems = await fetchWorksOnce(true);
+  } else if (key === 'posts') {
+    state.forumRemotePosts = await fetchPostsOnce(true);
+  } else if (key === 'workComments') {
+    allWorkComments = await fetchAllWorkCommentsOnce();
+  } else if (key === 'postComments') {
+    allPostComments = await fetchAllPostCommentsOnce();
+  } else if (key === 'members') {
+    const items = await fetchAllMembersOnce();
+    allMembers = items;
+    state.membersList = items;
+    membersLoadError = '';
+  } else if (key === 'reports') {
+    state.reportsList = await fetchAllReportsOnce();
+  } else if (key === 'siteConfig') {
+    const cfg = await fetchSiteConfigOnce(true);
+    state.siteConfig = cfg ? { ...DEFAULT_SITE_CONFIG, ...cfg } : { ...DEFAULT_SITE_CONFIG };
+    fillSettingsForm();
+  }
+}
+
+function getPanelRequiredCollections(panel) {
+  if (panel === 'standby') return [];
+  if (panel === 'overview') return [...ALL_ADMIN_COLLECTIONS];
+  if (panel === 'works') return ['works'];
+  if (panel === 'posts') return ['posts'];
+  if (panel === 'comments') return [commentsSource === 'work' ? 'workComments' : 'postComments'];
+  if (panel === 'members') return ['members'];
+  if (panel === 'reports') return ['reports'];
+  if (panel === 'settings') return ['siteConfig'];
+  return [];
+}
+
+async function ensureCollectionsLoaded(keys, { force = false, silent = false } = {}) {
+  if (isPreviewMode || !state.firebaseReady || !state.isAdmin) return;
+  const uniqueKeys = [...new Set((Array.isArray(keys) ? keys : []).filter((k) => ALL_ADMIN_COLLECTIONS.includes(k)))];
+  const targets = uniqueKeys.filter((k) => force || !loadedCollections[k]);
+  if (!targets.length) return;
+
+  targets.forEach((k) => loadingCollections.add(k));
+  const btn = document.getElementById('admin-refresh-btn');
+  if (btn) btn.disabled = true;
+  renderAll();
+
+  const failed = [];
+  const tasks = targets.map((k) => {
+    if (!force && collectionInFlight.has(k)) {
+      return collectionInFlight.get(k);
+    }
+    const p = fetchSingleCollection(k)
+      .then(() => {
+        loadedCollections[k] = true;
+        collectionUpdatedAt[k] = Date.now();
+        delete collectionErrors[k];
+      })
+      .catch((err) => {
+        console.error(`[AdminFetch] ${k} failed:`, err);
+        const msg = err?.code === 'permission-denied'
+          ? `讀取 ${k} 被拒絕，請確認站長 UID 與已發布的 firestore.rules`
+          : (err?.message || `${COLLECTION_LABELS[k] || k} 讀取失敗`);
+        collectionErrors[k] = msg;
+        if (k === 'members') membersLoadError = msg;
+        failed.push(COLLECTION_LABELS[k] || k);
+      })
+      .finally(() => {
+        loadingCollections.delete(k);
+        if (collectionInFlight.get(k) === p) collectionInFlight.delete(k);
+      });
+    collectionInFlight.set(k, p);
+    return p;
+  });
+
+  await Promise.allSettled(tasks);
+  if (btn) btn.disabled = false;
+  if (failed.length && !silent) {
+    showToast(`讀取失敗：${failed.join('、')}`, 'error');
+  }
+  renderAll();
+}
+
+function renderCollectionStatusHTML(keys) {
+  const list = Array.isArray(keys) ? keys : [];
+  const loadingKeys = list.filter((k) => loadingCollections.has(k));
+  if (loadingKeys.length) {
+    const names = loadingKeys.map((k) => COLLECTION_LABELS[k] || k).join('、');
+    return `<div class="rounded-2xl border p-8 text-center text-xs space-y-2 bg-white" style="border-color: var(--border-subtle); color: var(--text-muted);">
+      <div class="w-9 h-9 rounded-full mx-auto flex items-center justify-center theme-soft" style="color: var(--primary);">
+        <i data-lucide="refresh-cw" class="w-4 h-4 animate-spin"></i>
+      </div>
+      <div class="font-bold" style="color: var(--secondary);">正在單次讀取 ${escapeHtml(names)}...</div>
+      <p>讀取完成後不會掛載即時監聽，閒置不會持續耗流量。</p>
+    </div>`;
+  }
+  const errKey = list.find((k) => collectionErrors[k] && !loadedCollections[k]);
+  if (errKey) {
+    return `<div class="rounded-2xl bg-red-50 border border-red-200 p-5 text-xs text-red-800 space-y-3">
+      <div class="font-bold">${escapeHtml(collectionErrors[errKey])}</div>
+      <button type="button" onclick="refreshAllData()" class="px-3.5 py-1.5 rounded-xl bg-red-600 text-white font-bold hover:bg-red-700">重新讀取</button>
+    </div>`;
+  }
+  return '';
 }
 
 function bindFrontendLinks() {
@@ -116,12 +275,7 @@ function bindFrontendLinks() {
   });
 }
 
-function clearListeners() {
-  unsubs.forEach((fn) => {
-    try { if (typeof fn === 'function') fn(); } catch {}
-  });
-  unsubs = [];
-}
+// 已全面移除即時監聽器（方案 B：按需單次讀取）
 
 // 1. 固定預設配色（IU 淡紫色 Lavender Kiss 主題）
 function applyDefaultTheme() {
@@ -217,10 +371,11 @@ async function handleGateLogin(e) {
     isPreviewMode = false;
     const pwdEl = document.getElementById('gate-password');
     if (pwdEl) pwdEl.value = '';
-    updateModeBadge('cloud', '雲端正式模式');
-    await attachCloudListeners();
+    resetAdminLoadedState(true);
+    currentPanel = 'standby';
+    updateModeBadge('cloud', '雲端按需模式（0 監聽）');
     showDashboardView();
-    showToast('已安全登入雲端站長後台！', 'success');
+    showToast('已登入後台！目前為 0 流量待機首頁', 'success');
   } catch (err) {
     if (err?.code === 'NOT_ADMIN_UID') {
       const m = String(err.message || '').match(/UID：([A-Za-z0-9_-]+)/);
@@ -300,13 +455,15 @@ function loadLocalPreviewData() {
   state.membersList = allMembers;
   state.reportsList = getLS(LS_KEYS.reportsLocal, []);
   state.siteConfig = { ...DEFAULT_SITE_CONFIG, ...getLS(LS_KEYS.siteConfigLocal, {}) };
+  state.siteConfigExists = true;
+  markAllCollectionsLoadedLocal();
 }
 
 function enterLocalPreview() {
-  clearListeners();
   isPreviewMode = true;
   state.isAdmin = true;
   state.adminEmail = 'local-admin@test';
+  currentPanel = 'standby';
   setLS(LS_KEYS.localAdminSession, true);
   loadLocalPreviewData();
   updateModeBadge('preview', '🧪 本地測試模式');
@@ -330,34 +487,29 @@ function confirmResetLocalData() {
   });
 }
 
-async function attachCloudListeners() {
-  clearListeners();
-  await checkSiteConfigExists();
+async function loadMemberStatsData() {
+  if (isPreviewMode) {
+    renderMembersPanel();
+    return;
+  }
+  showToast('正在載入作品／文章／留言統計...');
+  await ensureCollectionsLoaded(['works', 'posts', 'workComments', 'postComments'], { force: false });
+  if (activePreviewMemberId) {
+    const modal = document.getElementById('admin-preview-modal');
+    if (modal && !modal.classList.contains('hidden')) {
+      previewMemberActivity(activePreviewMemberId);
+    }
+  }
+  showToast('已載入會員發布統計', 'success');
+}
 
-  // 核心即時監聽保留 4 個（site_config / works / posts / reports）
-  // 次要集合（work_comments / post_comments / members）改為單次讀取 + 手動重新整理，降低掛機連線負擔
-  unsubs.push(listenSiteConfig((cfg) => {
-    state.siteConfig = { ...DEFAULT_SITE_CONFIG, ...cfg };
-    fillSettingsForm();
-    scheduleAdminRender();
-  }));
-  unsubs.push(listenWorks((items) => {
-    state.remoteItems = items;
-    scheduleAdminRender();
-  }));
-  unsubs.push(listenPosts((items) => {
-    state.forumRemotePosts = items;
-    scheduleAdminRender();
-  }));
-  unsubs.push(listenReports((items) => {
-    state.reportsList = items;
-    scheduleAdminRender();
-  }));
-  await loadAdminSecondaryOnce();
+async function loadAllCollectionsExplicit() {
+  switchAdminPanel('overview');
 }
 
 async function signOutOrExitPreview() {
-  clearListeners();
+  resetAdminLoadedState(true);
+  currentPanel = 'standby';
   if (isPreviewMode) {
     isPreviewMode = false;
     state.isAdmin = false;
@@ -370,11 +522,6 @@ async function signOutOrExitPreview() {
   }
   try {
     await adminLogoutToAnon();
-    state.reportsList = [];
-    allWorkComments = [];
-    allPostComments = [];
-    allMembers = [];
-    state.membersList = [];
     updateModeBadge('idle', '已登出');
     showGateView();
     showToast('已安全登出站長帳號');
@@ -387,13 +534,27 @@ async function signOutOrExitPreview() {
 async function refreshAllData() {
   if (isPreviewMode) {
     loadLocalPreviewData();
+    fillSettingsForm();
     renderAll();
     showToast('已重新載入本機預覽資料', 'success');
     return;
   }
-  if (state.firebaseReady && state.isAdmin) {
-    await attachCloudListeners();
-    showToast('已重新連線並同步最新雲端資料', 'success');
+  if (!state.firebaseReady || !state.isAdmin) return;
+  if (currentPanel === 'standby') {
+    showToast('目前為 0 流量待機頁，請直接點選要管理的項目即可按需讀取');
+    return;
+  }
+  const keys = getPanelRequiredCollections(currentPanel);
+  if (currentPanel === 'members') {
+    ['works', 'posts', 'workComments', 'postComments'].forEach((k) => {
+      if (loadedCollections[k]) keys.push(k);
+    });
+  }
+  if (!keys.length) return;
+  await ensureCollectionsLoaded(keys, { force: true });
+  const hasErr = keys.some((k) => collectionErrors[k]);
+  if (!hasErr) {
+    showToast(`已更新「${PANEL_META[currentPanel]?.title || '目前分頁'}」最新資料`, 'success');
   }
 }
 
@@ -414,13 +575,25 @@ function switchAdminPanel(panel) {
   });
   const t = document.getElementById('panel-title');
   const s = document.getElementById('panel-subtitle');
+  const refreshBtn = document.getElementById('admin-refresh-btn');
+  const refreshLabel = document.getElementById('admin-refresh-label');
   if (t) t.textContent = PANEL_META[currentPanel].title;
-  if (s && currentPanel !== 'overview') {
+  if (s && currentPanel !== 'overview' && currentPanel !== 'standby') {
     s.textContent = PANEL_META[currentPanel].subtitle;
   } else if (s) {
     s.innerHTML = `登入帳號：<span id="dashboard-admin-email" class="font-mono-code font-semibold">${escapeHtml(isPreviewMode ? '本地測試站長（純本地儲存・不連雲端）' : `${state.adminEmail || '站長'} (${state.currentUser?.uid || ''})`)}</span>`;
   }
+  if (refreshBtn) {
+    refreshBtn.classList.toggle('hidden', currentPanel === 'standby');
+  }
+  if (refreshLabel) {
+    refreshLabel.textContent = currentPanel === 'overview' ? '更新全部 (7 集合)' : '更新此頁';
+  }
   renderAll();
+  const reqKeys = getPanelRequiredCollections(currentPanel);
+  if (!isPreviewMode && state.firebaseReady && state.isAdmin && reqKeys.length) {
+    ensureCollectionsLoaded(reqKeys, { force: false });
+  }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -429,20 +602,67 @@ function updateNavCounters() {
   const pc = document.getElementById('nav-posts-count');
   const cc = document.getElementById('nav-comments-count');
   const mc = document.getElementById('nav-members-count');
-  if (wc) wc.textContent = String(state.remoteItems.length);
-  if (pc) pc.textContent = String(state.forumRemotePosts.length);
-  if (cc) cc.textContent = String(allWorkComments.length + allPostComments.length);
-  if (mc) mc.textContent = String(allMembers.length);
+  if (wc) wc.textContent = (isPreviewMode || loadedCollections.works) ? String(state.remoteItems.length) : '--';
+  if (pc) pc.textContent = (isPreviewMode || loadedCollections.posts) ? String(state.forumRemotePosts.length) : '--';
+  if (cc) {
+    if (isPreviewMode || (loadedCollections.workComments && loadedCollections.postComments)) {
+      cc.textContent = String(allWorkComments.length + allPostComments.length);
+    } else if (loadedCollections.workComments) {
+      cc.textContent = `${allWorkComments.length}+`;
+    } else if (loadedCollections.postComments) {
+      cc.textContent = `${allPostComments.length}+`;
+    } else {
+      cc.textContent = '--';
+    }
+  }
+  if (mc) mc.textContent = (isPreviewMode || loadedCollections.members) ? String(allMembers.length) : '--';
 
-  const openReports = state.reportsList.filter((r) => (r.status || 'open') === 'open').length;
+  const openReports = (isPreviewMode || loadedCollections.reports)
+    ? state.reportsList.filter((r) => (r.status || 'open') === 'open').length
+    : 0;
   document.querySelectorAll('.nav-reports-badge').forEach((badge) => {
     badge.textContent = String(openReports);
     badge.classList.toggle('hidden', openReports === 0);
   });
 }
 
+function renderStandbyPanel() {
+  const wrap = document.getElementById('panel-standby');
+  if (!wrap) return;
+
+  const quickEntries = [
+    { key: 'works', title: '應援作品管理', desc: '僅單次讀取 works（含 Base64 封面）' },
+    { key: 'posts', title: '討論文章管理', desc: '僅單次讀取 posts（含附圖）' },
+    { key: 'comments', title: '留言審核管理', desc: '僅讀取目前選擇的返圖或樓層留言' },
+    { key: 'members', title: '會員列表管理', desc: '僅讀輕量文字 members（統計可再按需載入）' },
+    { key: 'reports', title: '檢舉與失效回報', desc: '僅單次讀取 reports 並查看／回信' },
+    { key: 'settings', title: '全站公告與設定', desc: '僅讀取 site_config/public（1 筆）' }
+  ];
+
+  wrap.innerHTML = `
+    <div class="theme-surface rounded-3xl p-6 space-y-3.5">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="font-serif-tc text-base font-bold" style="color: var(--secondary);">選擇要管理的項目（按需讀取）</h3>
+        <span class="text-[11px]" style="color: var(--text-muted);">點進哪一頁才讀那一個集合</span>
+      </div>
+      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        ${quickEntries.map((item) => `
+          <button type="button" onclick="switchAdminPanel('${item.key}')" class="text-left p-4 rounded-2xl border bg-white hover:opacity-90 transition space-y-1 shadow-sm" style="border-color: var(--border-subtle);">
+            <div class="flex items-center justify-between gap-2">
+              <strong class="text-sm" style="color: var(--secondary);">${escapeHtml(item.title)}</strong>
+              <i data-lucide="chevron-right" class="w-4 h-4 opacity-50 shrink-0"></i>
+            </div>
+            <p class="text-[11px] leading-relaxed" style="color: var(--text-muted);">${escapeHtml(item.desc)}</p>
+          </button>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
 function renderAll() {
   updateNavCounters();
+  if (currentPanel === 'standby') renderStandbyPanel();
   if (currentPanel === 'overview') renderOverviewPanel();
   if (currentPanel === 'works') renderWorksPanel();
   if (currentPanel === 'posts') renderPostsPanel();
@@ -456,6 +676,10 @@ function renderAll() {
 function renderOverviewPanel() {
   const wrap = document.getElementById('panel-overview');
   if (!wrap) return;
+  if (!isPreviewMode) {
+    const notice = renderCollectionStatusHTML(ALL_ADMIN_COLLECTIONS);
+    if (notice) { wrap.innerHTML = notice; return; }
+  }
 
   const works = state.remoteItems;
   const posts = state.forumRemotePosts;
@@ -498,7 +722,7 @@ function renderOverviewPanel() {
       label: '全站設定文件 site_config/public',
       detail: isPreviewMode
         ? '預覽模式使用本機設定'
-        : (state.siteConfigExists === true ? '文件已建立，公告與緊急開關正常同步' : '尚未在 Firestore 建立此文件（可點下方按鈕一鍵建立）')
+        : (state.siteConfigExists === true ? '文件已建立（按需單次讀取，無即時監聽）' : '尚未在 Firestore 建立此文件（可點下方按鈕一鍵建立）')
     },
     {
       level: SITE_OPTIONS.USE_STORAGE ? 'ok' : 'warn',
@@ -605,6 +829,8 @@ async function initDefaultSiteConfig() {
     await adminSaveSiteConfig(DEFAULT_SITE_CONFIG);
     state.siteConfig = { ...DEFAULT_SITE_CONFIG };
     state.siteConfigExists = true;
+    loadedCollections.siteConfig = true;
+    collectionUpdatedAt.siteConfig = Date.now();
     fillSettingsForm();
     renderOverviewPanel();
     showToast('已建立 Firestore site_config/public 預設公告文件！', 'success');
@@ -618,6 +844,10 @@ async function initDefaultSiteConfig() {
 function renderWorksPanel() {
   const wrap = document.getElementById('works-table-wrap');
   if (!wrap) return;
+  if (!isPreviewMode) {
+    const notice = renderCollectionStatusHTML(['works']);
+    if (notice) { wrap.innerHTML = notice; return; }
+  }
   const q = (document.getElementById('works-search')?.value || '').trim().toLowerCase();
   const filter = document.getElementById('works-filter')?.value || 'all';
 
@@ -800,6 +1030,9 @@ async function submitEditWork(e) {
       renderWorksPanel();
     } else {
       await adminUpdateDoc('works', id, patch);
+      const idx = state.remoteItems.findIndex((x) => x.id === id);
+      if (idx >= 0) state.remoteItems[idx] = { ...state.remoteItems[idx], ...patch };
+      scheduleAdminRender();
     }
     closeEditWorkModal();
     showToast('已儲存作品修改！', 'success');
@@ -820,6 +1053,9 @@ async function toggleWorkPin(id, pinned) {
       renderWorksPanel();
     } else {
       await adminUpdateDoc('works', id, { pinned });
+      const w = state.remoteItems.find((x) => x.id === id);
+      if (w) w.pinned = pinned;
+      scheduleAdminRender();
     }
     showToast(pinned ? '已置頂該作品' : '已取消置頂', 'success');
   } catch (err) {
@@ -837,6 +1073,9 @@ async function toggleWorkExpired(id, expired) {
       renderWorksPanel();
     } else {
       await adminUpdateDoc('works', id, { expired });
+      const w = state.remoteItems.find((x) => x.id === id);
+      if (w) w.expired = expired;
+      scheduleAdminRender();
     }
     showToast(expired ? '已標記編號失效／過期' : '已恢復作品有效狀態', 'success');
   } catch (err) {
@@ -883,6 +1122,10 @@ function confirmDeleteWorkAdmin(id, title) {
 function renderPostsPanel() {
   const wrap = document.getElementById('posts-table-wrap');
   if (!wrap) return;
+  if (!isPreviewMode) {
+    const notice = renderCollectionStatusHTML(['posts']);
+    if (notice) { wrap.innerHTML = notice; return; }
+  }
   const q = (document.getElementById('posts-search')?.value || '').trim().toLowerCase();
   const boardFilter = document.getElementById('posts-board-filter')?.value || 'all';
 
@@ -999,6 +1242,9 @@ async function submitEditPost(e) {
       renderPostsPanel();
     } else {
       await adminUpdateDoc('posts', id, patch);
+      const idx = state.forumRemotePosts.findIndex((x) => x.id === id);
+      if (idx >= 0) state.forumRemotePosts[idx] = { ...state.forumRemotePosts[idx], ...patch };
+      scheduleAdminRender();
     }
     closeEditPostModal();
     showToast('已儲存文章修改！', 'success');
@@ -1019,6 +1265,9 @@ async function togglePostPin(id, pinned) {
       renderPostsPanel();
     } else {
       await adminUpdateDoc('posts', id, { pinned });
+      const p = state.forumRemotePosts.find((x) => x.id === id);
+      if (p) p.pinned = pinned;
+      scheduleAdminRender();
     }
     showToast(pinned ? '已置頂該篇文章' : '已取消置頂', 'success');
   } catch (err) {
@@ -1042,6 +1291,7 @@ function confirmDeletePostAdmin(id, title) {
           renderAll();
         } else {
           await adminDeletePostCascade(id);
+          state.forumRemotePosts = state.forumRemotePosts.filter((x) => x.id !== id);
           allPostComments = allPostComments.filter((c) => c.postId !== id);
           scheduleAdminRender();
         }
@@ -1067,11 +1317,18 @@ function setCommentsSource(src) {
   }
   adminVisibleLimits.comments = ADMIN_PAGE_SIZE;
   renderCommentsPanel();
+  if (!isPreviewMode && state.firebaseReady && state.isAdmin) {
+    ensureCollectionsLoaded([commentsSource === 'work' ? 'workComments' : 'postComments'], { force: false });
+  }
 }
 
 function renderCommentsPanel() {
   const wrap = document.getElementById('comments-list-wrap');
   if (!wrap) return;
+  if (!isPreviewMode) {
+    const notice = renderCollectionStatusHTML([commentsSource === 'work' ? 'workComments' : 'postComments']);
+    if (notice) { wrap.innerHTML = notice; return; }
+  }
   const q = (document.getElementById('comments-search')?.value || '').trim().toLowerCase();
 
   if (commentsSource === 'work') {
@@ -1185,9 +1442,13 @@ function confirmDeleteComment(type, commentId, parentId) {
           if (type === 'work') {
             await adminDeleteSingleWorkComment(commentId, parentId);
             allWorkComments = allWorkComments.filter((c) => c.id !== commentId);
+            const pw = state.remoteItems.find((w) => w.id === parentId);
+            if (pw) pw.commentsCount = Math.max(0, Number(pw.commentsCount || 0) - 1);
           } else {
             await adminDeleteSinglePostComment(commentId, parentId);
             allPostComments = allPostComments.filter((c) => c.id !== commentId);
+            const pp = state.forumRemotePosts.find((p) => p.id === parentId);
+            if (pp) pp.commentsCount = Math.max(0, Number(pp.commentsCount || 0) - 1);
           }
           scheduleAdminRender();
         }
@@ -1219,6 +1480,19 @@ function renderMembersPanel() {
   const strip = document.getElementById('members-stats-strip');
   const wrap = document.getElementById('members-list-wrap');
   if (!wrap) return;
+  if (!isPreviewMode) {
+    const notice = renderCollectionStatusHTML(['members']);
+    if (notice) {
+      if (strip) strip.innerHTML = '';
+      wrap.innerHTML = notice;
+      return;
+    }
+  }
+  const hasWorksStats = isPreviewMode || loadedCollections.works;
+  const hasPostsStats = isPreviewMode || loadedCollections.posts;
+  const hasWcStats = isPreviewMode || loadedCollections.workComments;
+  const hasPcStats = isPreviewMode || loadedCollections.postComments;
+  const hasAllStats = hasWorksStats && hasPostsStats && hasWcStats && hasPcStats;
 
   const workCntByMem = new Map();
   state.remoteItems.forEach((w) => {
@@ -1255,11 +1529,11 @@ function renderMembersPanel() {
       </div>
       <div class="rounded-2xl p-4 theme-soft">
         <div class="text-[11px] font-semibold" style="color: var(--text-muted);">有投稿作品會員</div>
-        <div class="font-mono-code text-2xl font-extrabold mt-0.5" style="color: var(--primary);">${withWorks}</div>
+        <div class="font-mono-code text-2xl font-extrabold mt-0.5" style="color: var(--primary);">${hasWorksStats ? withWorks : '--'}</div>
       </div>
       <div class="rounded-2xl p-4 theme-soft">
         <div class="text-[11px] font-semibold" style="color: var(--text-muted);">有發表文章會員</div>
-        <div class="font-mono-code text-2xl font-extrabold mt-0.5" style="color: var(--ibon-green);">${withPosts}</div>
+        <div class="font-mono-code text-2xl font-extrabold mt-0.5" style="color: var(--ibon-green);">${hasPostsStats ? withPosts : '--'}</div>
       </div>
       <div class="rounded-2xl p-4 theme-soft">
         <div class="text-[11px] font-semibold" style="color: var(--text-muted);">近 7 天新加入</div>
@@ -1321,7 +1595,13 @@ function renderMembersPanel() {
   if (membersCurrentPage < 1) membersCurrentPage = 1;
   const startIdx = (membersCurrentPage - 1) * MEMBERS_PAGE_SIZE;
   const visibleMembers = list.slice(startIdx, startIdx + MEMBERS_PAGE_SIZE);
-  wrap.innerHTML = visibleMembers.map(({ member: m, act }) => {
+  const statsBannerHtml = !hasAllStats
+    ? `<div class="rounded-2xl p-3 theme-soft flex flex-wrap items-center justify-between gap-2 text-xs">
+         <span style="color: var(--text-muted);">為節省流量，目前僅載入輕量會員資料（作品／文章／留言數尚未讀取）。</span>
+         <button type="button" onclick="loadMemberStatsData()" class="shrink-0 px-3 py-1.5 rounded-xl bg-white border font-bold hover:bg-gray-50" style="border-color: var(--border-subtle); color: var(--secondary);">載入發布統計</button>
+       </div>`
+    : '';
+  wrap.innerHTML = statsBannerHtml + visibleMembers.map(({ member: m, act }) => {
     const safeId = escapeAttrJs(m.id);
     const safeName = escapeAttrJs(m.name || '未命名會員');
     const avatarTxt = String(m.name || 'U').slice(0, 1).toUpperCase();
@@ -1342,10 +1622,10 @@ function renderMembersPanel() {
               <span>更新：${formatDateTime(m.updatedAtMs || m.createdAtMs)}</span>
             </div>
             <div class="text-[11px] flex flex-wrap items-center gap-x-3 gap-y-0.5 font-medium" style="color: var(--text-main);">
-              <span>作品 <strong>${act.worksCount}</strong></span>
-              <span>文章 <strong>${act.postsCount}</strong></span>
-              <span>留言 <strong>${act.wCommentsCount}</strong></span>
-              <span>討論留言 <strong>${act.pCommentsCount}</strong></span>
+              <span>作品 <strong>${hasWorksStats ? act.worksCount : '--'}</strong></span>
+              <span>文章 <strong>${hasPostsStats ? act.postsCount : '--'}</strong></span>
+              <span>留言 <strong>${hasWcStats ? act.wCommentsCount : '--'}</strong></span>
+              <span>討論留言 <strong>${hasPcStats ? act.pCommentsCount : '--'}</strong></span>
             </div>
           </div>
         </div>
@@ -1430,7 +1710,11 @@ async function copyMemberBackupCode(code) {
   showToast(`已複製備用碼：${code}`, 'success');
 }
 
-function previewMemberActivity(id) {
+async function previewMemberActivity(id) {
+  if (!isPreviewMode && !loadedCollections.members) {
+    showToast('正在讀取會員資料...');
+    await ensureCollectionsLoaded(['members'], { force: false });
+  }
   const m = allMembers.find((x) => x.id === id);
   if (!m) { showToast('找不到此會員'); return; }
   activePreviewMemberId = m.id;
@@ -1680,6 +1964,10 @@ function confirmDeleteMember(id, name) {
 function renderReportsPanel() {
   const wrap = document.getElementById('reports-list-wrap');
   if (!wrap) return;
+  if (!isPreviewMode) {
+    const notice = renderCollectionStatusHTML(['reports']);
+    if (notice) { wrap.innerHTML = notice; return; }
+  }
   const filter = document.getElementById('reports-status-filter')?.value || 'open';
   const typeFilter = document.getElementById('reports-type-filter')?.value || 'all';
   const list = state.reportsList.filter((r) => {
@@ -1706,7 +1994,7 @@ function renderReportsPanel() {
     const pillText = st === 'resolved' ? '已處理' : st === 'dismissed' ? '已忽略' : '待處理';
     const typeLabel = isSite ? '全站回報' : (rawType === 'work' ? '應援作品' : '討論文章');
     const typeStyle = isSite ? 'background-color: var(--primary-soft); color: var(--primary);' : '';
-    const hasReporterMember = Boolean(r.reporterMemberId && allMembers.some((m) => m.id === r.reporterMemberId));
+    const hasReporterMember = Boolean(r.reporterMemberId && (!loadedCollections.members || isPreviewMode || allMembers.some((m) => m.id === r.reporterMemberId)));
     return `
       <div class="p-4 rounded-2xl border bg-white space-y-3" style="border-color: var(--border-subtle);">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1827,6 +2115,9 @@ async function updateReportStatus(id, status) {
       renderAll();
     } else {
       await adminUpdateDoc('reports', id, { status });
+      const r = state.reportsList.find((x) => x.id === id);
+      if (r) r.status = status;
+      scheduleAdminRender();
     }
     showToast(status === 'resolved' ? '已標記為已處理' : '已忽略此回報', 'success');
   } catch (err) {
@@ -1848,6 +2139,11 @@ async function markExpiredAndResolve(reportId, workId) {
     } else {
       await adminUpdateDoc('works', workId, { expired: true });
       await adminUpdateDoc('reports', reportId, { status: 'resolved' });
+      const w = state.remoteItems.find((x) => x.id === workId);
+      if (w) w.expired = true;
+      const r = state.reportsList.find((x) => x.id === reportId);
+      if (r) r.status = 'resolved';
+      scheduleAdminRender();
     }
     showToast('已將作品標記為失效並結案！', 'success');
   } catch (err) {
@@ -1882,12 +2178,16 @@ function deleteTargetAndResolve(reportId, targetType, targetId, targetTitle) {
         } else {
           if (targetType === 'work') {
             await adminDeleteWorkCascade(targetId);
+            state.remoteItems = state.remoteItems.filter((x) => x.id !== targetId);
             allWorkComments = allWorkComments.filter((c) => c.workId !== targetId);
           } else {
             await adminDeletePostCascade(targetId);
+            state.forumRemotePosts = state.forumRemotePosts.filter((x) => x.id !== targetId);
             allPostComments = allPostComments.filter((c) => c.postId !== targetId);
           }
           await adminUpdateDoc('reports', reportId, { status: 'resolved' });
+          const r = state.reportsList.find((x) => x.id === reportId);
+          if (r) r.status = 'resolved';
           scheduleAdminRender();
         }
         showToast('已刪除內容並完成結案！', 'success');
@@ -1912,6 +2212,8 @@ function confirmDeleteReport(id) {
           renderAll();
         } else {
           await adminDeleteDoc('reports', id);
+          state.reportsList = state.reportsList.filter((x) => x.id !== id);
+          scheduleAdminRender();
         }
         showToast('已刪除回報紀錄');
       } catch (err) {
@@ -1970,6 +2272,8 @@ async function saveSettingsForm(e) {
     } else {
       await adminSaveSiteConfig(nextCfg);
       state.siteConfigExists = true;
+      loadedCollections.siteConfig = true;
+      collectionUpdatedAt.siteConfig = Date.now();
     }
     state.siteConfig = nextCfg;
     setLS(LS_KEYS.dismissedNotice, '');
@@ -1984,7 +2288,11 @@ async function saveSettingsForm(e) {
 }
 
 // 10. 快速預覽彈窗（免跳離後台）
-function previewWork(id) {
+async function previewWork(id) {
+  if (!isPreviewMode && !loadedCollections.works) {
+    showToast('正在讀取應援作品...');
+    await ensureCollectionsLoaded(['works'], { force: false });
+  }
   const w = state.remoteItems.find((x) => x.id === id);
   if (!w) { showToast('找不到該作品，可能已被刪除'); return; }
   activePreviewMemberId = '';
@@ -2025,7 +2333,11 @@ function getAdminPostImages(p) {
   return raw.slice(0, 5);
 }
 
-function previewPost(id) {
+async function previewPost(id) {
+  if (!isPreviewMode && !loadedCollections.posts) {
+    showToast('正在讀取討論文章...');
+    await ensureCollectionsLoaded(['posts'], { force: false });
+  }
   const p = state.forumRemotePosts.find((x) => x.id === id);
   if (!p) { showToast('找不到該文章，可能已被刪除'); return; }
   activePreviewMemberId = '';
@@ -2143,12 +2455,7 @@ function submitProtectedLink(e) {
 async function exportFullBackup() {
   try {
     showToast('正在產生 7 集合 JSON 備份檔...');
-    const hasLoadedCloud = !isPreviewMode && (
-      state.remoteItems.length > 0
-      || state.forumRemotePosts.length > 0
-      || allMembers.length > 0
-      || state.siteConfigExists === true
-    );
+    const hasLoadedCloud = !isPreviewMode && ALL_ADMIN_COLLECTIONS.every((k) => loadedCollections[k]);
     const collections = (isPreviewMode || hasLoadedCloud)
       ? {
           works: state.remoteItems,
@@ -2188,6 +2495,8 @@ window.enterLocalPreview = enterLocalPreview;
 window.confirmResetLocalData = confirmResetLocalData;
 window.signOutOrExitPreview = signOutOrExitPreview;
 window.refreshAllData = refreshAllData;
+window.loadMemberStatsData = loadMemberStatsData;
+window.loadAllCollectionsExplicit = loadAllCollectionsExplicit;
 window.switchAdminPanel = switchAdminPanel;
 window.initDefaultSiteConfig = initDefaultSiteConfig;
 window.renderWorksPanel = renderWorksPanel;
@@ -2301,8 +2610,9 @@ initFirebase({
     }
     if (state.isAdmin) {
       isPreviewMode = false;
-      updateModeBadge('cloud', '雲端正式模式');
-      await attachCloudListeners();
+      resetAdminLoadedState(true);
+      currentPanel = 'standby';
+      updateModeBadge('cloud', '雲端按需模式（0 監聽）');
       showDashboardView();
     } else {
       updateModeBadge('idle', '待登入驗證');
@@ -2315,5 +2625,5 @@ initFirebase({
   }
 });
 
-  _mods.adminPage = { handleGateLogin, copyWrongUid, enterLocalPreview, confirmResetLocalData, signOutOrExitPreview, refreshAllData, switchAdminPanel, initDefaultSiteConfig, renderWorksPanel, openEditWorkModal, closeEditWorkModal, toggleAdminEditCategoryFields, toggleEditWorkShareMode, submitEditWork, toggleWorkPin, toggleWorkExpired, confirmDeleteWorkAdmin, renderPostsPanel, openEditPostModal, closeEditPostModal, submitEditPost, togglePostPin, confirmDeletePostAdmin, setCommentsSource, renderCommentsPanel, confirmDeleteComment, renderMembersPanel, goToMembersPage, copyMemberId, copyMemberBackupCode, previewMemberActivity, openEditMemberModal, closeEditMemberModal, submitEditMemberName, confirmResetMemberCode, closeResetCodeModal, copyResetMemberCode, downloadResetMemberCodeTxt, confirmDeleteMember, renderReportsPanel, openReplyReportModal, closeReplyReportModal, submitAdminReportReply, updateReportStatus, markExpiredAndResolve, deleteTargetAndResolve, confirmDeleteReport, updateSettingsPreview, saveSettingsForm, previewWork, previewPost, closePreviewModal, inspectReportTarget, openProtectedLinkModal, closeProtectedLinkModal, submitProtectedLink, exportFullBackup };
+  _mods.adminPage = { handleGateLogin, copyWrongUid, enterLocalPreview, confirmResetLocalData, signOutOrExitPreview, refreshAllData, loadMemberStatsData, loadAllCollectionsExplicit, switchAdminPanel, initDefaultSiteConfig, renderWorksPanel, openEditWorkModal, closeEditWorkModal, toggleAdminEditCategoryFields, toggleEditWorkShareMode, submitEditWork, toggleWorkPin, toggleWorkExpired, confirmDeleteWorkAdmin, renderPostsPanel, openEditPostModal, closeEditPostModal, submitEditPost, togglePostPin, confirmDeletePostAdmin, setCommentsSource, renderCommentsPanel, confirmDeleteComment, renderMembersPanel, goToMembersPage, copyMemberId, copyMemberBackupCode, previewMemberActivity, openEditMemberModal, closeEditMemberModal, submitEditMemberName, confirmResetMemberCode, closeResetCodeModal, copyResetMemberCode, downloadResetMemberCodeTxt, confirmDeleteMember, renderReportsPanel, openReplyReportModal, closeReplyReportModal, submitAdminReportReply, updateReportStatus, markExpiredAndResolve, deleteTargetAndResolve, confirmDeleteReport, updateSettingsPreview, saveSettingsForm, previewWork, previewPost, closePreviewModal, inspectReportTarget, openProtectedLinkModal, closeProtectedLinkModal, submitProtectedLink, exportFullBackup };
 })();
